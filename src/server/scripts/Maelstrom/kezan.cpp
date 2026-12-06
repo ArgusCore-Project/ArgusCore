@@ -24,6 +24,7 @@
 #include "GameObject.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
+#include "PhasingHandler.h"
 #include "Player.h"
 #include "ScriptedCreature.h"
 #include "ScriptedEscortAI.h"
@@ -923,8 +924,17 @@ struct npc_kezan_bilgewater_buccaneer : public ScriptedAI
         {
             me->SetControlled(true, UNIT_STATE_ROOT);
             if (me->GetEntry() == NPC_BILGEWATER_BUCCANEER && player->GetQuestStatus(QUEST_NECESSARY_ROUGHNESS) == QUEST_STATUS_INCOMPLETE)
+            {
+                // Throw Footbomb (69992, 69993) only hits what has the same creator as its caster
+                // (SPELL_ATTR8_ONLY_TARGET_IF_SAME_CREATOR): each player's shredder knocks out that player's sharks only.
+                // On retail the player's own spells summon both (70015, 69971 to 69982). Here the shredder summons
+                // the sharks, and a temporary summon gets no creator, so shredder and sharks each counted as their own
+                // and no footbomb ever hit a shark.
+                me->SetCreatorGUID(player->GetGUID());
                 for (Position const& pos : SharkPos)
-                    me->SummonCreature(NPC_STEAMWHEEDLE_SHARK, pos, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 120s);
+                    if (Creature* shark = me->SummonCreature(NPC_STEAMWHEEDLE_SHARK, pos, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 120s))
+                        shark->SetCreatorGUID(player->GetGUID());
+            }
             return;
         }
 
@@ -1003,6 +1013,141 @@ struct npc_kezan_fourth_and_goal_target : public ScriptedAI
     }
 
     void JustReachedHome() override { }
+};
+
+// 48572 - Deathwing: flies over the pitch when Fourth and Goal is complete (66322, only visible to the summoner)
+// SummonProperties 3080 ignores the summoner's phase, so the summon has no phase at all. The player stands in a Kezan
+// chapter phase (phase_area 378 to 383) without the default phase and cannot see a phaseless creature: the trace of a test
+// (2026-12-06) found the summon cast OK and no Deathwing the player could see. He takes the summoner's phase instead.
+// He appears above the pitch (ELM General Purpose Bunny 37490, the spell's target) and flies over it and away. His flight
+// is reconstructed: no sniff or reference core has it (AshamaneCore: "TODO waypoints"); without one he landed and stood.
+std::array<Position, 5> const FourthAndGoalDeathwingPath =
+{ {
+    { -8285.0f, 1475.0f, 130.0f },
+    { -8240.0f, 1490.0f, 115.0f },
+    { -8215.0f, 1540.0f, 140.0f },
+    { -8290.0f, 1600.0f, 185.0f },
+    { -8480.0f, 1560.0f, 260.0f }
+} };
+
+struct npc_kezan_fourth_and_goal_deathwing : public ScriptedAI
+{
+    npc_kezan_fourth_and_goal_deathwing(Creature* creature) : ScriptedAI(creature) { }
+
+    void IsSummonedBy(WorldObject* summoner) override
+    {
+        PhasingHandler::InheritPhaseShift(me, summoner);
+        me->UpdateObjectVisibility();
+
+        me->SetReactState(REACT_PASSIVE);
+        me->SetCanFly(true);
+        me->SetDisableGravity(true);
+        _scheduler.Schedule(2s, [this](TaskContext /*context*/)
+        {
+            FlyTo(0);
+        });
+    }
+
+    void MovementInform(uint32 type, uint32 id) override
+    {
+        if (type != POINT_MOTION_TYPE)
+            return;
+
+        if (id + 1 < FourthAndGoalDeathwingPath.size())
+            FlyTo(id + 1);
+        else
+            me->DespawnOrUnsummon();
+    }
+
+    void JustReachedHome() override { }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _scheduler.Update(diff);
+    }
+
+private:
+    void FlyTo(uint32 point)
+    {
+        me->GetMotionMaster()->MovePoint(point, FourthAndGoalDeathwingPath[point], false);
+    }
+
+    TaskScheduler _scheduler;
+};
+
+// 70051 - Kick Footbomb (the kick: a missile, 70052, along the shredder's aim)
+// A kick aimed between the smokestacks comes down on the Fourth And Goal Target. On retail the footbomb flies into the
+// arrow, vanishes there and Deathwing appears (player report). Here the shredder's aim is the client's, and the trace of a
+// test (2026-12-06) showed every kick leaving at the upper pitch limit of vehicle 579 (45 degrees) and coming down 150 yards
+// past and above the target, which the missile would only meet at about 32 degrees; the target has no
+// CREATURE_TYPE_FLAG_COLLIDE_WITH_MISSILES (TDB has none either) to stop it on the way. So a kick whose line passes within
+// KickAimTolerance of the target lands on it, whatever its pitch. Reconstructed: the exact retail rule is not known (no
+// sniff), AshamaneCore credits every kick without the footbomb going anywhere near the target.
+float constexpr KickAimTolerance = 12.0f;
+
+class spell_kezan_kick_footbomb_launch : public SpellScript
+{
+    void HandleBeforeCast()
+    {
+        WorldLocation const* dest = GetExplTargetDest();
+        if (!dest)
+            return;
+
+        Unit* caster = GetCaster();
+        Creature* target = caster->FindNearestCreature(NPC_FOURTH_AND_GOAL_TARGET, 250.0f);
+        if (!target)
+            return;
+
+        // The aim line runs from the kicker to where the client put the footbomb down
+        Position const& src = *caster;
+        float aim = src.GetAbsoluteAngle(dest);
+        float toTarget = src.GetAbsoluteAngle(target);
+        float diff = Position::NormalizeOrientation(toTarget - aim);
+        float targetDist = src.GetExactDist2d(target);
+        if (std::cos(diff) <= 0.0f || std::fabs(targetDist * std::sin(diff)) > KickAimTolerance)
+            return;
+
+        SetExplTargetDest(WorldLocation(target->GetMapId(), target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(),
+            dest->GetOrientation()));
+    }
+
+    void Register() override
+    {
+        BeforeCast += SpellCastFn(spell_kezan_kick_footbomb_launch::HandleBeforeCast);
+    }
+};
+
+// 70052 - Kick Footbomb (where the kicked footbomb comes down)
+// Scores when it comes down on the Fourth And Goal Target (spell_kezan_kick_footbomb_launch puts a well aimed kick there).
+// The area search of the spell also hits the target (npc_kezan_fourth_and_goal_target); this credits from the landing
+// point itself, so the kick does not depend on that search finding the uninteractible, invisible target.
+class spell_kezan_kick_footbomb : public SpellScript
+{
+    void HandleAfterCast() const
+    {
+        Unit* caster = GetCaster();
+        WorldLocation const* dest = GetExplTargetDest();
+        if (!dest)
+            return;
+
+        Creature* goal = caster->FindNearestCreature(NPC_FOURTH_AND_GOAL_TARGET, 250.0f);
+        if (!goal || goal->GetExactDist(dest) > 5.0f)
+            return;
+
+        Player* player = caster->IsPlayer() ? caster->ToPlayer() : GetPlayerPassenger(caster);
+        if (!player)
+            return;
+
+        DoWithPair(caster, player, [](WorldObject* /*self*/, WorldObject* target)
+        {
+            target->ToPlayer()->KilledMonsterCredit(NPC_FOURTH_AND_GOAL_TARGET);
+        });
+    }
+
+    void Register() override
+    {
+        AfterCast += SpellCastFn(spell_kezan_kick_footbomb::HandleAfterCast);
+    }
 };
 
 // 69987 - Necessary Roughness: Despawn Summoned Steamwheedle Sharks
@@ -1170,7 +1315,10 @@ void AddSC_kezan()
     RegisterCreatureAI(npc_kezan_bilgewater_buccaneer);
     RegisterCreatureAI(npc_kezan_steamwheedle_shark);
     RegisterCreatureAI(npc_kezan_fourth_and_goal_target);
+    RegisterCreatureAI(npc_kezan_fourth_and_goal_deathwing);
     RegisterSpellScript(spell_kezan_despawn_sharks);
+    RegisterSpellScript(spell_kezan_kick_footbomb_launch);
+    RegisterSpellScript(spell_kezan_kick_footbomb);
 
     // Life Savings
     RegisterCreatureAI(npc_kezan_end_hot_rod);
