@@ -1208,6 +1208,10 @@ class TC_GAME_API WorldSession
         uint32 GetRecruiterId() const { return recruiterId; }
         bool IsARecruiter() const { return isRecruiter; }
 
+        // The account signs in with a second factor (account.totp_secret is set)
+        bool IsAccountSecured() const { return _accountSecured; }
+        void SetAccountSecured(bool secured) { _accountSecured = secured; }
+
         // Time Synchronisation
         void ResetTimeSync();
         void SendTimeSync();
@@ -2060,6 +2064,7 @@ class TC_GAME_API WorldSession
         bool _filterAddonMessages;
         uint32 recruiterId;
         bool isRecruiter;
+        bool _accountSecured = false;
         LockedQueue<WorldPacket*> _recvQueue;
         rbac::RBACData* _RBACData;
         uint32 expireTime;

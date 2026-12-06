@@ -141,6 +141,7 @@ public:
                 stmt->setUInt32(1, accountId);
                 LoginDatabase.Execute(stmt);
                 suggestions.erase(pair.first);
+                handler->GetSession()->SetAccountSecured(true);     // the backpack follows at the next login
                 handler->SendSysMessage(LANG_2FA_SETUP_COMPLETE);
                 return true;
             }
@@ -210,6 +211,7 @@ public:
                 stmt->setNull(0);
                 stmt->setUInt32(1, accountId);
                 LoginDatabase.Execute(stmt);
+                handler->GetSession()->SetAccountSecured(false);
                 handler->SendSysMessage(LANG_2FA_REMOVE_COMPLETE);
                 return true;
             }

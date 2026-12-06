@@ -473,6 +473,7 @@ bool Player::Create(ObjectGuid::LowType guidlow, WorldPackets::Character::Charac
     SetNativeGender(Gender(createInfo->Sex));
     SetArenaFaction(0);
     SetInventorySlotCount(INVENTORY_DEFAULT_SIZE);
+    ApplyAccountSecuredBackpack();
 
     SetGuidValue(OBJECT_FIELD_DATA, ObjectGuid::Empty);
     SetUInt32Value(PLAYER_GUILDRANK, 0);
@@ -9369,6 +9370,22 @@ void Player::SetInventorySlotCount(uint8 slots)
     SetByteValue(PLAYER_FIELD_BYTES2, PLAYER_FIELD_BYTES_2_OFFSET_NUM_BACKPACK_SLOTS, slots);
 }
 
+// Since 7.3.0 an account with an authenticator has four more backpack slots, and the client shows a "+" on the
+// backpack of every other account. Here the authenticator is the account's two-factor secret (account.totp_secret,
+// set with .account 2fa setup or on the website). AccountSecured.Backpack: 1 = for those accounts, 2 = for every
+// account. An account that loses its second factor, or a server that switches this off, leaves a character the
+// slots it has: taking them away would have to move the items in them.
+void Player::ApplyAccountSecuredBackpack()
+{
+    uint32 mode = sWorld->getIntConfig(CONFIG_ACCOUNT_SECURED_BACKPACK);
+    if (!mode || (mode == 1 && !GetSession()->IsAccountSecured()))
+        return;
+
+    SetPlayerLocalFlag(PLAYER_LOCAL_FLAG_ACCOUNT_SECURED);
+    if (GetInventorySlotCount() < INVENTORY_SECURED_SIZE)
+        SetInventorySlotCount(INVENTORY_SECURED_SIZE);
+}
+
 bool Player::HasItemCount(uint32 item, uint32 count, bool inBankAlso) const
 {
     ItemSearchLocation location = ItemSearchLocation::Equipment | ItemSearchLocation::Inventory | ItemSearchLocation::ReagentBank;
@@ -17511,6 +17528,7 @@ bool Player::LoadFromDB(ObjectGuid guid, CharacterDatabaseQueryHolder const& hol
     for (uint32 i = 0; i < PLAYER_CUSTOM_DISPLAY_SIZE; ++i)
         SetCustomDisplayOption(i, customDisplay[i]);
     SetInventorySlotCount(fields.inventorySlots);
+    ApplyAccountSecuredBackpack();
     SetBackpackAutoSortDisabled(fields.inventoryBagFlags.HasFlag(BagSlotFlags::DisableAutoSort));
     for (uint32 bagIndex = 0; bagIndex < fields.bagSlotFlags.size(); ++bagIndex)
         ReplaceAllBagSlotFlags(bagIndex, fields.bagSlotFlags[bagIndex]);

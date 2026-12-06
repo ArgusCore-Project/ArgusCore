@@ -921,6 +921,20 @@ StartAlliedRacePlayerLevel = 20
 StartPlayerMoney = 0
 
 #
+#    AccountSecured.Backpack
+#        Description: The four extra backpack slots (20 instead of 16) that 7.3.0 gave to accounts
+#                     with an authenticator. The client shows a "+" on the backpack of every other
+#                     account. Here the authenticator is the account's two-factor sign-in
+#                     (.account 2fa setup in the game, or the account page of the website).
+#                     A character keeps the slots it has when the second factor is removed or
+#                     this is switched off again.
+#        Default:     0 - (Disabled, 16 slots and the "+" for everyone)
+#                     1 - (Accounts with two-factor sign-in get 20 slots)
+#                     2 - (Every account gets 20 slots)
+
+AccountSecured.Backpack = 0
+
+#
 #    RecruitAFriend.MaxLevel
 #        Description: Highest level up to which a character can benefit from the Recruit-A-Friend
 #                     experience multiplier.

@@ -767,6 +767,7 @@ void World::LoadConfigSettings(bool reload)
         { .Name = "MaxPlayerLevel"sv, .DefaultValue = DEFAULT_MAX_LEVEL, .Index = CONFIG_MAX_PLAYER_LEVEL, .Min = 1, .Max = MAX_LEVEL, .Reloadable = false },
         { .Name = "MinDualSpecLevel"sv, .DefaultValue = 40, .Index = CONFIG_MIN_DUALSPEC_LEVEL },
         { .Name = "StartPlayerLevel"sv, .DefaultValue = 1, .Index = CONFIG_START_PLAYER_LEVEL, .Min = 1 },
+        { .Name = "AccountSecured.Backpack"sv, .DefaultValue = 0, .Index = CONFIG_ACCOUNT_SECURED_BACKPACK, .Min = 0, .Max = 2 },
         { .Name = "StartDeathKnightPlayerLevel"sv, .DefaultValue = 55, .Index = CONFIG_START_DEATH_KNIGHT_PLAYER_LEVEL, .Min = 1 },
         { .Name = "StartDemonHunterPlayerLevel"sv, .DefaultValue = 98, .Index = CONFIG_START_DEMON_HUNTER_PLAYER_LEVEL, .Min = 1 },
         { .Name = "StartAlliedRacePlayerLevel"sv, .DefaultValue = 20, .Index = CONFIG_START_ALLIED_RACE_LEVEL, .Min = 1 },

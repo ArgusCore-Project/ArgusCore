@@ -629,6 +629,7 @@ struct AccountInfo
         bool IsRectuiter;
         AccountTypes Security;
         bool IsBanned;
+        bool HasTwoFactor;
     } Game;
 
     bool IsBanned() const { return BattleNet.IsBanned || Game.IsBanned; }
@@ -659,6 +660,7 @@ struct AccountInfo
         BattleNet.IsBanned = fields[14].GetUInt32() != 0;
         Game.IsBanned = fields[15].GetUInt32() != 0;
         Game.IsRectuiter = fields[16].GetUInt32() != 0;
+        Game.HasTwoFactor = fields[17].GetInt64() != 0;     // a.totp_secret IS NOT NULL
 
         if (Game.Locale >= TOTAL_LOCALES)
             Game.Locale = LOCALE_enUS;
@@ -884,6 +886,7 @@ void WorldSocket::HandleAuthSessionCallback(std::shared_ptr<WorldPackets::Auth::
         static_pointer_cast<WorldSocket>(shared_from_this()), account.Game.Security, account.Game.Expansion, mutetime,
         account.Game.OS, account.Game.TimezoneOffset, account.Game.Build, buildVariant, account.Game.Locale,
         account.Game.Recruiter, account.Game.IsRectuiter);
+    _worldSession->SetAccountSecured(account.Game.HasTwoFactor);
 
     // Initialize Warden system only if it is enabled by config
     if (wardenActive)
