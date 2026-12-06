@@ -9898,7 +9898,11 @@ void Unit::SetSpeedRate(UnitMoveType mtype, float rate)
                 pet->SetSpeedRate(mtype, m_speed_rate[mtype]);
     }
 
-    if (Player* playerMover = Unit::ToPlayer(GetUnitBeingMoved())) // unit controlled by a player.
+    // The client that moves this unit has to be told with a MOVE_SET packet: a player moving itself, or the player
+    // driving this unit (a vehicle, a possessed creature). GetUnitBeingMoved() is only ever set on players, so asking
+    // it here sent a driven vehicle's speed change as a spline packet, which the driving client does not take: a
+    // speed aura on the vehicle (Hot Rod 34840, "Punch It" 66300) never made it faster.
+    if (Player* playerMover = GetPlayerMovingMe()) // unit controlled by a player.
     {
         // Send notification to self
         WorldPackets::Movement::MoveSetSpeed selfpacket(moveTypeToOpcode[mtype][1]);
