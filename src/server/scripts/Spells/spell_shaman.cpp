@@ -1784,6 +1784,9 @@ class spell_sha_lava_surge_proc : public SpellScript
 // Generates Maelstrom through 214815, a plain energize with its own base points (8). It used to be cast with the amount of
 // Maelstrom Controller (190488) EFFECT_0, which in 7.3.5 is SPELL_AURA_TRIGGER_SPELL_ON_POWER_PCT with the value 100 (the
 // Fulmination overlay threshold): every Lightning Bolt filled the whole bar.
+// 214815 carries Lightning Bolt's own cast time (2 s) in the client data, like 214816 below: cast without
+// TRIGGERED_IGNORE_CAST_TIME it was a second two-second cast after every Lightning Bolt, during which nothing else
+// could be cast.
 class spell_sha_lightning_bolt : public SpellScript
 {
     bool Validate(SpellInfo const* /*spellInfo*/) override
@@ -1794,7 +1797,7 @@ class spell_sha_lightning_bolt : public SpellScript
     void HandleScript(SpellEffIndex /*effIndex*/) const
     {
         GetCaster()->CastSpell(GetCaster(), SPELL_SHAMAN_LIGHTNING_BOLT_ENERGIZE, CastSpellExtraArgsInit{
-            .TriggerFlags = TRIGGERED_IGNORE_CAST_IN_PROGRESS | TRIGGERED_DONT_REPORT_CAST_ERROR,
+            .TriggerFlags = TRIGGERED_IGNORE_CAST_IN_PROGRESS | TRIGGERED_IGNORE_CAST_TIME | TRIGGERED_DONT_REPORT_CAST_ERROR,
             .TriggeringSpell = GetSpell()
         });
     }
@@ -1817,7 +1820,7 @@ class spell_sha_lightning_bolt_overload : public SpellScript
     void HandleScript(SpellEffIndex /*effIndex*/) const
     {
         GetCaster()->CastSpell(GetCaster(), SPELL_SHAMAN_LIGHTNING_BOLT_OVERLOAD_ENERGIZE, CastSpellExtraArgsInit{
-            .TriggerFlags = TRIGGERED_IGNORE_CAST_IN_PROGRESS | TRIGGERED_DONT_REPORT_CAST_ERROR,
+            .TriggerFlags = TRIGGERED_IGNORE_CAST_IN_PROGRESS | TRIGGERED_IGNORE_CAST_TIME | TRIGGERED_DONT_REPORT_CAST_ERROR,
             .TriggeringSpell = GetSpell()
         });
     }
