@@ -37,7 +37,9 @@
 #include "InstancePackets.h"
 #include "InstanceScenario.h"
 #include "InstanceScript.h"
+#include "Config.h"
 #include "Log.h"
+#include "MapFanOutHooks.h"
 #include "MapManager.h"
 #include "MapPartitioning.h"
 #include "MapUtils.h"
@@ -69,6 +71,7 @@
 #include <algorithm>
 #include <chrono>
 #include <limits>
+#include <map>
 #include <thread>
 #include <mutex>
 #include <shared_mutex>
@@ -102,6 +105,28 @@ struct RespawnInfoWithHandle : RespawnInfo
 // declared in Map.h; see that member's own comment.
 thread_local Optional<Map::FanOutContext> Map::t_currentFanOutContext;
 
+namespace
+{
+    // Diagnostics for UpdateFanOut's phase metrics: components per slot of the plan BuildFanOutPlan built last on this
+    // thread (each map updates on one thread, so per thread is per map).
+    thread_local std::vector<uint32> t_planComponentsPerSlot;
+}
+
+namespace
+{
+    std::atomic<Trinity::MapPartitioning::PlayerSlotUpdateHook> PlayerSlotUpdateHookFn{ nullptr };
+}
+
+void Trinity::MapPartitioning::SetPlayerSlotUpdateHook(PlayerSlotUpdateHook hook)
+{
+    PlayerSlotUpdateHookFn.store(hook, std::memory_order_release);
+}
+
+Trinity::MapPartitioning::PlayerSlotUpdateHook Trinity::MapPartitioning::GetPlayerSlotUpdateHook()
+{
+    return PlayerSlotUpdateHookFn.load(std::memory_order_acquire);
+}
+
 Map::~Map()
 {
     // Delete all waiting spawns, else there will be a memory leak
@@ -130,16 +155,552 @@ void Map::LoadAllCells()
             LoadGrid((cellX + 0.5f - CENTER_GRID_CELL_ID) * SIZE_OF_GRID_CELL, (cellY + 0.5f - CENTER_GRID_CELL_ID) * SIZE_OF_GRID_CELL);
 }
 
+namespace Trinity
+{
+    // GridNotifiers.cpp, next to CreatureUnitRelocationWorker
+    bool CreatureUnitRelocationWorkerMayAct(Creature* c, Unit* u);
+    void RunCreatureUnitRelocationWorker(Creature* c, Unit* u);
+
+    // Player.cpp, the two halves of Player::Update for a fanning-out map
+    void UpdatePlayerUnitPartForFanOut(Player* player, uint32 diff);
+    void UpdatePlayerRestAfterFanOut(Player* player, uint32 diff);
+}
+
 namespace
 {
     // MP-076: cells beyond an anchor's visited cells that its component owns (rounded out to whole grids). Cell::Visit
-    // clamps every search to SIZE_OF_GRIDS = MAX_NUMBER_OF_CELLS cells, so a search from an object updated in a visited
-    // cell stays inside; one more cell is slack for an object that moved during its own update.
-    constexpr uint32 FANOUT_REACH_CELLS = MAX_NUMBER_OF_CELLS + 1;
-    // Unowned grids kept between two components' owned grids. 3 grids = 24 cells >= 2 * (FANOUT_REACH_CELLS + 1): a
-    // second search hop from either side (plus one cell of rounding) reaches only unowned grids, and the two sides'
-    // second hops never reach the same cell, so an unguarded write to an object found that way has a single writer.
-    constexpr uint32 FANOUT_GAP_GRIDS = 3;
+    // clamps every search to SIZE_OF_GRIDS = MAX_NUMBER_OF_CELLS cells, so with the default reach a search from an object
+    // updated in a visited cell stays inside; one more cell is slack for an object that moved during its own update.
+    // Map.Partitioning.FanOutReachCells lowers it (dev option, see worldserver.conf.dist): footprints and the gap shrink,
+    // so more, smaller components run in parallel, but a search longer than the reach is no longer covered by the proof
+    // and is counted on the worker (Map::NoteFanOutSearchBeyondReach).
+    uint32 FanOutReachCells()
+    {
+        static uint32 const reach = []
+        {
+            uint32 const cells = std::clamp<uint32>(sConfigMgr->GetIntDefault("Map.Partitioning.FanOutReachCells", MAX_NUMBER_OF_CELLS + 1),
+                2, MAX_NUMBER_OF_CELLS + 1);
+            Map::FanOutSearchReachYards = cells > MAX_NUMBER_OF_CELLS ? SIZE_OF_GRIDS : (cells - 1) * SIZE_OF_GRID_CELL;
+            return cells;
+        }();
+        return reach;
+    }
+    // Unowned grids kept between two components' owned grids, at least 2 * (reach + 1) cells (3 grids = 24 cells for the
+    // default reach): a second search hop from either side (plus one cell of rounding) reaches only unowned grids, and the
+    // two sides' second hops never reach the same cell, so an unguarded write to an object found that way has a single
+    // writer.
+    uint32 FanOutGapGrids()
+    {
+        static uint32 const gap = (2 * (FanOutReachCells() + 1) + MAX_NUMBER_OF_CELLS - 1) / MAX_NUMBER_OF_CELLS;
+        return gap;
+    }
+
+    // Fan-out phases (2026-12-08). Anchors spread evenly over a continent are never FanOutGapGrids() apart, so they
+    // all fall into one component and the map runs on one thread. The map is therefore cut into square tiles of
+    // PhaseTileGrids grids, coloured PhaseAxis x PhaseAxis like a chessboard; the anchors of one colour form one phase.
+    // Phases run one after another, each as a complete fan-out of its own (BuildFanOutPlan, dispatch, join, drain), so
+    // every safety rule of a single fan-out holds inside each phase unchanged: anchors of one phase that still come too
+    // close are united by BuildFanOutPlan as before. Tiles of one colour are (PhaseAxis - 1) tiles apart, which keeps
+    // most of their components separate, so they run in parallel. A cell visited in an earlier phase is not visited
+    // again (see the trailing bitset in Map::UpdateFanOut), so every object is still updated once per tick.
+    // Read once; like every Map.Partitioning option a change needs a restart.
+    uint32 FanOutPhaseAxis()
+    {
+        static uint32 const axis = std::clamp<uint32>(sConfigMgr->GetIntDefault("Map.Partitioning.PhaseAxis", 3), 1, 8);
+        return axis;
+    }
+
+    uint32 FanOutPhaseTileGrids()
+    {
+        static uint32 const tile = std::clamp<uint32>(sConfigMgr->GetIntDefault("Map.Partitioning.PhaseTileGrids", 4), 1, MAX_NUMBER_OF_GRIDS);
+        return tile;
+    }
+
+    // Map.Partitioning.ParallelRelocationReplay: replay the gathered creature events on the fan-out slots.
+    bool ParallelRelocationReplay()
+    {
+        static bool const enabled = sConfigMgr->GetBoolDefault("Map.Partitioning.ParallelRelocationReplay", true);
+        return enabled;
+    }
+
+    // --- Relocation notifies on a fanning-out map (2026-12-08), see Map::ProcessRelocationNotifies ---
+
+    // One thing the serial CreatureRelocationNotifier of a moved creature would do with a unit it visits.
+    struct RelocationEvent
+    {
+        WorldObject* Object;
+        ObjectGuid Target;
+        bool IsPlayer;
+        bool Forward;   // CreatureUnitRelocationWorker(mover, target) may act
+        bool Reverse;   // CreatureUnitRelocationWorker(target, mover) may act (creature targets only)
+    };
+
+    // A creature whose notify flag is set, with the cell it was found in (DelayedUnitRelocation visits around that cell).
+    struct RelocationMover
+    {
+        Creature* Mover;
+        CellCoord Standing;
+    };
+
+    // A player whose viewpoint is flagged, as DelayedUnitRelocation::Visit(PlayerMapType&) selects it.
+    struct RelocationPlayerMover
+    {
+        Player* Mover;
+        WorldObject const* ViewPoint;
+    };
+
+    struct RelocationMoverCollector
+    {
+        CellCoord Standing;
+        std::vector<RelocationMover>& Out;
+        std::vector<RelocationPlayerMover>& PlayersOut;
+
+        void Visit(CreatureMapType& m)
+        {
+            for (CreatureMapType::iterator iter = m.begin(); iter != m.end(); ++iter)
+                if (iter->GetSource()->isNeedNotify(NOTIFY_VISIBILITY_CHANGED))
+                    Out.push_back({ iter->GetSource(), Standing });
+        }
+
+        void Visit(PlayerMapType& m)
+        {
+            for (PlayerMapType::iterator iter = m.begin(); iter != m.end(); ++iter)
+            {
+                Player* player = iter->GetSource();
+                WorldObject const* viewPoint = player->m_seer;
+                if (!viewPoint->isNeedNotify(NOTIFY_VISIBILITY_CHANGED))
+                    continue;
+
+                if (player != viewPoint && !viewPoint->IsPositionValid())
+                    continue;
+
+                PlayersOut.push_back({ player, viewPoint });
+            }
+        }
+
+        template<class T> void Visit(GridRefManager<T>&) { }
+    };
+
+    // The cells Cell::Visit(standing, visitor, map, x, y, radius) visits, in its order (CellImpl.h: Cell::Visit and
+    // Cell::VisitCircle, replicated step by step). Used by the relocation gather to skip cells while keeping the order.
+    template<class F>
+    void ForEachCellInVisitOrder(CellCoord const& standing, float x, float y, float radius, F&& visit)
+    {
+        if (!standing.IsCoordValid())
+            return;
+
+        if (radius <= 0.0f)
+        {
+            visit(standing);
+            return;
+        }
+
+        if (radius > SIZE_OF_GRIDS)
+            radius = SIZE_OF_GRIDS;
+
+        CellArea area = Cell::CalculateCellArea(x, y, radius);
+        if (!area)
+        {
+            visit(standing);
+            return;
+        }
+
+        CellCoord const& begin_cell = area.low_bound;
+        CellCoord const& end_cell = area.high_bound;
+        if ((end_cell.x_coord > (begin_cell.x_coord + 4)) && (end_cell.y_coord > (begin_cell.y_coord + 4)))
+        {
+            uint32 x_shift = (uint32)ceilf((end_cell.x_coord - begin_cell.x_coord) * 0.3f - 0.5f);
+            uint32 const x_start = begin_cell.x_coord + x_shift;
+            uint32 const x_end = end_cell.x_coord - x_shift;
+
+            for (uint32 cx = x_start; cx <= x_end; ++cx)
+                for (uint32 cy = begin_cell.y_coord; cy <= end_cell.y_coord; ++cy)
+                    visit(CellCoord(cx, cy));
+
+            if (x_shift == 0)
+                return;
+
+            uint32 y_start = end_cell.y_coord;
+            uint32 y_end = begin_cell.y_coord;
+            for (uint32 step = 1; step <= (x_start - begin_cell.x_coord); ++step)
+            {
+                y_end += 1;
+                y_start -= 1;
+                for (uint32 cy = y_start; cy >= y_end; --cy)
+                {
+                    visit(CellCoord(x_start - step, cy));
+                    visit(CellCoord(x_end + step, cy));
+                }
+            }
+            return;
+        }
+
+        visit(standing);
+        for (uint32 cx = begin_cell.x_coord; cx <= end_cell.x_coord; ++cx)
+            for (uint32 cy = begin_cell.y_coord; cy <= end_cell.y_coord; ++cy)
+                if (CellCoord(cx, cy) != standing)
+                    visit(CellCoord(cx, cy));
+    }
+
+    // Per relocation pass: the largest creature sight distance and combat reach on the map, and every creature by its
+    // charmer/owner. Bounds the creature-to-creature part of the gather (see Map::ProcessRelocationNotifies).
+    struct CreatureSightBoundsWorker
+    {
+        float& MaxSight;
+        float& MaxReach;
+        std::unordered_multimap<ObjectGuid, Creature*>& OwnedBy;
+
+        void Visit(std::unordered_map<ObjectGuid, Creature*> const& creatures)
+        {
+            for (auto const& [guid, creature] : creatures)
+            {
+                MaxSight = std::max(MaxSight, creature->m_SightDistance);
+                MaxReach = std::max(MaxReach, creature->GetCombatReach());
+                ObjectGuid const owner = creature->GetCharmerOrOwnerGUID();
+                if (!owner.IsEmpty())
+                    OwnedBy.emplace(owner, creature);
+            }
+        }
+
+        template<class T> void Visit(std::unordered_map<ObjectGuid, T*> const&) { }
+    };
+
+    // Whether a cell's container holds any object (see the occupancy map in Map::ProcessRelocationNotifies).
+    struct CellOccupancyVisitor
+    {
+        bool Any = false;
+
+        template<class T> void Visit(GridRefManager<T>& m) { Any = Any || !m.empty(); }
+    };
+
+    constexpr uint8 CELL_HAS_WORLD_OBJECTS = 0x1;
+    constexpr uint8 CELL_HAS_GRID_OBJECTS = 0x2;
+
+    // Visits nothing; a cell visit with it only does the grid loading of the visit.
+    struct GridLoadOnlyVisitor
+    {
+        template<class T> void Visit(GridRefManager<T>&) { }
+    };
+
+    // One object a moved player's PlayerRelocationNotifier visits and acts on.
+    struct PlayerVisitEvent
+    {
+        WorldObject* Object;
+        ObjectGuid Guid;
+        bool Visibility;    // Player::UpdateVisibilityOf(object, ...) changes the player's client
+        bool Reverse;       // the visited player's UpdateVisibilityOf(mover) changes its client
+        bool Worker;        // CreatureUnitRelocationWorker(creature, mover) may act
+    };
+
+    struct PlayerRelocationRecord
+    {
+        WorldObject const* ViewPoint = nullptr;
+        std::vector<PlayerVisitEvent> Events;
+        std::vector<ObjectGuid> Visited;    // sorted after the gather; every object the visit passes
+        bool Replayed = false;
+    };
+
+    // The read-only half of PlayerRelocationNotifier: the same visit (Cell::VisitAllObjects around the viewpoint), recording
+    // every visited GUID (the serial notifier erases them from vis_guids) and the objects it would act on. Player::
+    // UpdateVisibilityOf does nothing when "at client" already equals "can see", so only the other objects are recorded.
+    struct PlayerRelocationGatherNotifier
+    {
+        Player& Mover;
+        bool RelocatedForAi;
+        PlayerRelocationRecord& Out;
+
+        bool VisibilityChanges(WorldObject const* object) const
+        {
+            return Mover.HaveAtClient(object) != Mover.CanSeeOrDetect(object, { .DistanceCheck = true });
+        }
+
+        template<class T> void Visit(GridRefManager<T>& m)
+        {
+            for (typename GridRefManager<T>::iterator iter = m.begin(); iter != m.end(); ++iter)
+            {
+                T* object = iter->GetSource();
+                Out.Visited.push_back(object->GetGUID());
+                if (VisibilityChanges(object))
+                    Out.Events.push_back({ object, object->GetGUID(), true, false, false });
+            }
+        }
+
+        void Visit(PlayerMapType& m)
+        {
+            for (PlayerMapType::iterator iter = m.begin(); iter != m.end(); ++iter)
+            {
+                Player* player = iter->GetSource();
+                Out.Visited.push_back(player->GetGUID());
+                bool const visibility = VisibilityChanges(player);
+                bool reverse = false;
+                if (!player->m_seer->isNeedNotify(NOTIFY_VISIBILITY_CHANGED))
+                    reverse = player->HaveAtClient(&Mover) != player->CanSeeOrDetect(&Mover, { .DistanceCheck = true });
+
+                if (visibility || reverse)
+                    Out.Events.push_back({ player, player->GetGUID(), visibility, reverse, false });
+            }
+        }
+
+        void Visit(CreatureMapType& m)
+        {
+            for (CreatureMapType::iterator iter = m.begin(); iter != m.end(); ++iter)
+            {
+                Creature* c = iter->GetSource();
+                Out.Visited.push_back(c->GetGUID());
+                bool const visibility = VisibilityChanges(c);
+                bool const worker = RelocatedForAi && !c->isNeedNotify(NOTIFY_VISIBILITY_CHANGED)
+                    && Trinity::CreatureUnitRelocationWorkerMayAct(c, &Mover);
+                if (visibility || worker)
+                    Out.Events.push_back({ c, c->GetGUID(), visibility, false, worker });
+            }
+        }
+    };
+
+    // Resolves a recorded object again; null when it left the map (or its GUID now names another object) meanwhile.
+    WorldObject* ResolveRecorded(Map const* map, WorldObject* recorded, ObjectGuid const& guid)
+    {
+        WorldObject* object = ObjectAccessor::GetWorldObject(map, guid);
+        return object == recorded && object->IsInWorld() ? object : nullptr;
+    }
+
+    void ReplayPlayerVisibility(Player* player, WorldObject* object, Trinity::PlayerRelocationNotifier& notifier)
+    {
+        switch (object->GetTypeId())
+        {
+            case TYPEID_UNIT:          player->UpdateVisibilityOf(object->ToCreature(), notifier.i_data, notifier.i_visibleNow); break;
+            case TYPEID_PLAYER:        player->UpdateVisibilityOf(object->ToPlayer(), notifier.i_data, notifier.i_visibleNow); break;
+            case TYPEID_GAMEOBJECT:    player->UpdateVisibilityOf(object->ToGameObject(), notifier.i_data, notifier.i_visibleNow); break;
+            case TYPEID_DYNAMICOBJECT: player->UpdateVisibilityOf(object->ToDynObject(), notifier.i_data, notifier.i_visibleNow); break;
+            case TYPEID_CORPSE:        player->UpdateVisibilityOf(object->ToCorpse(), notifier.i_data, notifier.i_visibleNow); break;
+            case TYPEID_AREATRIGGER:   player->UpdateVisibilityOf(object->ToAreaTrigger(), notifier.i_data, notifier.i_visibleNow); break;
+            case TYPEID_SCENEOBJECT:   player->UpdateVisibilityOf(object->ToSceneObject(), notifier.i_data, notifier.i_visibleNow); break;
+            case TYPEID_CONVERSATION:  player->UpdateVisibilityOf(object->ToConversation(), notifier.i_data, notifier.i_visibleNow); break;
+            default: break;
+        }
+    }
+
+    // The read-only half of CreatureRelocationNotifier: the same visit, but instead of acting it records, in visit order,
+    // every unit for which the serial notifier would do something. A player is recorded when the creature may react to
+    // it or when Player::UpdateVisibilityOf would change the player's client (it does nothing when "at client" already
+    // equals "can see"); a creature when either worker direction may act.
+    struct RelocationGatherNotifier
+    {
+        Creature& Mover;
+        std::vector<RelocationEvent>& Out;
+
+        void Visit(PlayerMapType& m)
+        {
+            for (PlayerMapType::iterator iter = m.begin(); iter != m.end(); ++iter)
+            {
+                Player* player = iter->GetSource();
+                bool const forward = Trinity::CreatureUnitRelocationWorkerMayAct(&Mover, player);
+                bool visibilityChanges = false;
+                if (!player->m_seer->isNeedNotify(NOTIFY_VISIBILITY_CHANGED))
+                    visibilityChanges = player->HaveAtClient(&Mover) != player->CanSeeOrDetect(&Mover, { .DistanceCheck = true });
+
+                if (forward || visibilityChanges)
+                    Out.push_back({ player, player->GetGUID(), true, forward, false });
+            }
+        }
+
+        void Visit(CreatureMapType& m)
+        {
+            if (!Mover.IsAlive())
+                return;
+
+            for (CreatureMapType::iterator iter = m.begin(); iter != m.end(); ++iter)
+            {
+                Creature* c = iter->GetSource();
+                bool const forward = Trinity::CreatureUnitRelocationWorkerMayAct(&Mover, c);
+                // The replay runs the reverse worker only for a creature without its own notify flag, and the flags are
+                // only cleared after the pass, so a flagged creature never needs the check.
+                bool const reverse = !c->isNeedNotify(NOTIFY_VISIBILITY_CHANGED) && Trinity::CreatureUnitRelocationWorkerMayAct(c, &Mover);
+                if (forward || reverse)
+                    Out.push_back({ c, c->GetGUID(), false, forward, reverse });
+            }
+        }
+
+        template<class T> void Visit(GridRefManager<T>&) { }
+    };
+
+    // One gathered event of a moved creature that a replay slot left to the serial pass: its other unit is not this slot's.
+    struct DeferredRelocationEvent
+    {
+        Creature* Mover;
+        ObjectGuid MoverGuid;
+        RelocationEvent Event;
+    };
+
+    // CreatureRelocationNotifier::Visit(PlayerMapType&) / Visit(CreatureMapType&) for one recorded unit. On a replay slot
+    // (deferred set) an event whose other unit lies outside the slot's grids is handed to the serial pass instead.
+    void ReplayRelocationEvent(Map& map, Creature* unit, RelocationEvent const& event, std::vector<DeferredRelocationEvent>* deferred)
+    {
+        if (event.IsPlayer)
+        {
+            WorldObject* resolved = ResolveRecorded(&map, event.Object, event.Target);
+            Player* player = resolved ? resolved->ToPlayer() : nullptr;
+            if (!player)
+                return;
+
+            if (deferred && map.IsUnsafeForCurrentThreadToTouch(player))
+            {
+                deferred->push_back({ unit, unit->GetGUID(), event });
+                return;
+            }
+
+            // CreatureRelocationNotifier::Visit(PlayerMapType&)
+            if (!player->m_seer->isNeedNotify(NOTIFY_VISIBILITY_CHANGED))
+                player->UpdateVisibilityOf(unit);
+
+            if (event.Forward)
+                Trinity::RunCreatureUnitRelocationWorker(unit, player);
+            return;
+        }
+
+        // CreatureRelocationNotifier::Visit(CreatureMapType&)
+        if (!unit->IsAlive())
+            return;
+
+        // ObjectAccessor, not Map::GetCreature: pets are in their own store
+        WorldObject* resolved = ResolveRecorded(&map, event.Object, event.Target);
+        Creature* c = resolved ? resolved->ToCreature() : nullptr;
+        if (!c)
+            return;
+
+        if (deferred && map.IsUnsafeForCurrentThreadToTouch(c))
+        {
+            deferred->push_back({ unit, unit->GetGUID(), event });
+            return;
+        }
+
+        if (event.Forward)
+            Trinity::RunCreatureUnitRelocationWorker(unit, c);
+
+        if (event.Reverse && !c->isNeedNotify(NOTIFY_VISIBILITY_CHANGED))
+            Trinity::RunCreatureUnitRelocationWorker(c, unit);
+    }
+
+    // Replay state of a gathered mover.
+    enum class MoverReplay : uint8
+    {
+        Pending,    // its events still have to be replayed
+        OnSlot,     // replayed on a replay slot; the serial pass skips it once (its regular visit)
+        Done        // visited by the serial pass
+    };
+
+    // The serial pass, with DelayedUnitRelocation's creature half replaced by the replay of the gathered events.
+    struct ReplayRelocation
+    {
+        Map& OwnerMap;
+        Cell& StandingCell;
+        CellCoord& Standing;
+        std::unordered_map<Creature*, uint32> const& MoverIndex;
+        std::vector<std::vector<RelocationEvent>> const& Events;
+        std::vector<MoverReplay>& Replayed;
+        uint64& PlayerMicros;
+        std::unordered_map<Player*, PlayerRelocationRecord>& PlayerRecords;
+        uint32& Fallbacks;          // moved creatures without a record, run by the serial notifier
+        uint64& FallbackMicros;
+
+        void Visit(CreatureMapType& m)
+        {
+            for (CreatureMapType::iterator iter = m.begin(); iter != m.end(); ++iter)
+            {
+                Creature* unit = iter->GetSource();
+                if (!unit->isNeedNotify(NOTIFY_VISIBILITY_CHANGED))
+                    continue;
+
+                auto itr = MoverIndex.find(unit);
+                if (itr != MoverIndex.end() && Replayed[itr->second] == MoverReplay::OnSlot)
+                {
+                    Replayed[itr->second] = MoverReplay::Done;
+                    continue;
+                }
+
+                if (itr == MoverIndex.end() || Replayed[itr->second] == MoverReplay::Done)
+                {
+                    // Not gathered: the serial notifier (DelayedUnitRelocation::Visit(CreatureMapType&) for one unit).
+                    std::chrono::steady_clock::time_point const fallbackStart = std::chrono::steady_clock::now();
+                    Trinity::CreatureRelocationNotifier relocate(*unit);
+                    TypeContainerVisitor<Trinity::CreatureRelocationNotifier, WorldTypeMapContainer > c2world_relocation(relocate);
+                    TypeContainerVisitor<Trinity::CreatureRelocationNotifier, GridTypeMapContainer >  c2grid_relocation(relocate);
+                    StandingCell.Visit(Standing, c2world_relocation, OwnerMap, *unit, MAX_VISIBILITY_DISTANCE);
+                    StandingCell.Visit(Standing, c2grid_relocation, OwnerMap, *unit, MAX_VISIBILITY_DISTANCE);
+                    ++Fallbacks;
+                    FallbackMicros += uint64(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - fallbackStart).count());
+                    continue;
+                }
+
+                Replayed[itr->second] = MoverReplay::Done;
+                for (RelocationEvent const& event : Events[itr->second])
+                    ReplayRelocationEvent(OwnerMap, unit, event, nullptr);
+            }
+        }
+
+        // DelayedUnitRelocation::Visit(PlayerMapType&), with the gathered record replayed instead of the visit.
+        void Visit(PlayerMapType& m)
+        {
+            std::chrono::steady_clock::time_point const start = std::chrono::steady_clock::now();
+            for (PlayerMapType::iterator iter = m.begin(); iter != m.end(); ++iter)
+            {
+                Player* player = iter->GetSource();
+                WorldObject const* viewPoint = player->m_seer;
+
+                if (!viewPoint->isNeedNotify(NOTIFY_VISIBILITY_CHANGED))
+                    continue;
+
+                if (player != viewPoint && !viewPoint->IsPositionValid())
+                    continue;
+
+                auto itr = PlayerRecords.find(player);
+                if (itr == PlayerRecords.end() || itr->second.Replayed || itr->second.ViewPoint != viewPoint)
+                {
+                    // Not gathered (or the viewpoint changed): the serial notifier, with grid loading.
+                    Trinity::PlayerRelocationNotifier relocate(*player);
+                    Cell::VisitAllObjects(viewPoint, relocate, MAX_VISIBILITY_DISTANCE, false);
+                    relocate.SendToSelf();
+                    continue;
+                }
+
+                PlayerRelocationRecord& record = itr->second;
+                record.Replayed = true;
+
+                Trinity::PlayerRelocationNotifier relocate(*player);
+                // The serial visit erases every object it passes from vis_guids; what stays is sent out of range.
+                for (auto guidItr = relocate.vis_guids.begin(); guidItr != relocate.vis_guids.end();)
+                {
+                    if (std::binary_search(record.Visited.begin(), record.Visited.end(), *guidItr))
+                        guidItr = relocate.vis_guids.erase(guidItr);
+                    else
+                        ++guidItr;
+                }
+
+                bool const relocatedForAi = player == viewPoint;
+                for (PlayerVisitEvent const& event : record.Events)
+                {
+                    WorldObject* object = ResolveRecorded(&OwnerMap, event.Object, event.Guid);
+                    if (!object)
+                        continue;
+
+                    if (event.Visibility)
+                        ReplayPlayerVisibility(player, object, relocate);
+
+                    if (event.Reverse)
+                        if (Player* other = object->ToPlayer(); other && !other->m_seer->isNeedNotify(NOTIFY_VISIBILITY_CHANGED))
+                            other->UpdateVisibilityOf(player);
+
+                    if (event.Worker)
+                        if (Creature* c = object->ToCreature(); c && relocatedForAi && !c->isNeedNotify(NOTIFY_VISIBILITY_CHANGED))
+                            Trinity::RunCreatureUnitRelocationWorker(c, player);
+                }
+
+                relocate.SendToSelf();
+            }
+            PlayerMicros += uint64(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count());
+        }
+
+        template<class T> void Visit(GridRefManager<T>&) { }
+    };
 }
 
 // Cell a grid object is registered in (changed only by the serial move lists), or null for types without one
@@ -242,6 +803,8 @@ i_scriptLock(false), _respawnCheckTimer(0), _vignetteUpdateTimer(5200, 5200)
     _markedCellsByShard.resize(shardCount > 1 ? shardCount + 1 : 1); // MP-082: no boundary slot on a single-shard map
     _markedCellsDirty.assign(_markedCellsByShard.size(), 0);
     _tickSpilledAnchors.resize(shardCount); // MP-057
+    if (shardCount > 1)
+        FanOutReachCells(); // sets Map::FanOutSearchReachYards before the first fan-out
     if (shardCount > 1)
         _fanOutSlotDone = std::make_unique<std::atomic<bool>[]>(shardCount);
 
@@ -397,12 +960,28 @@ void Map::DeleteFromWorld(Player* player)
     delete player;
 }
 
+namespace
+{
+    // Grid creation/loading done by the thread running Map::Update, per tick (diagnostics, see Map::Update).
+    thread_local uint32 t_tickGridCreates = 0;
+    thread_local uint32 t_tickGridLoads = 0;
+    thread_local int64 t_tickGridMicros = 0;
+
+    struct GridLoadTimer
+    {
+        std::chrono::steady_clock::time_point Start = std::chrono::steady_clock::now();
+        ~GridLoadTimer() { t_tickGridMicros += std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - Start).count(); }
+    };
+}
+
 //Create NGrid so the object can be added to it
 //But object data is not loaded here
 void Map::EnsureGridCreated(GridCoord const& p)
 {
     if (!getNGrid(p.x_coord, p.y_coord))
     {
+        GridLoadTimer timer;
+        ++t_tickGridCreates;
         TC_LOG_DEBUG("maps", "Creating grid[{}, {}] for map {} instance {}", p.x_coord, p.y_coord, GetId(), i_InstanceId);
 
         NGridType* ngrid = new NGridType(p.x_coord * MAX_NUMBER_OF_GRIDS + p.y_coord, p.x_coord, p.y_coord, i_gridExpiry, sWorld->getBoolConfig(CONFIG_GRID_UNLOAD));
@@ -453,6 +1032,8 @@ bool Map::EnsureGridLoaded(Cell const& cell)
 
         setGridObjectDataLoaded(true, cell.GridX(), cell.GridY());
 
+        GridLoadTimer timer;
+        ++t_tickGridLoads;
         LoadGridObjects(grid, cell);
 
         Balance();
@@ -707,11 +1288,13 @@ bool Map::WouldDeferAddToMapAt(float x, float y) const
 
     // MP-076: the add itself writes the destination cell and its create notifier searches up to SIZE_OF_GRIDS around
     // it; both are only safe inside grids this slot owns. Grid creation/loading is map-wide and never done on a worker.
+    // With a reduced Map.Partitioning.FanOutReachCells a footprint only covers that reach, so only that radius is
+    // required to be owned (with the full radius nearly every summon would be deferred to the barrier).
     Cell cell(cellCoord);
     if (!IsGridLoaded(GridCoord(cell.GridX(), cell.GridY())))
         return true;
 
-    CellArea area = Cell::CalculateCellArea(x, y, SIZE_OF_GRIDS);
+    CellArea area = Cell::CalculateCellArea(x, y, FanOutSearchReachYards);
     for (uint32 gridX = area.low_bound.x_coord / MAX_NUMBER_OF_CELLS; gridX <= area.high_bound.x_coord / MAX_NUMBER_OF_CELLS; ++gridX)
     {
         for (uint32 gridY = area.low_bound.y_coord / MAX_NUMBER_OF_CELLS; gridY <= area.high_bound.y_coord / MAX_NUMBER_OF_CELLS; ++gridY)
@@ -948,7 +1531,10 @@ void Map::VisitNearbyCellsOf(WorldObject* obj, TypeContainerVisitor<Trinity::Obj
             // marked cells are those that have been visited
             // don't visit the same cell twice
             uint32 cell_id = (y * TOTAL_NUMBER_OF_CELLS_PER_MAP) + x;
-            if (boundaryPass ? isCellMarkedAnyShard(cell_id) : isCellMarkedInShard(shard, cell_id))
+            // The trailing bitset (index GetShardCount()) also holds the cells visited by earlier fan-out phases of this
+            // tick; it is only written serially between phases and by the spill pass, so a slot task may read it.
+            if (boundaryPass ? isCellMarkedAnyShard(cell_id)
+                : (isCellMarkedInShard(shard, cell_id) || (GetShardCount() > 1 && isCellMarkedInShard(GetShardCount(), cell_id))))
                 continue;
 
             if (confineToShard)
@@ -997,16 +1583,25 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
     char const* const mapTypeName = GetMapTypeName();
     Clock::time_point const prepareStart = Clock::now();
 
-    // Same anchors, in the same order, as the serial branch of Map::Update. Players are updated here, serially, as
-    // before; only the cell visits (every creature/gameobject/... Update) run on the slot tasks.
+    // Same anchors, in the same order, as the serial branch of Map::Update. A player's update is split (2026-12-08): its
+    // Unit part (spells, auras, combat - Unit::Update, ~90% of Player::Update) runs on the slot of its component right
+    // before the player's own cell visit, under the same guards as every creature update there; the rest of
+    // Player::Update (delayed teleport, duel, pvp flags, timers, saving ...) runs serially after all phases, in map order.
+    // The anchors are therefore taken from the state before the player's Unit part (a link it creates is covered by the
+    // cross-partition guards, as for a creature).
     std::vector<FanOutAnchor> anchors;
     anchors.reserve(m_mapRefManager.size() * 2 + m_activeNonPlayers.size());
     uint32 group = 0;
+    // Players whose Unit part a slot runs; the flag says it ran (set once, by the slot that runs it).
+    std::unordered_map<Player*, uint32> playerUnitIndex;
+    playerUnitIndex.reserve(m_mapRefManager.size());
     {
         TC_METRIC_TIMER("map_update_player_classify_ms",
             TC_METRIC_TAG("map_id", std::to_string(GetId())),
             TC_METRIC_TAG("map_instanceid", std::to_string(GetInstanceId())),
             TC_METRIC_TAG("map_type", mapTypeName));
+        std::vector<Player*> players;
+        players.reserve(m_mapRefManager.size());
         for (m_mapRefIter = m_mapRefManager.begin(); m_mapRefIter != m_mapRefManager.end(); ++m_mapRefIter)
         {
             Player* player = m_mapRefIter->GetSource();
@@ -1014,22 +1609,25 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
             if (!player || !player->IsInWorld())
                 continue;
 
-            player->Update(t_diff);
+            playerUnitIndex.emplace(player, uint32(playerUnitIndex.size()));
+            players.push_back(player);
+        }
 
-            if (!player->IsInWorld())
-                continue;
-
-            anchors.push_back({ player, group });
+        // The anchors one player brings, as group `index`. Read-only (positions, combat refs, auras, summon slots).
+        float const visibilityRange = GetVisibilityRange();
+        auto classifyPlayer = [this, visibilityRange](Player* player, uint32 index, std::vector<FanOutAnchor>& out)
+        {
+            out.push_back({ player, index });
 
             if (WorldObject* viewPoint = player->GetViewpoint())
-                anchors.push_back({ viewPoint, group });
+                out.push_back({ viewPoint, index });
 
             if (player->IsInCombat())
             {
                 for (auto const& pair : player->GetCombatManager().GetPvECombatRefs())
                     if (Creature* unit = pair.second->GetOther(player)->ToCreature())
-                        if (unit->GetMapId() == player->GetMapId() && !unit->IsWithinDistInMap(player, GetVisibilityRange(), false))
-                            anchors.push_back({ unit, group });
+                        if (unit->GetMapId() == player->GetMapId() && !unit->IsWithinDistInMap(player, visibilityRange, false))
+                            out.push_back({ unit, index });
             }
 
             {
@@ -1037,21 +1635,68 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
                 for (std::pair<uint32, AuraApplication*> pair : player->GetAppliedAuras())
                 {
                     if (Unit* caster = pair.second->GetBase()->GetCaster())
-                        if (caster->GetTypeId() != TYPEID_PLAYER && !caster->IsWithinDistInMap(player, GetVisibilityRange(), false))
+                        if (caster->GetTypeId() != TYPEID_PLAYER && !caster->IsWithinDistInMap(player, visibilityRange, false))
                             toVisit.insert(caster);
                 }
                 for (Unit* unit : toVisit)
-                    anchors.push_back({ unit, group });
+                    out.push_back({ unit, index });
             }
 
             for (ObjectGuid const& summonGuid : player->m_SummonSlot)
                 if (!summonGuid.IsEmpty())
                     if (Creature* unit = GetCreature(summonGuid))
-                        if (unit->GetMapId() == player->GetMapId() && !unit->IsWithinDistInMap(player, GetVisibilityRange(), false))
-                            anchors.push_back({ unit, group });
+                        if (unit->GetMapId() == player->GetMapId() && !unit->IsWithinDistInMap(player, visibilityRange, false))
+                            out.push_back({ unit, index });
+        };
 
-            ++group;
+        // With many players the classification (mostly the caster lookup of every aura) runs on the pool, each task on a
+        // contiguous range of players, and the results are joined in player order: the same anchors in the same order.
+        // Nothing changes on this map meanwhile.
+        constexpr size_t parallelClassifyMinPlayers = 256;
+        if (players.size() >= parallelClassifyMinPlayers)
+        {
+            std::vector<std::vector<FanOutAnchor>> perPlayer(players.size());
+            {
+                std::shared_ptr<PartitionWorkerPool> pool = sMapPartitionMgr->AcquireWorkerPool();
+                PartitionWorkerPool::TaskGroup taskGroup;
+                struct JoinGuard
+                {
+                    PartitionWorkerPool& Pool;
+                    PartitionWorkerPool::TaskGroup& Group;
+                    ~JoinGuard() { Pool.Wait(Group); }
+                } joinGuard{ *pool, taskGroup };
+                constexpr size_t taskCount = 32;
+                size_t const chunk = (players.size() + taskCount - 1) / taskCount;
+                for (size_t first = 0; first < players.size(); first += chunk)
+                {
+                    size_t const last = std::min(players.size(), first + chunk);
+                    pool->Submit(taskGroup, [this, first, last, &players, &perPlayer, &classifyPlayer]()
+                    {
+                        try
+                        {
+                            for (size_t i = first; i < last; ++i)
+                                classifyPlayer(players[i], uint32(i), perPlayer[i]);
+                        }
+                        catch (std::exception const& e)
+                        {
+                            TC_LOG_ERROR("misc", "Map {} instance {} fan-out classify threw: {}", GetId(), GetInstanceId(), e.what());
+                        }
+                        catch (...)
+                        {
+                            TC_LOG_ERROR("misc", "Map {} instance {} fan-out classify threw a non-standard exception", GetId(), GetInstanceId());
+                        }
+                    });
+                }
+            }
+            for (std::vector<FanOutAnchor> const& playerAnchors : perPlayer)
+                anchors.insert(anchors.end(), playerAnchors.begin(), playerAnchors.end());
         }
+        else
+        {
+            for (uint32 i = 0; i < players.size(); ++i)
+                classifyPlayer(players[i], i, anchors);
+        }
+        group = uint32(players.size());
     }
 
     for (m_activeNonPlayersIter = m_activeNonPlayers.begin(); m_activeNonPlayersIter != m_activeNonPlayers.end();)
@@ -1062,69 +1707,203 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
             anchors.push_back({ obj, group++, true });
     }
 
-    FanOutPlan plan;
-    BuildFanOutPlan(anchors, plan);
-    _lastFanOutStats.PrepareMicros = micros(prepareStart, Clock::now());
+    std::unique_ptr<std::atomic<bool>[]> playerUnitDone(new std::atomic<bool>[playerUnitIndex.size()]);
+    for (size_t i = 0; i < playerUnitIndex.size(); ++i)
+        playerUnitDone[i].store(false, std::memory_order_relaxed);
 
-    Clock::time_point const parallelStart = Clock::now();
-    _fanOutParallelStart = parallelStart;
+    // Sort the anchors into phases by the tile of their group's first anchor (a player's anchors stay together).
+    uint32 const phaseAxis = FanOutPhaseAxis();
+    uint32 const tileGrids = FanOutPhaseTileGrids();
+    std::vector<std::vector<FanOutAnchor>> phaseAnchors(phaseAxis * phaseAxis);
     {
-        TC_METRIC_TIMER("map_update_fanout_dispatch_ms",
-            TC_METRIC_TAG("map_id", std::to_string(GetId())),
-            TC_METRIC_TAG("map_instanceid", std::to_string(GetInstanceId())),
-            TC_METRIC_TAG("map_type", mapTypeName));
-
-        std::shared_ptr<PartitionWorkerPool> pool = sMapPartitionMgr->AcquireWorkerPool();
-        PartitionWorkerPool::TaskGroup taskGroup;
-        // Joins already submitted tasks before taskGroup and the visitors leave scope, also if a Submit throws.
-        struct JoinGuard
+        uint32 currentGroup = std::numeric_limits<uint32>::max();
+        uint32 currentPhase = 0;
+        for (FanOutAnchor const& anchor : anchors)
         {
-            PartitionWorkerPool& Pool;
-            PartitionWorkerPool::TaskGroup& Group;
-            ~JoinGuard() { Pool.Wait(Group); }
-        } joinGuard{ *pool, taskGroup };
-        for (uint32 slot = 0; slot < plan.SlotAnchors.size(); ++slot)
-        {
-            if (plan.SlotAnchors[slot].empty())
-                continue;
-
-            pool->Submit(taskGroup, [this, slot, objects = std::move(plan.SlotAnchors[slot]), &gridVisitor, &worldVisitor]()
+            if (anchor.Group != currentGroup)
             {
-                Clock::time_point const start = Clock::now();
-                try
-                {
-                    FanOutShardScope fanOutShardScope(this, slot);
-                    // An active object can leave the world inside an update run by an earlier anchor of its component (it
-                    // removed itself, AddObjectToRemoveList -> CleanupsBeforeDelete); the serial loop skips it at its
-                    // turn, so the cells only it covers stay unvisited this tick. Every anchor whose cell visit can update
-                    // it shares its component, and a slot keeps the serial order, so skipping it here gives the same
-                    // updates. (A teardown requested by another slot is deferred to the barrier, MP-017.)
-                    for (FanOutSlotAnchor const& anchor : objects)
-                        if (!anchor.SkipIfLeftWorld || anchor.Object->IsInWorld())
-                            VisitNearbyCellsOf(anchor.Object, gridVisitor, worldVisitor, slot);
-                }
-                catch (std::exception const& e)
-                {
-                    TC_LOG_ERROR("misc", "Map {} instance {} fan-out slot {} threw: {}", GetId(), GetInstanceId(), slot, e.what());
-                }
-                catch (...)
-                {
-                    TC_LOG_ERROR("misc", "Map {} instance {} fan-out slot {} threw a non-standard exception", GetId(), GetInstanceId(), slot);
-                }
-                _lastFanOutStats.SlotMicros[slot] = uint64(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count());
-                // release: a later reader of this slot's grids (IsCurrentWorkerAllowedToRead) sees every write above
-                _fanOutSlotDone[slot].store(true, std::memory_order_release);
-            });
+                currentGroup = anchor.Group;
+                GridCoord const grid = Trinity::ComputeGridCoord(anchor.Object->GetPositionX(), anchor.Object->GetPositionY());
+                currentPhase = ((grid.x_coord / tileGrids) % phaseAxis) * phaseAxis + (grid.y_coord / tileGrids) % phaseAxis;
+            }
+            phaseAnchors[currentPhase].push_back(anchor);
         }
     }
-    _lastFanOutStats.ParallelMicros = micros(parallelStart, Clock::now());
+
+    uint64 prepareMicros = micros(prepareStart, Clock::now());
+    uint64 parallelMicros = 0;
+    Trinity::MapPartitioning::PlayerSlotUpdateHook const slotHook = Trinity::MapPartitioning::GetPlayerSlotUpdateHook();
+    uint32 totalAnchors = 0;
+    uint32 totalComponents = 0;
+    uint32 largestComponent = 0;
+    uint32 maxSlotsUsed = 0;
+    uint32 totalOwnedGrids = 0;
+    uint32 phasesRun = 0;
+    std::vector<uint64> slotMicros;
+    uint32 const trailing = GetShardCount();
+    uint64 criticalMicros = 0;
+    uint64 balancedMicros = 0;
+    uint64 singleComponentCriticalMicros = 0;
+    uint64 const poolThreads = std::max<uint64>(1, std::min<uint64>(trailing, MapPartitionMgr::GetWorkerThreadBudget() + 1));
+
+    for (std::vector<FanOutAnchor> const& phase : phaseAnchors)
+    {
+        if (phase.empty())
+            continue;
+
+        Clock::time_point const phasePrepareStart = Clock::now();
+        if (phasesRun > 0)
+        {
+            // Serial, between two phases: every slot has joined. Carry the cells visited so far into the trailing bitset
+            // that the next phase's slot tasks read (see VisitNearbyCellsOf).
+            for (uint32 shard = 0; shard < trailing; ++shard)
+            {
+                if (!_markedCellsDirty[shard])
+                    continue;
+                _markedCellsByShard[trailing] |= _markedCellsByShard[shard];
+                _markedCellsDirty[trailing] = 1;
+            }
+        }
+
+        FanOutPlan plan;
+        BuildFanOutPlan(phase, plan);
+        prepareMicros += micros(phasePrepareStart, Clock::now());
+
+        totalAnchors += _lastFanOutStats.Anchors;
+        totalComponents += _lastFanOutStats.Components;
+        largestComponent = std::max(largestComponent, _lastFanOutStats.LargestComponentAnchors);
+        maxSlotsUsed = std::max(maxSlotsUsed, _lastFanOutStats.SlotsUsed);
+        totalOwnedGrids += _lastFanOutStats.OwnedGrids;
+        ++phasesRun;
+
+        Clock::time_point const parallelStart = Clock::now();
+        if (phasesRun == 1)
+            _fanOutParallelStart = parallelStart;
+        {
+            TC_METRIC_TIMER("map_update_fanout_dispatch_ms",
+                TC_METRIC_TAG("map_id", std::to_string(GetId())),
+                TC_METRIC_TAG("map_instanceid", std::to_string(GetInstanceId())),
+                TC_METRIC_TAG("map_type", mapTypeName));
+
+            std::shared_ptr<PartitionWorkerPool> pool = sMapPartitionMgr->AcquireWorkerPool();
+            PartitionWorkerPool::TaskGroup taskGroup;
+            // Joins already submitted tasks before taskGroup and the visitors leave scope, also if a Submit throws.
+            struct JoinGuard
+            {
+                PartitionWorkerPool& Pool;
+                PartitionWorkerPool::TaskGroup& Group;
+                ~JoinGuard() { Pool.Wait(Group); }
+            } joinGuard{ *pool, taskGroup };
+            for (uint32 slot = 0; slot < plan.SlotAnchors.size(); ++slot)
+            {
+                if (plan.SlotAnchors[slot].empty())
+                    continue;
+
+                pool->Submit(taskGroup, [this, slot, t_diff, objects = std::move(plan.SlotAnchors[slot]), &gridVisitor, &worldVisitor,
+                    &playerUnitIndex, &playerUnitDone, slotHook]()
+                {
+                    Clock::time_point const start = Clock::now();
+                    try
+                    {
+                        FanOutShardScope fanOutShardScope(this, slot);
+                        // An active object can leave the world inside an update run by an earlier anchor of its component (it
+                        // removed itself, AddObjectToRemoveList -> CleanupsBeforeDelete); the serial loop skips it at its
+                        // turn, so the cells only it covers stay unvisited this tick. Every anchor whose cell visit can update
+                        // it shares its component, and a slot keeps the serial order, so skipping it here gives the same
+                        // updates. (A teardown requested by another slot is deferred to the barrier, MP-017.)
+                        for (FanOutSlotAnchor const& anchor : objects)
+                        {
+                            // A player's Unit part, before its first cell visit (the serial loop updates a player before
+                            // visiting its cells). Same-object anchors share a component, so the flag is only ever
+                            // raced by this slot; the exchange keeps it to once per tick anyway.
+                            if (Player* player = anchor.Object->ToPlayer(); player && player->IsInWorld())
+                                if (auto itr = playerUnitIndex.find(player); itr != playerUnitIndex.end()
+                                    && !playerUnitDone[itr->second].exchange(true, std::memory_order_relaxed))
+                                {
+                                    Trinity::UpdatePlayerUnitPartForFanOut(player, t_diff);
+                                    // MapFanOutHooks.h: e.g. a module's per-player logic, on the player's slot.
+                                    if (slotHook && player->IsInWorld())
+                                        slotHook(player, t_diff);
+                                }
+
+                            if (!anchor.SkipIfLeftWorld || anchor.Object->IsInWorld())
+                                VisitNearbyCellsOf(anchor.Object, gridVisitor, worldVisitor, slot);
+                        }
+                    }
+                    catch (std::exception const& e)
+                    {
+                        TC_LOG_ERROR("misc", "Map {} instance {} fan-out slot {} threw: {}", GetId(), GetInstanceId(), slot, e.what());
+                    }
+                    catch (...)
+                    {
+                        TC_LOG_ERROR("misc", "Map {} instance {} fan-out slot {} threw a non-standard exception", GetId(), GetInstanceId(), slot);
+                    }
+                    _lastFanOutStats.SlotMicros[slot] = uint64(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count());
+                    // release: a later reader of this slot's grids (IsCurrentWorkerAllowedToRead) sees every write above
+                    _fanOutSlotDone[slot].store(true, std::memory_order_release);
+                });
+            }
+        }
+        parallelMicros += micros(parallelStart, Clock::now());
+
+        slotMicros.resize(std::max(slotMicros.size(), _lastFanOutStats.SlotMicros.size()), 0);
+        uint64 phaseMax = 0;
+        uint64 phaseSum = 0;
+        uint32 phaseMaxSlot = 0;
+        for (uint32 slot = 0; slot < _lastFanOutStats.SlotMicros.size(); ++slot)
+        {
+            slotMicros[slot] += _lastFanOutStats.SlotMicros[slot];
+            phaseSum += _lastFanOutStats.SlotMicros[slot];
+            if (_lastFanOutStats.SlotMicros[slot] > phaseMax)
+            {
+                phaseMax = _lastFanOutStats.SlotMicros[slot];
+                phaseMaxSlot = slot;
+            }
+        }
+        // Where the phase time goes: its slowest slot (the phase lasts at least that long), what an even split over the
+        // pool would take, and the slowest slot when it ran a single component (a component cannot be split).
+        criticalMicros += phaseMax;
+        balancedMicros += phaseSum / poolThreads;
+        if (phaseMaxSlot < t_planComponentsPerSlot.size() && t_planComponentsPerSlot[phaseMaxSlot] == 1)
+            singleComponentCriticalMicros += phaseMax;
+
+        // Same per-phase tail as a single fan-out: drop the ownership, merge the per-slot buffers into their containers.
+        EndFanOutOwnership();
+        DrainDeferredBuffers();
+    }
+
+    _lastFanOutStats.Anchors = totalAnchors;
+    _lastFanOutStats.Components = totalComponents;
+    _lastFanOutStats.LargestComponentAnchors = largestComponent;
+    _lastFanOutStats.SlotsUsed = maxSlotsUsed;
+    _lastFanOutStats.OwnedGrids = totalOwnedGrids;
+    _lastFanOutStats.SlotMicros = std::move(slotMicros);
+    _lastFanOutStats.PrepareMicros = prepareMicros;
+    _lastFanOutStats.ParallelMicros = parallelMicros;
+
+    // Serial, after every phase joined: the rest of each player's update, in map order. A player whose Unit part did not
+    // run on a slot (not anchored this tick) gets the whole update here, as before.
+    {
+        TC_METRIC_TIMER("map_update_player_rest_ms",
+            TC_METRIC_TAG("map_id", std::to_string(GetId())),
+            TC_METRIC_TAG("map_instanceid", std::to_string(GetInstanceId())));
+        for (m_mapRefIter = m_mapRefManager.begin(); m_mapRefIter != m_mapRefManager.end(); ++m_mapRefIter)
+        {
+            Player* player = m_mapRefIter->GetSource();
+            if (!player || !player->IsInWorld())
+                continue;
+
+            auto itr = playerUnitIndex.find(player);
+            if (itr != playerUnitIndex.end() && playerUnitDone[itr->second].load(std::memory_order_relaxed))
+                Trinity::UpdatePlayerRestAfterFanOut(player, t_diff);
+            else
+                player->Update(t_diff);
+        }
+    }
 
     Clock::time_point const tailStart = Clock::now();
-    EndFanOutOwnership();
-
-    // Merges every PerShardDeferredBuffer filled during the parallel phase into its real container before the spill
-    // pass, which runs with no fan-out context and writes the containers directly.
-    DrainDeferredBuffers();
+    // EndFanOutOwnership and DrainDeferredBuffers already ran after each phase: every PerShardDeferredBuffer is merged
+    // into its real container before the spill pass, which runs with no fan-out context and writes the containers directly.
 
     // MP-057: cells an anchor could not visit from its slot (it had moved into a grid the slot did not own).
     uint32 spilled = 0;
@@ -1146,6 +1925,12 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
     for (uint64 slotMicros : _lastFanOutStats.SlotMicros)
         busy += slotMicros;
 
+    TC_METRIC_VALUE("map_fanout_critical_us", criticalMicros,
+        TC_METRIC_TAG("map_id", std::to_string(GetId())), TC_METRIC_TAG("map_instanceid", std::to_string(GetInstanceId())));
+    TC_METRIC_VALUE("map_fanout_balanced_us", balancedMicros,
+        TC_METRIC_TAG("map_id", std::to_string(GetId())), TC_METRIC_TAG("map_instanceid", std::to_string(GetInstanceId())));
+    TC_METRIC_VALUE("map_fanout_single_component_critical_us", singleComponentCriticalMicros,
+        TC_METRIC_TAG("map_id", std::to_string(GetId())), TC_METRIC_TAG("map_instanceid", std::to_string(GetInstanceId())));
     TC_METRIC_VALUE("map_fanout_components", uint64(_lastFanOutStats.Components),
         TC_METRIC_TAG("map_id", std::to_string(GetId())), TC_METRIC_TAG("map_instanceid", std::to_string(GetInstanceId())));
     TC_METRIC_VALUE("map_fanout_slots_used", uint64(_lastFanOutStats.SlotsUsed),
@@ -1162,6 +1947,9 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
         TC_METRIC_TAG("map_id", std::to_string(GetId())), TC_METRIC_TAG("map_instanceid", std::to_string(GetInstanceId())));
     TC_METRIC_VALUE("map_fanout_spilled_anchors", uint64(spilled),
         TC_METRIC_TAG("map_id", std::to_string(GetId())), TC_METRIC_TAG("map_instanceid", std::to_string(GetInstanceId())));
+    if (uint32 const beyondReach = _fanOutSearchesBeyondReach.exchange(0))
+        TC_METRIC_VALUE("map_fanout_searches_beyond_reach", uint64(beyondReach),
+            TC_METRIC_TAG("map_id", std::to_string(GetId())), TC_METRIC_TAG("map_instanceid", std::to_string(GetInstanceId())));
     if (_lastFanOutStats.ForeignCellAccesses || _lastFanOutStats.SuppressedGridLoads)
     {
         TC_METRIC_VALUE("map_fanout_foreign_cell_accesses", uint64(_lastFanOutStats.ForeignCellAccesses),
@@ -1228,11 +2016,17 @@ void Map::BuildFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& 
         return true;
     };
 
+    uint32 const reachCells = FanOutReachCells();
     std::vector<Footprint> footprints;
     footprints.reserve(anchors.size() * 2);
     std::vector<bool> valid(anchors.size(), false);
-    std::unordered_map<uint32, uint32> firstOfGroup;
+    // Group ids are dense (player index, then one per active object): a vector instead of a hash map.
+    uint32 maxGroup = 0;
+    for (FanOutAnchor const& anchor : anchors)
+        maxGroup = std::max(maxGroup, anchor.Group);
+    std::vector<uint32> firstOfGroup(anchors.empty() ? 0 : size_t(maxGroup) + 1, none);
     std::unordered_map<WorldObject const*, uint32> firstOfObject;
+    firstOfObject.reserve(anchors.size());
 
     for (uint32 i = 0; i < anchors.size(); ++i)
     {
@@ -1241,20 +2035,29 @@ void Map::BuildFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& 
             continue;
         valid[i] = true;
 
-        auto [groupIt, newGroup] = firstOfGroup.try_emplace(anchors[i].Group, i);
-        if (!newGroup)
-            unite(i, groupIt->second);
+        uint32& firstInGroup = firstOfGroup[anchors[i].Group];
+        if (firstInGroup == none)
+            firstInGroup = i;
+        else
+            unite(i, firstInGroup);
         auto [objIt, newObject] = firstOfObject.try_emplace(obj, i);
         if (!newObject)
             unite(i, objIt->second);
 
         // Exactly the cell area VisitNearbyCellsOf will use, widened by one search radius plus slack, as grids.
         CellArea area = Cell::CalculateCellArea(obj->GetPositionX(), obj->GetPositionY(), obj->GetGridActivationRange());
-        uint32 const lowX = area.low_bound.x_coord > FANOUT_REACH_CELLS ? area.low_bound.x_coord - FANOUT_REACH_CELLS : 0;
-        uint32 const lowY = area.low_bound.y_coord > FANOUT_REACH_CELLS ? area.low_bound.y_coord - FANOUT_REACH_CELLS : 0;
-        uint32 const highX = std::min<uint32>(area.high_bound.x_coord + FANOUT_REACH_CELLS, TOTAL_NUMBER_OF_CELLS_PER_MAP - 1);
-        uint32 const highY = std::min<uint32>(area.high_bound.y_coord + FANOUT_REACH_CELLS, TOTAL_NUMBER_OF_CELLS_PER_MAP - 1);
-        footprints.push_back({ { lowX / MAX_NUMBER_OF_CELLS, lowY / MAX_NUMBER_OF_CELLS, highX / MAX_NUMBER_OF_CELLS, highY / MAX_NUMBER_OF_CELLS }, i });
+        uint32 const lowX = area.low_bound.x_coord > reachCells ? area.low_bound.x_coord - reachCells : 0;
+        uint32 const lowY = area.low_bound.y_coord > reachCells ? area.low_bound.y_coord - reachCells : 0;
+        uint32 const highX = std::min<uint32>(area.high_bound.x_coord + reachCells, TOTAL_NUMBER_OF_CELLS_PER_MAP - 1);
+        uint32 const highY = std::min<uint32>(area.high_bound.y_coord + reachCells, TOTAL_NUMBER_OF_CELLS_PER_MAP - 1);
+        GridRect const ownRect{ lowX / MAX_NUMBER_OF_CELLS, lowY / MAX_NUMBER_OF_CELLS, highX / MAX_NUMBER_OF_CELLS, highY / MAX_NUMBER_OF_CELLS };
+        footprints.push_back({ ownRect, i });
+        // A link footprint inside this anchor's own rectangle adds no grid and no union (same anchor, already rasterised
+        // and owned): skipped. Most links (combat refs, pets) stand next to the anchor.
+        auto insideOwn = [&ownRect](GridRect const& rect)
+        {
+            return rect.LowX >= ownRect.LowX && rect.HighX <= ownRect.HighX && rect.LowY >= ownRect.LowY && rect.HighY <= ownRect.HighY;
+        };
 
         // Objects this anchor is linked to by pointer (charm, vehicle, owner, current victim) are owned by its component
         // too, wherever they stand, so the links an anchor's update follows stay inside one execution context.
@@ -1266,14 +2069,19 @@ void Map::BuildFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& 
         auto addRegisteredCell = [&](WorldObject const* linked)
         {
             if (Cell const* cell = FanOutRegisteredCell(linked))
-                footprints.push_back({ { cell->GridX(), cell->GridY(), cell->GridX(), cell->GridY() }, i });
+            {
+                GridRect const rect{ cell->GridX(), cell->GridY(), cell->GridX(), cell->GridY() };
+                if (!insideOwn(rect))
+                    footprints.push_back({ rect, i });
+            }
         };
         auto addLink = [&](WorldObject const* linked)
         {
             GridRect rect;
             if (linked && linked != obj && linked->IsInWorld() && linked->GetMap() == this && gridOf(linked->GetPositionX(), linked->GetPositionY(), rect))
             {
-                footprints.push_back({ rect, i });
+                if (!insideOwn(rect))
+                    footprints.push_back({ rect, i });
                 addRegisteredCell(linked);
             }
         };
@@ -1303,12 +2111,13 @@ void Map::BuildFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& 
     }
 
     // Spatial union: every footprint is rasterised widened by half the gap; two footprints that touch after widening
-    // are less than FANOUT_GAP_GRIDS apart, so their anchors must share a component.
+    // are less than FanOutGapGrids() apart, so their anchors must share a component.
     std::vector<uint32> raster(gridCount, none);
     // Low side widened by gap/2, high side by gap - gap/2: two rectangles overlap after widening exactly when fewer than
-    // FANOUT_GAP_GRIDS grids lie between them (also for an odd gap).
-    uint32 const lowWiden = FANOUT_GAP_GRIDS / 2;
-    uint32 const highWiden = FANOUT_GAP_GRIDS - lowWiden;
+    // FanOutGapGrids() grids lie between them (also for an odd gap).
+    uint32 const gapGrids = FanOutGapGrids();
+    uint32 const lowWiden = gapGrids / 2;
+    uint32 const highWiden = gapGrids - lowWiden;
     for (Footprint const& footprint : footprints)
     {
         uint32 const lowX = footprint.Owned.LowX > lowWiden ? footprint.Owned.LowX - lowWiden : 0;
@@ -1329,31 +2138,41 @@ void Map::BuildFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& 
     }
 
     // Components, heaviest first, onto the least loaded slot (longest-processing-time-first).
-    std::unordered_map<uint32, uint32> componentWeight;
+    // Roots are anchor indices: vectors instead of hash maps. find() is resolved once per anchor.
+    std::vector<uint32> rootOf(anchors.size(), none);
+    std::vector<uint32> componentWeight(anchors.size(), 0);
     for (uint32 i = 0; i < anchors.size(); ++i)
+    {
+        rootOf[i] = find(i);
         if (valid[i])
-            ++componentWeight[find(i)];
+            ++componentWeight[rootOf[i]];
+    }
 
-    std::vector<std::pair<uint32, uint32>> components(componentWeight.begin(), componentWeight.end());
+    std::vector<std::pair<uint32, uint32>> components;
+    for (uint32 root = 0; root < componentWeight.size(); ++root)
+        if (componentWeight[root])
+            components.emplace_back(root, componentWeight[root]);
     std::sort(components.begin(), components.end(), [](auto const& l, auto const& r)
     {
         return l.second != r.second ? l.second > r.second : l.first < r.first;
     });
 
     std::vector<uint32> slotLoad(slotCount, 0);
-    std::unordered_map<uint32, uint32> componentSlot;
+    std::vector<uint32> componentSlot(anchors.size(), none);
+    t_planComponentsPerSlot.assign(slotCount, 0);
     for (auto const& [root, weight] : components)
     {
         uint32 const slot = uint32(std::min_element(slotLoad.begin(), slotLoad.end()) - slotLoad.begin());
         slotLoad[slot] += weight;
         componentSlot[root] = slot;
+        ++t_planComponentsPerSlot[slot];
     }
 
     uint32 const epochTag = _fanOutEpoch << 8;
     uint32 ownedGrids = 0;
     for (Footprint const& footprint : footprints)
     {
-        uint32 const tag = epochTag | componentSlot[find(footprint.Anchor)];
+        uint32 const tag = epochTag | componentSlot[rootOf[footprint.Anchor]];
         for (uint32 x = footprint.Owned.LowX; x <= footprint.Owned.HighX; ++x)
         {
             for (uint32 y = footprint.Owned.LowY; y <= footprint.Owned.HighY; ++y)
@@ -1372,7 +2191,7 @@ void Map::BuildFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& 
     plan.SlotAnchors.assign(slotCount, {});
     for (uint32 i = 0; i < anchors.size(); ++i)
         if (valid[i])
-            plan.SlotAnchors[componentSlot[find(i)]].push_back({ anchors[i].Object, anchors[i].SkipIfLeftWorld });
+            plan.SlotAnchors[componentSlot[rootOf[i]]].push_back({ anchors[i].Object, anchors[i].SkipIfLeftWorld });
 
     uint32 slotsUsed = 0;
     for (uint32 slot = 0; slot < slotCount; ++slot)
@@ -1425,6 +2244,16 @@ void Map::NoteForeignCellAccess(uint32 gridX, uint32 gridY) const
     if (!_fanOutForeignCellAccesses.fetch_add(1, std::memory_order_relaxed))
         TC_LOG_ERROR("maps", "Map {} instance {}: fan-out slot {} visited grid [{}, {}] owned by slot {} while it was still running.",
             GetId(), GetInstanceId(), CurrentFanOutShardForThisMap().value_or(0), gridX, gridY, GetFanOutGridOwner(gridX, gridY).value_or(0));
+}
+
+void Map::NoteFanOutSearchBeyondReach(float radius) const
+{
+    if (!t_currentFanOutContext || t_currentFanOutContext->OwningMap != this)
+        return;
+
+    if (!_fanOutSearchesBeyondReach.fetch_add(1, std::memory_order_relaxed))
+        TC_LOG_WARN("maps", "Map {} instance {}: fan-out slot {} searched {:.0f} yd, beyond Map.Partitioning.FanOutReachCells ({:.0f} yd).",
+            GetId(), GetInstanceId(), t_currentFanOutContext->Shard, radius, FanOutSearchReachYards);
 }
 
 void Map::NoteSuppressedGridLoad() const
@@ -1487,6 +2316,23 @@ void Map::Update(uint32 t_diff)
 {
     char const* const mapTypeName = GetMapTypeName();
 
+    t_tickGridCreates = 0;
+    t_tickGridLoads = 0;
+    t_tickGridMicros = 0;
+    std::chrono::steady_clock::time_point const tickStart = std::chrono::steady_clock::now();
+    auto reportGridLoads = [&]()
+    {
+        if (!t_tickGridCreates && !t_tickGridLoads)
+            return;
+        TC_METRIC_VALUE("map_grid_creates", uint64(t_tickGridCreates), TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_grid_loads", uint64(t_tickGridLoads), TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_grid_load_us", uint64(t_tickGridMicros), TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        int64 const tickMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - tickStart).count();
+        if (tickMs >= 5000)
+            TC_LOG_WARN("maps", "Map {} instance {}: tick took {} ms, {} ms of it creating {} and loading {} grids",
+                GetId(), GetInstanceId(), tickMs, t_tickGridMicros / 1000, t_tickGridCreates, t_tickGridLoads);
+    };
+
     // Phase 3 redesign (ARGUSCORE_FIXES.md) - latch the kill-switch's value for this whole tick
     // before anything below can reach a PartitionWorkerPool worker thread - see _tickForceDisabled's
     // own comment (Map.h) for why Map::IsCrossPartition reads this instead of a live check.
@@ -1497,7 +2343,6 @@ void Map::Update(uint32 t_diff)
     // MP-052: no transfer is queued while the kill switch is on, so catch up once when it is released.
     if (wasForceDisabled && !_tickForceDisabled && GetShardCount() > 1)
         ResyncPartitionBookkeeping();
-
 
     {
         TC_METRIC_TIMER("map_update_dynamic_tree_ms",
@@ -1718,15 +2563,22 @@ void Map::Update(uint32 t_diff)
             TC_METRIC_TAG("map_id", std::to_string(GetId())),
             TC_METRIC_TAG("map_instanceid", std::to_string(GetInstanceId())),
             TC_METRIC_TAG("map_type", mapTypeName));
-        MoveAllCreaturesInMoveList();
-        MoveAllGameObjectsInMoveList();
-        MoveAllAreaTriggersInMoveList();
+        {
+            TC_METRIC_TIMER("map_update_move_lists_ms",
+                TC_METRIC_TAG("map_id", std::to_string(GetId())),
+                TC_METRIC_TAG("map_instanceid", std::to_string(GetInstanceId())));
+            MoveAllCreaturesInMoveList();
+            MoveAllGameObjectsInMoveList();
+            MoveAllAreaTriggersInMoveList();
+        }
 
         if (!m_mapRefManager.empty() || !m_activeNonPlayers.empty())
             ProcessRelocationNotifies(t_diff);
     }
 
     sScriptMgr->OnMapUpdate(this, t_diff);
+
+    reportGridLoads();
 
     TC_METRIC_VALUE("map_creatures", uint64(GetObjectsStoreSize<Creature>()),
         TC_METRIC_TAG("map_id", std::to_string(GetId())),
@@ -1772,6 +2624,8 @@ struct ResetNotifier
 
 void Map::ProcessRelocationNotifies(const uint32 diff)
 {
+    // Grids whose notify timer passed this tick (the timers are updated serially, as before).
+    std::vector<NGridType*> dueGrids;
     for (GridRefManager<NGridType>::iterator i = GridRefManager<NGridType>::begin(); i != GridRefManager<NGridType>::end(); ++i)
     {
         NGridType *grid = i->GetSource();
@@ -1783,30 +2637,517 @@ void Map::ProcessRelocationNotifies(const uint32 diff)
         if (!grid->getGridInfoRef()->getRelocationTimer().TPassed())
             continue;
 
-        uint32 gx = grid->getX(), gy = grid->getY();
+        dueGrids.push_back(grid);
+    }
 
-        CellCoord cell_min(gx*MAX_NUMBER_OF_CELLS, gy*MAX_NUMBER_OF_CELLS);
-        CellCoord cell_max(cell_min.x_coord + MAX_NUMBER_OF_CELLS, cell_min.y_coord+MAX_NUMBER_OF_CELLS);
-
-        for (uint32 x = cell_min.x_coord; x < cell_max.x_coord; ++x)
+    // Calls visit(cell, pair) for every marked cell of the due grids, in the order of the serial pass.
+    auto forEachDueCell = [this, &dueGrids](auto&& visit)
+    {
+        for (NGridType* grid : dueGrids)
         {
-            for (uint32 y = cell_min.y_coord; y < cell_max.y_coord; ++y)
+            uint32 gx = grid->getX(), gy = grid->getY();
+
+            CellCoord cell_min(gx*MAX_NUMBER_OF_CELLS, gy*MAX_NUMBER_OF_CELLS);
+            CellCoord cell_max(cell_min.x_coord + MAX_NUMBER_OF_CELLS, cell_min.y_coord+MAX_NUMBER_OF_CELLS);
+
+            for (uint32 x = cell_min.x_coord; x < cell_max.x_coord; ++x)
             {
-                uint32 cell_id = (y * TOTAL_NUMBER_OF_CELLS_PER_MAP) + x;
-                if (!isCellMarkedAnyShard(cell_id))
-                    continue;
+                for (uint32 y = cell_min.y_coord; y < cell_max.y_coord; ++y)
+                {
+                    uint32 cell_id = (y * TOTAL_NUMBER_OF_CELLS_PER_MAP) + x;
+                    if (!isCellMarkedAnyShard(cell_id))
+                        continue;
 
-                CellCoord pair(x, y);
-                Cell cell(pair);
-                cell.SetNoCreate();
-
-                Trinity::DelayedUnitRelocation cell_relocation(cell, pair, *this, MAX_VISIBILITY_DISTANCE);
-                TypeContainerVisitor<Trinity::DelayedUnitRelocation, GridTypeMapContainer  > grid_object_relocation(cell_relocation);
-                TypeContainerVisitor<Trinity::DelayedUnitRelocation, WorldTypeMapContainer > world_object_relocation(cell_relocation);
-                Visit(cell, grid_object_relocation);
-                Visit(cell, world_object_relocation);
+                    CellCoord pair(x, y);
+                    Cell cell(pair);
+                    cell.SetNoCreate();
+                    visit(cell, pair);
+                }
             }
         }
+    };
+
+    // Parallel gather, serial replay (2026-12-08). On a map that fans out this tick the notify pass was the largest part of
+    // the tick: every moved creature checks every unit within MAX_VISIBILITY_DISTANCE, and dense crowds (which no spatial
+    // split can separate) kept it on one thread. Profiling at 2000 players: 97% of the creature half is checking
+    // (CanSeeOrDetect), the reactions (MoveInLineOfSight) are about 1%. So:
+    //  1. Gather, on the shared pool: for every moved creature the same cell visit as CreatureRelocationNotifier, but
+    //     read-only (no grid is created or loaded - the cells are NoCreate and the pass runs with no fan-out context;
+    //     nothing else touches this map meanwhile), recording in visit order only the units the notifier would act on.
+    //  2. Replay, serially, in exactly the order of the serial pass: every recorded unit is resolved again by GUID and the
+    //     real code runs (Player::UpdateVisibilityOf, CreatureUnitRelocationWorker), which checks everything again; the
+    //     player half (PlayerRelocationNotifier) runs as before. A moved creature without a record (it got its flag during
+    //     the replay) runs the serial notifier.
+    // Difference to the serial pass: a unit whose state only becomes "acts" through a reaction earlier in the same pass
+    // (e.g. a stealthed player revealed by a reaction) is handled by the next notify of its grid instead (one
+    // Visibility.Notify.Period later), as any unit whose grid timer has not passed yet.
+    // A map that does not fan out keeps the serial pass unchanged.
+    bool const parallel = GetShardCount() > 1 && !_tickForceDisabled && m_mapRefManager.size() >= _cachedMinPopulationForFanout
+        && !dueGrids.empty();
+    if (!parallel)
+    {
+        forEachDueCell([this](Cell& cell, CellCoord& pair)
+        {
+            Trinity::DelayedUnitRelocation cell_relocation(cell, pair, *this, MAX_VISIBILITY_DISTANCE);
+            TypeContainerVisitor<Trinity::DelayedUnitRelocation, GridTypeMapContainer  > grid_object_relocation(cell_relocation);
+            TypeContainerVisitor<Trinity::DelayedUnitRelocation, WorldTypeMapContainer > world_object_relocation(cell_relocation);
+            Visit(cell, grid_object_relocation);
+            Visit(cell, world_object_relocation);
+        });
+    }
+    else
+    {
+        using Clock = std::chrono::steady_clock;
+        auto micros = [](Clock::time_point from) { return uint64(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - from).count()); };
+        Clock::time_point const collectStart = Clock::now();
+        std::vector<RelocationMover> movers;
+        std::vector<RelocationPlayerMover> playerMovers;
+        forEachDueCell([this, &movers, &playerMovers](Cell& cell, CellCoord& pair)
+        {
+            RelocationMoverCollector collector{ pair, movers, playerMovers };
+            TypeContainerVisitor<RelocationMoverCollector, GridTypeMapContainer > gridCollector(collector);
+            TypeContainerVisitor<RelocationMoverCollector, WorldTypeMapContainer > worldCollector(collector);
+            Visit(cell, gridCollector);
+            Visit(cell, worldCollector);
+        });
+
+        // Serial: the grid loads of the player visits (Cell::VisitAllObjects with dont_load = false), done before the
+        // gather because a gather never loads a grid. Same viewpoints and radius, so the same grids.
+        // EnsureGridLoaded does nothing for a grid that is created and loaded, so when every grid of the visit's bounding box
+        // is (the usual case) the cell-by-cell walk is skipped.
+        for (RelocationPlayerMover const& playerMover : playerMovers)
+        {
+            WorldObject const* viewPoint = playerMover.ViewPoint;
+            float const radius = std::min<float>(MAX_VISIBILITY_DISTANCE + viewPoint->GetCombatReach(), SIZE_OF_GRIDS);
+            CellArea const area = Cell::CalculateCellArea(viewPoint->GetPositionX(), viewPoint->GetPositionY(), radius);
+            bool allLoaded = true;
+            for (uint32 gx = area.low_bound.x_coord / MAX_NUMBER_OF_CELLS; allLoaded && gx <= area.high_bound.x_coord / MAX_NUMBER_OF_CELLS; ++gx)
+                for (uint32 gy = area.low_bound.y_coord / MAX_NUMBER_OF_CELLS; allLoaded && gy <= area.high_bound.y_coord / MAX_NUMBER_OF_CELLS; ++gy)
+                    allLoaded = IsGridLoaded(GridCoord(gx, gy));
+            if (allLoaded)
+                continue;
+
+            GridLoadOnlyVisitor loadOnly;
+            Cell::VisitAllObjects(viewPoint, loadOnly, MAX_VISIBILITY_DISTANCE, false);
+        }
+
+        std::unordered_map<Player*, PlayerRelocationRecord> playerRecords;
+        playerRecords.reserve(playerMovers.size());
+        std::vector<PlayerRelocationRecord*> playerRecordList;
+        playerRecordList.reserve(playerMovers.size());
+        for (RelocationPlayerMover const& playerMover : playerMovers)
+        {
+            auto [itr, inserted] = playerRecords.try_emplace(playerMover.Mover);
+            itr->second.ViewPoint = playerMover.ViewPoint;
+            playerRecordList.push_back(inserted ? &itr->second : nullptr);
+        }
+
+        // The creature-to-creature half of the gather does not need the whole MAX_VISIBILITY_DISTANCE circle. A creature
+        // seer's distance check (CanSeeOrDetect, DistanceCheck) is IsWithinDist(target, m_SightDistance), 2D, plus both
+        // combat reaches, in both worker directions; so a pair can only act within maxSight + maxReach + the mover's
+        // reach, unless CanSeeOrDetect answers true before the distance check: Unit::IsAlwaysVisibleFor (the seer
+        // charms or owns the target; group sight needs a player seer) or Creature::CanAlwaysSee (AI::CanSeeAlways:
+        // GuardAI - engaged by the target, i.e. a combat partner - and one Black Temple script, an instance). Those
+        // partners are added explicitly. The gather walks the cells in the exact order of the full visit and only skips
+        // cells outside that bound that hold none of them, so the recorded events and their order are unchanged.
+        // Players and pets (world container) keep the full visit: a player that still has the creature at its client
+        // must be found wherever it stands. A new CanSeeAlways override on a continent must be added here.
+        float maxSight = 0.0f;
+        float maxReach = 0.0f;
+        std::unordered_multimap<ObjectGuid, Creature*> ownedBy;
+
+        // Which cells hold objects, per container. The gather visits as many cells as the serial notifiers (a 533 yard
+        // circle, ~4500 cells per mover) and nearly all of them are empty; a visit of an empty cell finds nothing, so the
+        // gather walks the same cells in the same order and only skips the empty ones. Built from every created grid
+        // after the grid loads above; nothing adds or moves an object until the gather has joined.
+        std::vector<uint8> cellOccupancy;
+        // Both scans only read (nothing else runs on this map now) and run on the shared pool: the object store one task
+        // per shard (results merged: a maximum and a lookup of owned creatures, order free), the occupancy map one task
+        // per grid column (each writes its own cells).
+        if (!movers.empty() || !playerMovers.empty())
+        {
+            cellOccupancy.assign(TOTAL_NUMBER_OF_CELLS_PER_MAP * TOTAL_NUMBER_OF_CELLS_PER_MAP, 0);
+            uint32 const storeShards = movers.empty() ? 0 : GetObjectsStoreShardCount();
+            struct ShardBounds
+            {
+                float MaxSight = 0.0f;
+                float MaxReach = 0.0f;
+                std::unordered_multimap<ObjectGuid, Creature*> OwnedBy;
+            };
+            std::vector<ShardBounds> shardBounds(storeShards);
+            {
+                std::shared_ptr<PartitionWorkerPool> pool = sMapPartitionMgr->AcquireWorkerPool();
+                PartitionWorkerPool::TaskGroup taskGroup;
+                struct JoinGuard
+                {
+                    PartitionWorkerPool& Pool;
+                    PartitionWorkerPool::TaskGroup& Group;
+                    ~JoinGuard() { Pool.Wait(Group); }
+                } joinGuard{ *pool, taskGroup };
+
+                for (uint32 shard = 0; shard < storeShards; ++shard)
+                {
+                    pool->Submit(taskGroup, [this, shard, &shardBounds]()
+                    {
+                        ShardBounds& bounds = shardBounds[shard];
+                        CreatureSightBoundsWorker boundsWorker{ bounds.MaxSight, bounds.MaxReach, bounds.OwnedBy };
+                        TypeContainerVisitor<CreatureSightBoundsWorker, MapStoredObjectTypesContainer> boundsVisitor(boundsWorker);
+                        boundsVisitor.Visit(GetObjectsStoreShard(shard));
+                    });
+                }
+
+                for (uint32 gx = 0; gx < MAX_NUMBER_OF_GRIDS; ++gx)
+                {
+                    pool->Submit(taskGroup, [this, gx, &cellOccupancy]()
+                    {
+                        for (uint32 gy = 0; gy < MAX_NUMBER_OF_GRIDS; ++gy)
+                        {
+                            NGridType* grid = getNGrid(gx, gy);
+                            if (!grid)
+                                continue;
+
+                            for (uint32 cx = 0; cx < MAX_NUMBER_OF_CELLS; ++cx)
+                            {
+                                for (uint32 cy = 0; cy < MAX_NUMBER_OF_CELLS; ++cy)
+                                {
+                                    CellOccupancyVisitor world;
+                                    CellOccupancyVisitor gridObjects;
+                                    TypeContainerVisitor<CellOccupancyVisitor, WorldTypeMapContainer> worldVisitor(world);
+                                    TypeContainerVisitor<CellOccupancyVisitor, GridTypeMapContainer> gridVisitor(gridObjects);
+                                    grid->VisitGrid(cx, cy, worldVisitor);
+                                    grid->VisitGrid(cx, cy, gridVisitor);
+                                    uint32 const cellX = gx * MAX_NUMBER_OF_CELLS + cx;
+                                    uint32 const cellY = gy * MAX_NUMBER_OF_CELLS + cy;
+                                    cellOccupancy[cellY * TOTAL_NUMBER_OF_CELLS_PER_MAP + cellX] =
+                                        (world.Any ? CELL_HAS_WORLD_OBJECTS : 0) | (gridObjects.Any ? CELL_HAS_GRID_OBJECTS : 0);
+                                }
+                            }
+                        }
+                    });
+                }
+            }
+
+            for (ShardBounds& bounds : shardBounds)
+            {
+                maxSight = std::max(maxSight, bounds.MaxSight);
+                maxReach = std::max(maxReach, bounds.MaxReach);
+                ownedBy.merge(bounds.OwnedBy);
+            }
+        }
+        float const creaturePairRadius = maxSight + maxReach;
+        // Visits the cells of Cell::Visit(standing, visitor, map, x, y, radius) that hold an object of the container.
+        auto visitOccupiedCells = [this, &cellOccupancy](CellCoord const& standing, float x, float y, float radius, uint8 container,
+            auto& visitor)
+        {
+            ForEachCellInVisitOrder(standing, x, y, radius, [&](CellCoord const& coord)
+            {
+                if (!(cellOccupancy[coord.y_coord * TOTAL_NUMBER_OF_CELLS_PER_MAP + coord.x_coord] & container))
+                    return;
+
+                Cell zone(coord);
+                zone.SetNoCreate();
+                Visit(zone, visitor);
+            });
+        };
+
+        uint64 const collectMicros = micros(collectStart);
+        Clock::time_point const gatherStart = Clock::now();
+        std::atomic<int64> gatherBusy{ 0 };
+        std::atomic<int64> playerGatherBusy{ 0 };
+        std::vector<std::vector<RelocationEvent>> events(movers.size());
+        if (!movers.empty() || !playerMovers.empty())
+        {
+            std::shared_ptr<PartitionWorkerPool> pool = sMapPartitionMgr->AcquireWorkerPool();
+            // Movers of one crowd are next to each other in visit order and are the expensive ones, so every task takes every
+            // taskCount-th mover (round robin): the crowd is spread over all tasks, which the pool hands out dynamically.
+            constexpr size_t taskCount = 128;
+            // Declared before the join guard, so it is cleared only after every gather task has joined.
+            struct ReadOnlyStoreScope
+            {
+                bool& Flag;
+                explicit ReadOnlyStoreScope(bool& flag) : Flag(flag) { Flag = true; }
+                ~ReadOnlyStoreScope() { Flag = false; }
+            } readOnlyStore{ _objectsStoreReadOnlyPhase };
+            PartitionWorkerPool::TaskGroup taskGroup;
+            struct JoinGuard
+            {
+                PartitionWorkerPool& Pool;
+                PartitionWorkerPool::TaskGroup& Group;
+                ~JoinGuard() { Pool.Wait(Group); }
+            } joinGuard{ *pool, taskGroup };
+            for (size_t first = 0; first < std::min(taskCount, playerMovers.size()); ++first)
+            {
+                pool->Submit(taskGroup, [this, first, &playerMovers, &playerRecordList, &gatherBusy, &playerGatherBusy, &visitOccupiedCells]()
+                {
+                    Clock::time_point const taskStart = Clock::now();
+                    try
+                    {
+                        for (size_t i = first; i < playerMovers.size(); i += taskCount)
+                        {
+                            PlayerRelocationRecord* record = playerRecordList[i];
+                            if (!record)
+                                continue;
+
+                            Player* mover = playerMovers[i].Mover;
+                            WorldObject const* viewPoint = playerMovers[i].ViewPoint;
+                            PlayerRelocationGatherNotifier gather{ *mover, mover == viewPoint, *record };
+                            // Cell::VisitAllObjects(viewPoint, gather, MAX_VISIBILITY_DISTANCE, true): world container, then grid.
+                            float const x = viewPoint->GetPositionX();
+                            float const y = viewPoint->GetPositionY();
+                            CellCoord const standing = Trinity::ComputeCellCoord(x, y);
+                            float const radius = MAX_VISIBILITY_DISTANCE + viewPoint->GetCombatReach();
+                            TypeContainerVisitor<PlayerRelocationGatherNotifier, WorldTypeMapContainer> worldGather(gather);
+                            TypeContainerVisitor<PlayerRelocationGatherNotifier, GridTypeMapContainer> gridGather(gather);
+                            visitOccupiedCells(standing, x, y, radius, CELL_HAS_WORLD_OBJECTS, worldGather);
+                            visitOccupiedCells(standing, x, y, radius, CELL_HAS_GRID_OBJECTS, gridGather);
+                            std::sort(record->Visited.begin(), record->Visited.end());
+                        }
+                    }
+                    catch (std::exception const& e)
+                    {
+                        TC_LOG_ERROR("misc", "Map {} instance {} player relocation gather threw: {}", GetId(), GetInstanceId(), e.what());
+                    }
+                    catch (...)
+                    {
+                        TC_LOG_ERROR("misc", "Map {} instance {} player relocation gather threw a non-standard exception", GetId(), GetInstanceId());
+                    }
+                    int64 const taskMicros = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - taskStart).count();
+                    gatherBusy.fetch_add(taskMicros, std::memory_order_relaxed);
+                    playerGatherBusy.fetch_add(taskMicros, std::memory_order_relaxed);
+                });
+            }
+
+            for (size_t first = 0; first < std::min(taskCount, movers.size()); ++first)
+            {
+                pool->Submit(taskGroup, [this, first, &movers, &events, &gatherBusy, &ownedBy, creaturePairRadius, &visitOccupiedCells,
+                    &cellOccupancy]()
+                {
+                    Clock::time_point const taskStart = Clock::now();
+                    std::vector<CellCoord> partnerCells;
+                    try
+                    {
+                        for (size_t i = first; i < movers.size(); i += taskCount)
+                        {
+                            Creature* mover = movers[i].Mover;
+                            RelocationGatherNotifier gather{ *mover, events[i] };
+                            TypeContainerVisitor<RelocationGatherNotifier, WorldTypeMapContainer> worldGather(gather);
+                            TypeContainerVisitor<RelocationGatherNotifier, GridTypeMapContainer> gridGather(gather);
+                            float const x = mover->GetPositionX();
+                            float const y = mover->GetPositionY();
+                            // Same order as DelayedUnitRelocation::Visit(CreatureMapType&): world container first
+                            // (cell.Visit(standing, worldGather, map, *mover, MAX_VISIBILITY_DISTANCE), empty cells skipped).
+                            visitOccupiedCells(movers[i].Standing, x, y, MAX_VISIBILITY_DISTANCE + mover->GetCombatReach(),
+                                CELL_HAS_WORLD_OBJECTS, worldGather);
+
+                            // Grid container: the full visit's cells in its order, skipping those that cannot hold a pair
+                            // that acts (see the bounds above).
+                            partnerCells.clear();
+                            auto addPartner = [&](Unit const* unit)
+                            {
+                                Creature const* partner = unit ? unit->ToCreature() : nullptr;
+                                if (!partner || partner == mover || !partner->IsInWorld() || partner->GetMap() != this
+                                    || partner->IsStoredInWorldObjectGridContainer() || !partner->IsInGrid())
+                                    return;
+                                partnerCells.push_back(partner->GetCurrentCell().GetCellCoord());
+                            };
+                            auto owned = ownedBy.equal_range(mover->GetGUID());
+                            for (auto itr = owned.first; itr != owned.second; ++itr)
+                                addPartner(itr->second);
+                            addPartner(mover->GetCharmerOrOwner());
+                            for (auto const& [guid, ref] : mover->GetCombatManager().GetPvECombatRefs())
+                                addPartner(ref->GetOther(mover));
+                            for (auto const& [guid, ref] : mover->GetCombatManager().GetPvPCombatRefs())
+                                addPartner(ref->GetOther(mover));
+
+                            // One cell of slack on each side for rounding.
+                            CellArea const nearArea = Cell::CalculateCellArea(x, y, creaturePairRadius + mover->GetCombatReach());
+                            ForEachCellInVisitOrder(movers[i].Standing, x, y, MAX_VISIBILITY_DISTANCE + mover->GetCombatReach(),
+                                [&](CellCoord const& coord)
+                            {
+                                bool const inNear = coord.x_coord + 1 >= nearArea.low_bound.x_coord && coord.x_coord <= nearArea.high_bound.x_coord + 1
+                                    && coord.y_coord + 1 >= nearArea.low_bound.y_coord && coord.y_coord <= nearArea.high_bound.y_coord + 1;
+                                if (!(cellOccupancy[coord.y_coord * TOTAL_NUMBER_OF_CELLS_PER_MAP + coord.x_coord] & CELL_HAS_GRID_OBJECTS))
+                                    return;
+
+                                if (!inNear && std::find(partnerCells.begin(), partnerCells.end(), coord) == partnerCells.end())
+                                    return;
+
+                                Cell zone(coord);
+                                zone.SetNoCreate();
+                                Visit(zone, gridGather);
+                            });
+                        }
+                    }
+                    catch (std::exception const& e)
+                    {
+                        TC_LOG_ERROR("misc", "Map {} instance {} relocation gather threw: {}", GetId(), GetInstanceId(), e.what());
+                    }
+                    catch (...)
+                    {
+                        TC_LOG_ERROR("misc", "Map {} instance {} relocation gather threw a non-standard exception", GetId(), GetInstanceId());
+                    }
+                    gatherBusy.fetch_add(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - taskStart).count(), std::memory_order_relaxed);
+                });
+            }
+        }
+
+        uint64 const gatherMicros = micros(gatherStart);
+        Clock::time_point const replayStart = Clock::now();
+        std::unordered_map<Creature*, uint32> moverIndex;
+        moverIndex.reserve(movers.size());
+        for (uint32 i = 0; i < movers.size(); ++i)
+            moverIndex.emplace(movers[i].Mover, i);
+        std::vector<MoverReplay> replayed(movers.size(), MoverReplay::Pending);
+        uint64 playerMicros = 0;
+        uint32 fallbacks = 0;
+        uint64 fallbackMicros = 0;
+
+        // Parallel creature replay (2026-12-08). The creature events are replayed on the fan-out slots with the ownership
+        // model of the update fan-out: the movers are the anchors, sorted into the same tile phases, each component of
+        // movers runs on one slot in pass order, and every slot owns the grids its movers' visits and links reach
+        // (BuildFanOutPlan). What a reaction does from there (MoveInLineOfSight -> engage, cast, summon ...) runs under the
+        // same cross-partition guards as a creature update on a slot. An event whose other unit is not in the slot's grids
+        // (a player far away, a link outside the footprint) is handed to the serial pass and replayed there, after all
+        // slots, in slot order. The player half and the unrecorded movers stay serial, after that.
+        // Difference to the serial replay: the reactions of movers in different components, and the deferred events, run
+        // in another order than the cell order of the serial pass (as the update fan-out does for the updates). A mover
+        // that only becomes due for a forced visibility update through a reaction on a slot (with a reduced
+        // FanOutReachCells only) is updated at the next notify of its grid.
+        uint64 slotReplayMicros = 0;
+        std::atomic<int64> slotReplayBusy{ 0 };
+        uint32 deferredReplayEvents = 0;
+        if (ParallelRelocationReplay() && !movers.empty())
+        {
+            Clock::time_point const slotReplayStart = Clock::now();
+            uint32 const phaseAxis = FanOutPhaseAxis();
+            uint32 const tileGrids = FanOutPhaseTileGrids();
+            std::vector<std::vector<FanOutAnchor>> phaseAnchors(phaseAxis * phaseAxis);
+            for (uint32 i = 0; i < movers.size(); ++i)
+            {
+                if (events[i].empty())
+                {
+                    replayed[i] = MoverReplay::OnSlot;
+                    continue;
+                }
+
+                Creature* mover = movers[i].Mover;
+                GridCoord const grid = Trinity::ComputeGridCoord(mover->GetPositionX(), mover->GetPositionY());
+                uint32 const phase = ((grid.x_coord / tileGrids) % phaseAxis) * phaseAxis + (grid.y_coord / tileGrids) % phaseAxis;
+                phaseAnchors[phase].push_back({ mover, i });
+            }
+
+            // The update fan-out's statistics stay those of the update (reported by .bot status and DelayedUpdate).
+            FanOutTickStats const updateStats = _lastFanOutStats;
+            std::vector<std::vector<DeferredRelocationEvent>> deferredBySlot(std::min<uint32>(GetShardCount(), FANOUT_MAX_SLOTS));
+            for (std::vector<FanOutAnchor> const& phase : phaseAnchors)
+            {
+                if (phase.empty())
+                    continue;
+
+                FanOutPlan plan;
+                BuildFanOutPlan(phase, plan);
+                {
+                    std::shared_ptr<PartitionWorkerPool> pool = sMapPartitionMgr->AcquireWorkerPool();
+                    PartitionWorkerPool::TaskGroup taskGroup;
+                    struct JoinGuard
+                    {
+                        PartitionWorkerPool& Pool;
+                        PartitionWorkerPool::TaskGroup& Group;
+                        ~JoinGuard() { Pool.Wait(Group); }
+                    } joinGuard{ *pool, taskGroup };
+                    for (uint32 slot = 0; slot < plan.SlotAnchors.size(); ++slot)
+                    {
+                        if (plan.SlotAnchors[slot].empty())
+                            continue;
+
+                        pool->Submit(taskGroup, [this, slot, objects = std::move(plan.SlotAnchors[slot]), &moverIndex, &events, &replayed,
+                            &deferredBySlot, &slotReplayBusy]()
+                        {
+                            Clock::time_point const start = Clock::now();
+                            try
+                            {
+                                FanOutShardScope fanOutShardScope(this, slot);
+                                for (FanOutSlotAnchor const& anchor : objects)
+                                {
+                                    Creature* mover = anchor.Object->ToCreature();
+                                    auto itr = moverIndex.find(mover);
+                                    if (itr == moverIndex.end())
+                                        continue;
+
+                                    replayed[itr->second] = MoverReplay::OnSlot;
+                                    if (!mover->IsInWorld())
+                                        continue;
+
+                                    for (RelocationEvent const& event : events[itr->second])
+                                        ReplayRelocationEvent(*this, mover, event, &deferredBySlot[slot]);
+                                }
+                            }
+                            catch (std::exception const& e)
+                            {
+                                TC_LOG_ERROR("misc", "Map {} instance {} relocation replay slot {} threw: {}", GetId(), GetInstanceId(), slot, e.what());
+                            }
+                            catch (...)
+                            {
+                                TC_LOG_ERROR("misc", "Map {} instance {} relocation replay slot {} threw a non-standard exception", GetId(), GetInstanceId(), slot);
+                            }
+                            slotReplayBusy.fetch_add(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count(), std::memory_order_relaxed);
+                            // release: a later reader of this slot's grids (IsCurrentWorkerAllowedToRead) sees every write above
+                            _fanOutSlotDone[slot].store(true, std::memory_order_release);
+                        });
+                    }
+                }
+
+                EndFanOutOwnership();
+                DrainDeferredBuffers();
+            }
+            _lastFanOutStats = updateStats;
+
+            for (std::vector<DeferredRelocationEvent> const& slotEvents : deferredBySlot)
+            {
+                for (DeferredRelocationEvent const& deferred : slotEvents)
+                {
+                    ++deferredReplayEvents;
+                    WorldObject* resolved = ResolveRecorded(this, deferred.Mover, deferred.MoverGuid);
+                    if (Creature* mover = resolved ? resolved->ToCreature() : nullptr)
+                        ReplayRelocationEvent(*this, mover, deferred.Event, nullptr);
+                }
+            }
+            slotReplayMicros = micros(slotReplayStart);
+        }
+
+        forEachDueCell([&](Cell& cell, CellCoord& pair)
+        {
+            ReplayRelocation replay{ *this, cell, pair, moverIndex, events, replayed, playerMicros, playerRecords, fallbacks, fallbackMicros };
+            TypeContainerVisitor<ReplayRelocation, GridTypeMapContainer  > grid_object_relocation(replay);
+            TypeContainerVisitor<ReplayRelocation, WorldTypeMapContainer > world_object_relocation(replay);
+            Visit(cell, grid_object_relocation);
+            Visit(cell, world_object_relocation);
+        });
+
+        uint64 recorded = 0;
+        uint64 playerEvents = 0;
+        for (std::vector<RelocationEvent> const& moverEvents : events)
+        {
+            recorded += moverEvents.size();
+            for (RelocationEvent const& event : moverEvents)
+                playerEvents += event.IsPlayer ? 1 : 0;
+        }
+        TC_METRIC_VALUE("map_relocation_player_events", playerEvents, TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_relocation_collect_us", collectMicros, TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_relocation_gather_us", gatherMicros, TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_relocation_gather_busy_us", uint64(gatherBusy.load()), TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_relocation_player_gather_busy_us", uint64(playerGatherBusy.load()), TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_relocation_player_movers", uint64(playerMovers.size()), TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_relocation_replay_us", micros(replayStart), TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_relocation_player_half_us", playerMicros, TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_relocation_slot_replay_us", slotReplayMicros, TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_relocation_slot_replay_busy_us", uint64(slotReplayBusy.load()), TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_relocation_deferred_events", uint64(deferredReplayEvents), TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_relocation_fallbacks", uint64(fallbacks), TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_relocation_fallback_us", fallbackMicros, TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_relocation_pair_radius", uint64(creaturePairRadius), TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_relocation_movers", uint64(movers.size()), TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_relocation_events", recorded, TC_METRIC_TAG("map_id", std::to_string(GetId())));
     }
 
     ResetNotifier reset;
@@ -1965,10 +3306,21 @@ void Map::PlayerRelocation(Player* player, float x, float y, float z, float orie
 {
     ASSERT(player);
 
-    // MP-016: players are serial-only, but a creature vehicle updated by a fan-out worker relocates its player
-    // passengers through here. Defer the whole move; drop it if the player changed vehicle before the barrier.
+    // MP-016: a creature vehicle updated by a fan-out worker relocates its player passengers through here. Defer the whole
+    // move; drop it if the player changed vehicle before the barrier.
+    // Since a player's Unit part runs on the slot of its component (2026-12-08), its own movement (spline steps) comes here
+    // from that slot too. A move inside the same cell changes no grid container, only the player itself (position,
+    // terrain data, the visibility notify flag) - the same thing a creature's same-cell move does on a slot
+    // (CreatureRelocation) - so it is applied right away, as on the serial path. Cell changes, vehicles, water (liquid
+    // auras) and a player another slot owns keep the deferral.
     if (CurrentFanOutShardForThisMap())
     {
+        Cell const oldCell(player->GetPositionX(), player->GetPositionY());
+        Cell const newCell(x, y);
+        if (!oldCell.DiffCell(newCell) && !oldCell.DiffGrid(newCell) && !player->GetVehicleBase() && !player->IsVehicle()
+            && !IsUnsafeForCurrentThreadToTouch(player) && player->RelocateWithinCellOnFanOutSlot(x, y, z, orientation))
+            return;
+
         Unit const* vehicleBase = player->GetVehicleBase();
         AddFarSpellCallback([guid = player->GetGUID(), vehicleGuid = vehicleBase ? vehicleBase->GetGUID() : ObjectGuid::Empty,
             x, y, z, orientation](Map* map)
@@ -2728,7 +4080,7 @@ void Map::UnloadAll()
     _corpseBones.clear();
 }
 
-std::shared_lock<std::shared_mutex> Map::LockDynamicTreeForRead() const
+std::shared_lock<Trinity::ReaderBiasedSharedMutex> Map::LockDynamicTreeForRead() const
 {
     // MP-012: tree queries rebalance dirty nodes lazily, i.e. they write. Single-shard maps are single-threaded and
     // keep that behaviour unlocked; partitioned maps rebalance under the write lock first so queries only read.
@@ -2737,12 +4089,12 @@ std::shared_lock<std::shared_mutex> Map::LockDynamicTreeForRead() const
 
     for (;;)
     {
-        std::shared_lock<std::shared_mutex> readLock(_dynamicTreeLock);
+        std::shared_lock<Trinity::ReaderBiasedSharedMutex> readLock(_dynamicTreeLock);
         if (_dynamicTree.isBalanced())
             return readLock;
 
         readLock.unlock();
-        std::unique_lock<std::shared_mutex> writeLock(_dynamicTreeLock);
+        std::unique_lock<Trinity::ReaderBiasedSharedMutex> writeLock(_dynamicTreeLock);
         _dynamicTree.balance();
     }
 }
@@ -2750,7 +4102,7 @@ std::shared_lock<std::shared_mutex> Map::LockDynamicTreeForRead() const
 void Map::GetFullTerrainStatusForPosition(PhaseShift const& phaseShift, float x, float y, float z, PositionFullTerrainStatus& data,
     Optional<map_liquidHeaderTypeFlags> reqLiquidType, float collisionHeight)
 {
-    std::shared_lock<std::shared_mutex> lock = LockDynamicTreeForRead();
+    std::shared_lock<Trinity::ReaderBiasedSharedMutex> lock = LockDynamicTreeForRead();
     m_terrain->GetFullTerrainStatusForPosition(phaseShift, GetId(), x, y, z, data, reqLiquidType, collisionHeight, &_dynamicTree);
 }
 
@@ -2762,19 +4114,19 @@ ZLiquidStatus Map::GetLiquidStatus(PhaseShift const& phaseShift, float x, float 
 
 uint32 Map::GetAreaId(PhaseShift const& phaseShift, float x, float y, float z)
 {
-    std::shared_lock<std::shared_mutex> lock = LockDynamicTreeForRead();
+    std::shared_lock<Trinity::ReaderBiasedSharedMutex> lock = LockDynamicTreeForRead();
     return m_terrain->GetAreaId(phaseShift, GetId(), x, y, z, &_dynamicTree);
 }
 
 uint32 Map::GetZoneId(PhaseShift const& phaseShift, float x, float y, float z)
 {
-    std::shared_lock<std::shared_mutex> lock = LockDynamicTreeForRead();
+    std::shared_lock<Trinity::ReaderBiasedSharedMutex> lock = LockDynamicTreeForRead();
     return m_terrain->GetZoneId(phaseShift, GetId(), x, y, z, &_dynamicTree);
 }
 
 void Map::GetZoneAndAreaId(PhaseShift const& phaseShift, uint32& zoneid, uint32& areaid, float x, float y, float z)
 {
-    std::shared_lock<std::shared_mutex> lock = LockDynamicTreeForRead();
+    std::shared_lock<Trinity::ReaderBiasedSharedMutex> lock = LockDynamicTreeForRead();
     return m_terrain->GetZoneAndAreaId(phaseShift, GetId(), zoneid, areaid, x, y, z, &_dynamicTree);
 }
 
@@ -2810,7 +4162,7 @@ bool Map::IsUnderWater(PhaseShift const& phaseShift, float x, float y, float z)
 
 float Map::GetWaterOrGroundLevel(PhaseShift const& phaseShift, float x, float y, float z, float* ground, bool swim, float collisionHeight)
 {
-    std::shared_lock<std::shared_mutex> lock = LockDynamicTreeForRead();
+    std::shared_lock<Trinity::ReaderBiasedSharedMutex> lock = LockDynamicTreeForRead();
     return m_terrain->GetWaterOrGroundLevel(phaseShift, GetId(), x, y, z, ground, swim, collisionHeight, &_dynamicTree);
 }
 
@@ -2822,7 +4174,7 @@ bool Map::isInLineOfSight(PhaseShift const& phaseShift, float x1, float y1, floa
     if (sWorld->getBoolConfig(CONFIG_CHECK_GOBJECT_LOS) && (checks & LINEOFSIGHT_CHECK_GOBJECT))
     {
         // Phase 3 redesign, Stage 4 (ARGUSCORE_FIXES.md) - see _dynamicTreeLock's own comment.
-        std::shared_lock<std::shared_mutex> lock = LockDynamicTreeForRead();
+        std::shared_lock<Trinity::ReaderBiasedSharedMutex> lock = LockDynamicTreeForRead();
         if (!_dynamicTree.isInLineOfSight({ x1, y1, z1 }, { x2, y2, z2 }, phaseShift))
             return false;
     }
@@ -2838,7 +4190,7 @@ bool Map::getObjectHitPos(PhaseShift const& phaseShift, float x1, float y1, floa
     // Phase 3 redesign, Stage 4 (ARGUSCORE_FIXES.md) - see _dynamicTreeLock's own comment.
     bool result;
     {
-        std::shared_lock<std::shared_mutex> lock = LockDynamicTreeForRead();
+        std::shared_lock<Trinity::ReaderBiasedSharedMutex> lock = LockDynamicTreeForRead();
         result = _dynamicTree.getObjectHitPos(startPos, dstPos, resultPos, modifyDist, phaseShift);
     }
 
@@ -3165,6 +4517,86 @@ inline void Map::setNGrid(NGridType *grid, uint32 x, uint32 y)
 void Map::SendObjectUpdates()
 {
     UpdateDataMapType update_players;
+
+    // A crowded partitioned map builds the update blocks on the worker pool (2026-12-08). Building is read-only apart
+    // from each object clearing its own change mask: BuildUpdate visits the players around the object (no grid
+    // loading), reads the object and the receiving player, and writes only the per-player UpdateData of its task.
+    // Nothing else runs on this map meanwhile. Transport::BuildUpdate also removes itself from _updateObjects, so
+    // transports are built here, serially. The tasks take contiguous runs of the objects in the order the serial loop
+    // takes them, and their results are appended per player in task order: every player gets the same blocks as
+    // before, and one packet as before; only transport blocks move to the end of it.
+    if (GetShardCount() > 1 && !_tickForceDisabled && m_mapRefManager.size() >= _cachedMinPopulationForFanout
+        && _updateObjects.size() >= 256)
+    {
+        using Clock = std::chrono::steady_clock;
+        Clock::time_point const buildStart = Clock::now();
+
+        std::vector<Object*> objects;
+        std::vector<Object*> serialObjects;
+        objects.reserve(_updateObjects.size());
+        for (Object* obj : _updateObjects)
+        {
+            ASSERT(obj->IsInWorld());
+            if (obj->IsGameObject() && obj->ToGameObject()->IsTransport())
+                serialObjects.push_back(obj);
+            else
+                objects.push_back(obj);
+        }
+        _updateObjects.clear();
+
+        size_t const taskCount = std::min<size_t>(64, (objects.size() + 127) / 128);
+        std::vector<UpdateDataMapType> partial(taskCount);
+        std::atomic<int64> buildBusy{ 0 };
+        {
+            std::shared_ptr<PartitionWorkerPool> pool = sMapPartitionMgr->AcquireWorkerPool();
+            PartitionWorkerPool::TaskGroup taskGroup;
+            struct JoinGuard
+            {
+                PartitionWorkerPool& Pool;
+                PartitionWorkerPool::TaskGroup& Group;
+                ~JoinGuard() { Pool.Wait(Group); }
+            } joinGuard{ *pool, taskGroup };
+            for (size_t task = 0; task < taskCount; ++task)
+            {
+                size_t const first = objects.size() * task / taskCount;
+                size_t const last = objects.size() * (task + 1) / taskCount;
+                pool->Submit(taskGroup, [this, first, last, &objects, &partial, task, &buildBusy]()
+                {
+                    Clock::time_point const taskStart = Clock::now();
+                    try
+                    {
+                        for (size_t i = first; i < last; ++i)
+                            objects[i]->BuildUpdate(partial[task]);
+                    }
+                    catch (std::exception const& e)
+                    {
+                        TC_LOG_ERROR("misc", "Map {} instance {} object update build threw: {}", GetId(), GetInstanceId(), e.what());
+                    }
+                    buildBusy.fetch_add(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - taskStart).count(),
+                        std::memory_order_relaxed);
+                });
+            }
+        }
+
+        for (UpdateDataMapType& part : partial)
+        {
+            for (auto& [player, data] : part)
+            {
+                auto itr = update_players.find(player);
+                if (itr == update_players.end())
+                    update_players.emplace(player, std::move(data));
+                else
+                    itr->second.Append(data);
+            }
+        }
+
+        for (Object* obj : serialObjects)
+            obj->BuildUpdate(update_players);
+
+        TC_METRIC_VALUE("map_send_build_us", uint64(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - buildStart).count()),
+            TC_METRIC_TAG("map_id", std::to_string(GetId())));
+        TC_METRIC_VALUE("map_send_build_busy_us", uint64(buildBusy.load()), TC_METRIC_TAG("map_id", std::to_string(GetId())));
+    }
 
     while (!_updateObjects.empty())
     {
@@ -5219,7 +6651,7 @@ uint32 Map::ShardOf(WorldObject const* obj) const
         return 0;
 
     // Phase 3 redesign (ARGUSCORE_FIXES.md) - see _objectShardIndexLock's own comment (Map.h).
-    std::shared_lock<std::shared_mutex> lock(_objectShardIndexLock);
+    std::shared_lock<Trinity::ReaderBiasedSharedMutex> lock(_objectShardIndexLock);
     auto it = _objectShardIndex.find(obj->GetGUID());
     if (it != _objectShardIndex.end())
         return it->second;

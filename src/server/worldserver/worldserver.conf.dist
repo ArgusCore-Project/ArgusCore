@@ -401,6 +401,18 @@ ChangeWeatherInterval = 600000
 PlayerSaveInterval = 90000
 
 #
+#    Login.MaxProcessingTimePerTick
+#        Description: Time (in milliseconds) one world update may spend finishing character logins
+#                     (loading the character after its database query returned). When many logins
+#                     complete together, for example right after a restart, the rest wait for the
+#                     next update instead of holding the world thread, which can otherwise exceed
+#                     MaxCoreStuckTime and crash the server. Logins are only delayed, never refused.
+#        Default:     0   - (No limit)
+#                     1+  - (Limit, e.g. 200)
+
+Login.MaxProcessingTimePerTick = 0
+
+#
 #    PlayerSave.Stats.MinLevel
 #        Description: Minimum level for saving character stats in the database for external usage.
 #        Default:     0  - (Disabled, Do not save character stats)
@@ -4675,11 +4687,54 @@ Layer.MergeIntervalSecs = 300
 #        Description: Unused since round 10 (the halo position snapshots it sized were never
 #                      read and are no longer published). Kept so existing configs still load.
 #        Default:     400
+#
+#    Map.Partitioning.PhaseAxis
+#    Map.Partitioning.PhaseTileGrids
+#        Description: Players spread evenly over a continent are never far enough apart to be
+#                      updated in parallel, so a fanning-out map is cut into square tiles of
+#                      PhaseTileGrids grids (one grid is about 533 yards), coloured PhaseAxis x
+#                      PhaseAxis like a chessboard. The tick runs one phase per colour, one
+#                      after another; inside a phase the tiles of that colour run in parallel.
+#                      Every phase is a complete fan-out with the same safety rules as before,
+#                      and every object is still updated once per tick. PhaseAxis 1 gives the
+#                      single fan-out of round 10. Restart required.
+#        Default:     3 - (PhaseAxis, 9 phases per tick)
+#                     4 - (PhaseTileGrids)
+#
+#    Map.Partitioning.FanOutReachCells
+#        Description: How far (in cells of about 67 yards, one of them slack) a search started
+#                      by an object a worker updates is assumed to reach. Footprints and the gap
+#                      kept between two parallel components follow from it. The default covers
+#                      the longest search the grid code allows (533 yards), so no search can
+#                      leave its worker's area. A smaller value makes footprints and gaps
+#                      smaller, so more and smaller components run in parallel (use it with a
+#                      smaller PhaseTileGrids), but a search longer than the reach is no longer
+#                      covered: it is counted (metric map_fanout_searches_beyond_reach, one
+#                      warning per map) and, if it reaches a cell of another running worker,
+#                      that cell is skipped. Forced visibility updates and the aggro grace
+#                      search are kept inside the reach on a worker, elevator visibility notifies
+#                      run at the barrier. Developer option. Restart required.
+#        Default:     9 - (all searches covered)
+#                     5 - (searches up to about 266 yards covered; tested with PhaseTileGrids 2)
+#
+#    Map.Partitioning.ParallelRelocationReplay
+#        Description: On a fanning-out map, replay the reactions of moved creatures (what they do
+#                      with the units they now see, found by the parallel relocation gather) on
+#                      the fan-out workers, in the same phases and with the same safety rules as
+#                      the object updates. A reaction involving a unit outside the worker's area
+#                      runs serially afterwards. 0 replays all of them serially, in cell order.
+#                      Restart required.
+#        Default:     1 - (Enabled)
+#                     0 - (Disabled)
 
 Map.Partitioning.Enabled = 0
 Map.Partitioning.MapIds = ""
 Map.Partitioning.MinPopulationForFanout = 50
 Map.Partitioning.HaloWidth = 400
+Map.Partitioning.PhaseAxis = 3
+Map.Partitioning.PhaseTileGrids = 4
+Map.Partitioning.FanOutReachCells = 9
+Map.Partitioning.ParallelRelocationReplay = 1
 
 #
 ###################################################################################################

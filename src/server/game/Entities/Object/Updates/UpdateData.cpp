@@ -62,6 +62,15 @@ bool UpdateData::BuildPacket(WorldPacket* packet)
     return true;
 }
 
+void UpdateData::Append(UpdateData& other)
+{
+    m_blockCount += other.m_blockCount;
+    m_destroyGUIDs.insert(other.m_destroyGUIDs.begin(), other.m_destroyGUIDs.end());
+    m_outOfRangeGUIDs.insert(other.m_outOfRangeGUIDs.begin(), other.m_outOfRangeGUIDs.end());
+    m_data.append(other.m_data);
+    other.Clear();
+}
+
 void UpdateData::Clear()
 {
     m_data.clear();

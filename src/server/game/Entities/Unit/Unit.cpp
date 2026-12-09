@@ -13476,9 +13476,21 @@ void Unit::OnPhaseChange()
 {
 }
 
+namespace
+{
+    // Map.Partitioning.FanOutReachCells below its default: a forced visibility update searches up to
+    // MAX_VISIBILITY_DISTANCE, farther than a fan-out worker's footprint covers. On such a worker it only sets the notify
+    // flag; the relocation pass of the same tick, which runs after the fan-out and before the object updates are sent,
+    // does the same visibility and AI updates serially.
+    bool DeferForcedVisibilityOnFanOutWorker(WorldObject const* obj)
+    {
+        return Map::FanOutSearchReachYards < SIZE_OF_GRIDS && obj->GetMap()->CurrentFanOutShardForThisMap();
+    }
+}
+
 void Unit::UpdateObjectVisibility(bool forced)
 {
-    if (!forced)
+    if (!forced || DeferForcedVisibilityOnFanOutWorker(this))
         AddToNotify(NOTIFY_VISIBILITY_CHANGED);
     else
     {

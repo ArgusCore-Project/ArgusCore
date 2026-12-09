@@ -959,10 +959,56 @@ void Player::SetDrunkValue(uint8 newDrunkValue, uint32 itemId /*= 0*/)
     SendMessageToSet(data.Write(), true);
 }
 
+namespace
+{
+    // Map::UpdateFanOut splits a player's update in two (2026-12-08): the Unit part (spells, auras, combat - the same code
+    // a creature runs on a fan-out slot) runs on the slot of the player's component, the rest serially after the fan-out.
+    // Default is the whole update, as before; only the two functions below change it, for one call.
+    enum class PlayerUpdatePart : uint8
+    {
+        All,
+        UnitOnly,
+        AllButUnit
+    };
+
+    thread_local PlayerUpdatePart t_playerUpdatePart = PlayerUpdatePart::All;
+
+    struct PlayerUpdatePartScope
+    {
+        explicit PlayerUpdatePartScope(PlayerUpdatePart part) { t_playerUpdatePart = part; }
+        ~PlayerUpdatePartScope() { t_playerUpdatePart = PlayerUpdatePart::All; }
+    };
+}
+
+namespace Trinity
+{
+    TC_GAME_API void UpdatePlayerUnitPartForFanOut(Player* player, uint32 diff)
+    {
+        PlayerUpdatePartScope scope(PlayerUpdatePart::UnitOnly);
+        player->Update(diff);
+    }
+
+    TC_GAME_API void UpdatePlayerRestAfterFanOut(Player* player, uint32 diff)
+    {
+        PlayerUpdatePartScope scope(PlayerUpdatePart::AllButUnit);
+        player->Update(diff);
+    }
+}
+
 void Player::Update(uint32 p_time)
 {
     if (!IsInWorld())
         return;
+
+    PlayerUpdatePart const part = t_playerUpdatePart;
+    if (part == PlayerUpdatePart::UnitOnly)
+    {
+        // used to implement delayed far teleport; the teleport itself runs in the AllButUnit part
+        SetCanDelayTeleport(true);
+        Unit::Update(p_time);
+        SetCanDelayTeleport(false);
+        return;
+    }
 
     // undelivered mail
     if (m_nextMailDelivereTime && m_nextMailDelivereTime <= GameTime::GetGameTime())
@@ -983,9 +1029,12 @@ void Player::Update(uint32 p_time)
     }
 
     //used to implement delayed far teleport
-    SetCanDelayTeleport(true);
-    Unit::Update(p_time);
-    SetCanDelayTeleport(false);
+    if (part != PlayerUpdatePart::AllButUnit)
+    {
+        SetCanDelayTeleport(true);
+        Unit::Update(p_time);
+        SetCanDelayTeleport(false);
+    }
 
     // Unit::Update updates the spell history and spell states. We can now check if we can launch another pending cast.
     if (CanExecutePendingSpellCastRequest())
@@ -20390,38 +20439,38 @@ void Player::_SaveInventory(CharacterDatabaseTransaction trans)
 
 void Player::_SaveVoidStorage(CharacterDatabaseTransaction trans)
 {
-    CharacterDatabasePreparedStatement* stmt = nullptr;
+    // One delete for the whole void storage, then the occupied slots (2026-12-08). It used to be one statement per slot,
+    // VOID_STORAGE_MAX_SLOT (160) per save, nearly all of them deletes of empty slots; with 2000 players saving every
+    // PlayerSaveInterval that alone kept the single async character connection behind. Same rows at commit (one
+    // transaction); a row with a slot outside 0..VOID_STORAGE_MAX_SLOT-1, which the server never writes, is removed now.
+    // DELETE FROM character_void_storage WHERE playerGuid = ?
+    CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_DEL_CHAR_VOID_STORAGE_ITEM_BY_CHAR_GUID);
+    stmt->setUInt64(0, GetGUID().GetCounter());
+    trans->Append(stmt);
 
     for (uint8 i = 0; i < VOID_STORAGE_MAX_SLOT; ++i)
     {
         if (!_voidStorageItems[i]) // unused item
-        {
-            // DELETE FROM void_storage WHERE slot = ? AND playerGuid = ?
-            stmt = CharacterDatabase.GetPreparedStatement(CHAR_DEL_CHAR_VOID_STORAGE_ITEM_BY_SLOT);
-            stmt->setUInt8(0, i);
-            stmt->setUInt64(1, GetGUID().GetCounter());
-        }
-        else
-        {
-            // REPLACE INTO character_void_storage (itemId, playerGuid, itemEntry, slot, creatorGuid, randomProperty, suffixFactor, upgradeId, fixedScalingLevel, artifactKnowledgeLevel, bonusListIDs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            stmt = CharacterDatabase.GetPreparedStatement(CHAR_REP_CHAR_VOID_STORAGE_ITEM);
-            stmt->setUInt64(0, _voidStorageItems[i]->ItemId);
-            stmt->setUInt64(1, GetGUID().GetCounter());
-            stmt->setUInt32(2, _voidStorageItems[i]->ItemEntry);
-            stmt->setUInt8(3, i);
-            stmt->setUInt64(4, _voidStorageItems[i]->CreatorGuid.GetCounter());
-            stmt->setUInt8(5, uint8(_voidStorageItems[i]->ItemRandomPropertyId.Type));
-            stmt->setUInt32(6, _voidStorageItems[i]->ItemRandomPropertyId.Id);
-            stmt->setUInt32(7, _voidStorageItems[i]->ItemSuffixFactor);
-            stmt->setUInt32(8, _voidStorageItems[i]->ItemUpgradeId);
-            stmt->setUInt32(9, _voidStorageItems[i]->FixedScalingLevel);
-            stmt->setUInt32(10, _voidStorageItems[i]->ArtifactKnowledgeLevel);
-            stmt->setUInt8(11, AsUnderlyingType(_voidStorageItems[i]->Context));
-            std::ostringstream bonusListIDs;
-            for (int32 bonusListID : _voidStorageItems[i]->BonusListIDs)
-                bonusListIDs << bonusListID << ' ';
-            stmt->setString(12, bonusListIDs.str());
-        }
+            continue;
+
+        // REPLACE INTO character_void_storage (itemId, playerGuid, itemEntry, slot, creatorGuid, randomProperty, suffixFactor, upgradeId, fixedScalingLevel, artifactKnowledgeLevel, bonusListIDs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        stmt = CharacterDatabase.GetPreparedStatement(CHAR_REP_CHAR_VOID_STORAGE_ITEM);
+        stmt->setUInt64(0, _voidStorageItems[i]->ItemId);
+        stmt->setUInt64(1, GetGUID().GetCounter());
+        stmt->setUInt32(2, _voidStorageItems[i]->ItemEntry);
+        stmt->setUInt8(3, i);
+        stmt->setUInt64(4, _voidStorageItems[i]->CreatorGuid.GetCounter());
+        stmt->setUInt8(5, uint8(_voidStorageItems[i]->ItemRandomPropertyId.Type));
+        stmt->setUInt32(6, _voidStorageItems[i]->ItemRandomPropertyId.Id);
+        stmt->setUInt32(7, _voidStorageItems[i]->ItemSuffixFactor);
+        stmt->setUInt32(8, _voidStorageItems[i]->ItemUpgradeId);
+        stmt->setUInt32(9, _voidStorageItems[i]->FixedScalingLevel);
+        stmt->setUInt32(10, _voidStorageItems[i]->ArtifactKnowledgeLevel);
+        stmt->setUInt8(11, AsUnderlyingType(_voidStorageItems[i]->Context));
+        std::ostringstream bonusListIDs;
+        for (int32 bonusListID : _voidStorageItems[i]->BonusListIDs)
+            bonusListIDs << bonusListID << ' ';
+        stmt->setString(12, bonusListIDs.str());
 
         trans->Append(stmt);
     }
@@ -23744,6 +23793,13 @@ void Player::UpdateVisibilityOf(Trinity::IteratorPair<WorldObject**> targets)
         SendInitialVisiblePackets(visibleUnit);
 }
 
+// A bot session has no client: the visibility bookkeeping (m_clientGUIDs) is kept, the packets that would tell a
+// client about it are not built (WorldSession::SendPacket drops them for a bot anyway).
+static bool HasNoClient(Player const* player)
+{
+    return player->GetSession()->IsBotSession();
+}
+
 // Map-wide gameobjects are sent and removed by Map (SendUpdateMapWideVisibility), never by range
 static bool IsMapWideGameObject(WorldObject const* target)
 {
@@ -23775,10 +23831,13 @@ void Player::UpdateVisibilityOf(WorldObject* target)
                     break;
             }
 
-            if (!target->IsDestroyedObject())
-                target->SendOutOfRangeForPlayer(this);
-            else
-                target->DestroyForPlayer(this);
+            if (!HasNoClient(this))
+            {
+                if (!target->IsDestroyedObject())
+                    target->SendOutOfRangeForPlayer(this);
+                else
+                    target->DestroyForPlayer(this);
+            }
 
             EraseClientGuid(this, target->GetGUID());
 
@@ -23791,6 +23850,12 @@ void Player::UpdateVisibilityOf(WorldObject* target)
     {
         if (CanSeeOrDetect(target, { .DistanceCheck = true }))
         {
+            if (HasNoClient(this))
+            {
+                InsertClientGuid(this, target->GetGUID());
+                return;
+            }
+
             target->SendUpdateToPlayer(this);
             InsertClientGuid(this, target->GetGUID());
 
@@ -23891,10 +23956,13 @@ void Player::UpdateVisibilityOf(T* target, UpdateData& data, std::set<WorldObjec
         {
             BeforeVisibilityDestroy<T>(target, this);
 
-            if (!target->IsDestroyedObject())
-                target->BuildOutOfRangeUpdateBlock(&data);
-            else
-                target->BuildDestroyUpdateBlock(&data);
+            if (!HasNoClient(this))
+            {
+                if (!target->IsDestroyedObject())
+                    target->BuildOutOfRangeUpdateBlock(&data);
+                else
+                    target->BuildDestroyUpdateBlock(&data);
+            }
 
             EraseClientGuid(this, target->GetGUID());
 
@@ -23907,6 +23975,12 @@ void Player::UpdateVisibilityOf(T* target, UpdateData& data, std::set<WorldObjec
     {
         if (CanSeeOrDetect(target, { .DistanceCheck = true }))
         {
+            if (HasNoClient(this))
+            {
+                InsertClientGuid(this, target->GetGUID());
+                return;
+            }
+
             target->BuildCreateUpdateBlockForPlayer(&data, this);
             InsertClientGuid(this, target->GetGUID());
             visibleNow.insert(target);
@@ -23927,13 +24001,25 @@ template void Player::UpdateVisibilityOf(AreaTrigger*   target, UpdateData& data
 template void Player::UpdateVisibilityOf(SceneObject*   target, UpdateData& data, std::set<WorldObject*>& visibleNow);
 template void Player::UpdateVisibilityOf(Conversation*  target, UpdateData& data, std::set<WorldObject*>& visibleNow);
 
+namespace
+{
+    // Map.Partitioning.FanOutReachCells below its default: a forced visibility update searches up to
+    // MAX_VISIBILITY_DISTANCE, farther than a fan-out worker's footprint covers. On such a worker it only sets the notify
+    // flag; the relocation pass of the same tick, which runs after the fan-out and before the object updates are sent,
+    // does the same visibility and AI updates serially.
+    bool DeferForcedVisibilityOnFanOutWorker(WorldObject const* obj)
+    {
+        return Map::FanOutSearchReachYards < SIZE_OF_GRIDS && obj->GetMap()->CurrentFanOutShardForThisMap();
+    }
+}
+
 void Player::UpdateObjectVisibility(bool forced)
 {
     // Prevent updating visibility if player is not in world (example: LoadFromDB sets drunkstate which updates invisibility while player is not in map)
     if (!IsInWorld())
         return;
 
-    if (!forced)
+    if (!forced || DeferForcedVisibilityOnFanOutWorker(this))
         AddToNotify(NOTIFY_VISIBILITY_CHANGED);
     else
     {
@@ -23942,8 +24028,32 @@ void Player::UpdateObjectVisibility(bool forced)
     }
 }
 
+bool Player::RelocateWithinCellOnFanOutSlot(float x, float y, float z, float orientation)
+{
+    if (GetLiquidStatus() != LIQUID_MAP_NO_WATER)
+        return false;
+
+    PositionFullTerrainStatus data;
+    GetMap()->GetFullTerrainStatusForPosition(GetPhaseShift(), x, y, z, data, {}, GetCollisionHeight());
+    if (data.liquidStatus != LIQUID_MAP_NO_WATER)
+        return false;
+
+    Relocate(x, y, z, orientation);
+    ProcessPositionDataChanged(data);
+    UpdateObjectVisibility(false);
+    return true;
+}
+
 void Player::UpdateVisibilityForPlayer()
 {
+    // A bot (no client) only keeps its client-GUID set from this pass (see HasNoClient): the next relocation notify pass
+    // brings it up to date on the map workers instead of a full serial visit here (resurrect, teleport, ...).
+    if (DeferForcedVisibilityOnFanOutWorker(this) || (HasNoClient(this) && IsInWorld()))
+    {
+        m_seer->AddToNotify(NOTIFY_VISIBILITY_CHANGED);
+        return;
+    }
+
     // updates visibility of all objects around point of view for current player
     // visit as far as the deferred relocation pass does, or large-AOI objects beyond the map range get evicted on every forced pass
     Trinity::VisibleNotifier notifier(*this);

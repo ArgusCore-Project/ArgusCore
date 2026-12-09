@@ -940,8 +940,15 @@ void Creature::Heartbeat()
         _aggroGracePeriodExpired = true;
 
         // trigger MoveInLineOfSight
+        // The notifier only acts on a pair one side of which can see the other (CreatureUnitRelocationWorker checks
+        // CanSeeOrDetect, a creature's sight range is m_SightDistance), so on a fan-out worker with a reduced
+        // Map.Partitioning.FanOutReachCells the search of a creature with a large visibility range is kept to that
+        // reach, which is far beyond any creature's sight; everywhere else it is unchanged.
+        float radius = GetVisibilityRange();
+        if (Map::FanOutSearchReachYards < SIZE_OF_GRIDS && GetMap()->CurrentFanOutShardForThisMap())
+            radius = std::min(radius, Map::FanOutSearchReachYards - GetCombatReach());
         Trinity::CreatureAggroGracePeriodExpiredNotifier notifier(*this);
-        Cell::VisitAllObjects(this, notifier, GetVisibilityRange());
+        Cell::VisitAllObjects(this, notifier, radius);
     }
 }
 

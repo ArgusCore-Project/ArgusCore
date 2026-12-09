@@ -36,6 +36,7 @@
 #include "ObjectGuidSequenceGenerator.h"
 #include "PartitionWorkerPool.h"
 #include "PersonalPhaseTracker.h"
+#include "ReaderBiasedSharedMutex.h"
 #include "SharedDefines.h"
 #include "SpawnData.h"
 #include "Timer.h"
@@ -548,12 +549,13 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
                 return;
             }
 
+            ASSERT(!_objectsStoreReadOnlyPhase, "Map::AddToObjectsStore during the relocation gather");
             uint32 shard = GetPartitionIndexForPosition(obj->GetPositionX(), obj->GetPositionY());
             {
-                std::unique_lock<std::shared_mutex> lock(_objectsStoreLock);
+                std::unique_lock<Trinity::ReaderBiasedSharedMutex> lock(_objectsStoreLock);
                 _objectsStore[shard].Insert<ObjectType>(obj);
             }
-            std::unique_lock<std::shared_mutex> lock(_objectShardIndexLock);
+            std::unique_lock<Trinity::ReaderBiasedSharedMutex> lock(_objectShardIndexLock);
             _objectShardIndex[obj->GetGUID()] = shard;
         }
 
@@ -566,16 +568,17 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
                 return;
             }
 
+            ASSERT(!_objectsStoreReadOnlyPhase, "Map::RemoveFromObjectsStore during the relocation gather");
             ObjectGuid guid = obj->GetGUID();
             uint32 shard;
             {
-                std::unique_lock<std::shared_mutex> lock(_objectShardIndexLock);
+                std::unique_lock<Trinity::ReaderBiasedSharedMutex> lock(_objectShardIndexLock);
                 auto it = _objectShardIndex.find(guid);
                 shard = it != _objectShardIndex.end() ? it->second : 0;
                 if (it != _objectShardIndex.end())
                     _objectShardIndex.erase(it);
             }
-            std::unique_lock<std::shared_mutex> lock(_objectsStoreLock);
+            std::unique_lock<Trinity::ReaderBiasedSharedMutex> lock(_objectsStoreLock);
             _objectsStore[shard].Remove<ObjectType>(obj);
         }
 
@@ -585,15 +588,23 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
             if (GetShardCount() <= 1) // MP-082
                 return _objectsStore[0].Find<ObjectType>(guid);
 
+            // Nothing inserts or removes while the relocation gather runs (see _objectsStoreReadOnlyPhase): no locks, so
+            // the gather threads do not all bounce the same two lock words.
+            if (_objectsStoreReadOnlyPhase)
+            {
+                auto it = _objectShardIndex.find(guid);
+                return it != _objectShardIndex.end() ? _objectsStore[it->second].Find<ObjectType>(guid) : nullptr;
+            }
+
             uint32 shard;
             {
-                std::shared_lock<std::shared_mutex> lock(_objectShardIndexLock);
+                std::shared_lock<Trinity::ReaderBiasedSharedMutex> lock(_objectShardIndexLock);
                 auto it = _objectShardIndex.find(guid);
                 if (it == _objectShardIndex.end())
                     return nullptr;
                 shard = it->second;
             }
-            std::shared_lock<std::shared_mutex> lock(_objectsStoreLock);
+            std::shared_lock<Trinity::ReaderBiasedSharedMutex> lock(_objectsStoreLock);
             return _objectsStore[shard].Find<ObjectType>(guid);
         }
 
@@ -656,6 +667,11 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         // registered cell (MapObject types) or its position (players, corpses, objects not yet in a grid); neither
         // changes on another thread during the parallel phase because cell moves are queued to the serial move lists.
         bool IsUnsafeForCurrentThreadToTouch(WorldObject const* obj) const;
+        // Search radius in yards a fan-out worker's footprint covers (Map.Partitioning.FanOutReachCells). Cell::Visit clamps
+        // every search to SIZE_OF_GRIDS, so with the default reach no search can go beyond it; a smaller reach is a dev
+        // option, and every search that exceeds it on a worker is counted (NoteFanOutSearchBeyondReach).
+        static inline float FanOutSearchReachYards = SIZE_OF_GRIDS;
+        void NoteFanOutSearchBeyondReach(float radius) const;
 
         // MP-076: grid ownership of the current parallel phase; nullopt when not fanning out or the grid is unowned.
         Optional<uint32> GetFanOutGridOwner(uint32 gridX, uint32 gridY) const;
@@ -734,11 +750,12 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
             // GameEventMgr::StartEvent/StopEvent's own ASSERT, Stage 6) - not new locking, since
             // this genuinely should never run from a live fan-out worker thread.
             ASSERT(!IsAnyFanOutInProgressOnThisThread(), "TransferObjectToPartition called from a live fan-out worker thread - every caller must defer via AddFarSpellCallback first.");
+            ASSERT(!_objectsStoreReadOnlyPhase, "Map::TransferObjectToPartition during the relocation gather");
 
             ObjectGuid guid = obj->GetGUID();
             {
                 // Not stored (never added, or already removed): nothing to move, and inserting would create a stale entry.
-                std::shared_lock<std::shared_mutex> lock(_objectShardIndexLock);
+                std::shared_lock<Trinity::ReaderBiasedSharedMutex> lock(_objectShardIndexLock);
                 if (_objectShardIndex.find(guid) == _objectShardIndex.end())
                     return;
             }
@@ -755,7 +772,7 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
             // that read-side guard only works if every write-side caller, including this one,
             // consistently takes it too.
             {
-                std::unique_lock<std::shared_mutex> lock(_objectsStoreLock);
+                std::unique_lock<Trinity::ReaderBiasedSharedMutex> lock(_objectsStoreLock);
                 _objectsStore[currentShard].Remove<ObjectType>(obj);
                 _objectsStore[targetShard].Insert<ObjectType>(obj);
             }
@@ -765,7 +782,7 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
             // strictly load-bearing yet, but costs nothing and keeps every _objectShardIndex
             // write going through the same lock rather than leaving one silent exception a future
             // caller could trip over.
-            std::unique_lock<std::shared_mutex> lock(_objectShardIndexLock);
+            std::unique_lock<Trinity::ReaderBiasedSharedMutex> lock(_objectShardIndexLock);
             _objectShardIndex[guid] = targetShard;
         }
 
@@ -871,25 +888,25 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         // (Map.cpp) only read it (shared_lock).
         // MP-012: queries rebalance dirty nodes lazily, so every query goes through LockDynamicTreeForRead().
         // MP-082: all of these lock only on a partitioned map (LockIfPartitioned).
-        void Balance() { auto lock = LockIfPartitioned<std::unique_lock<std::shared_mutex>>(_dynamicTreeLock); _dynamicTree.balance(); }
+        void Balance() { auto lock = LockIfPartitioned<std::unique_lock<Trinity::ReaderBiasedSharedMutex>>(_dynamicTreeLock); _dynamicTree.balance(); }
         void RemoveGameObjectModel(GameObjectModel const& model)
         {
-            auto lock = LockIfPartitioned<std::unique_lock<std::shared_mutex>>(_dynamicTreeLock);
+            auto lock = LockIfPartitioned<std::unique_lock<Trinity::ReaderBiasedSharedMutex>>(_dynamicTreeLock);
             _dynamicTree.remove(model);
         }
         void InsertGameObjectModel(GameObjectModel const& model)
         {
-            auto lock = LockIfPartitioned<std::unique_lock<std::shared_mutex>>(_dynamicTreeLock);
+            auto lock = LockIfPartitioned<std::unique_lock<Trinity::ReaderBiasedSharedMutex>>(_dynamicTreeLock);
             _dynamicTree.insert(model);
         }
         bool ContainsGameObjectModel(GameObjectModel const& model) const
         {
-            auto lock = LockIfPartitioned<std::shared_lock<std::shared_mutex>>(_dynamicTreeLock);
+            auto lock = LockIfPartitioned<std::shared_lock<Trinity::ReaderBiasedSharedMutex>>(_dynamicTreeLock);
             return _dynamicTree.contains(model);
         }
         float GetGameObjectFloor(PhaseShift const& phaseShift, float x, float y, float z, float maxSearchDist = DEFAULT_HEIGHT_SEARCH) const
         {
-            std::shared_lock<std::shared_mutex> lock = LockDynamicTreeForRead();
+            std::shared_lock<Trinity::ReaderBiasedSharedMutex> lock = LockDynamicTreeForRead();
             return _dynamicTree.getHeight(x, y, z, maxSearchDist, phaseShift);
         }
         bool getObjectHitPos(PhaseShift const& phaseShift, float x1, float y1, float z1, float x2, float y2, float z2, float& rx, float &ry, float& rz, float modifyDist);
@@ -1114,11 +1131,11 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         // InsertGameObjectModel from any worker thread. Stage 4 (ARGUSCORE_FIXES.md): read-heavy/
         // write-rare, so a shared_mutex rather than sharding or deferral - _dynamicTreeLock's own
         // comment on the accessors below has the read/write split.
-        mutable std::shared_mutex _dynamicTreeLock;
+        mutable Trinity::ReaderBiasedSharedMutex _dynamicTreeLock;
         mutable DynamicMapTree _dynamicTree;
         // MP-012: returns a read lock taken only once the tree is fully balanced (no lock on a single-shard map).
         // Never call it again on the same thread while holding the result: a recursive shared lock can deadlock.
-        std::shared_lock<std::shared_mutex> LockDynamicTreeForRead() const;
+        std::shared_lock<Trinity::ReaderBiasedSharedMutex> LockDynamicTreeForRead() const;
 
         MapRefManager m_mapRefManager;
         MapRefManager::iterator m_mapRefIter;
@@ -1176,7 +1193,7 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         // ---- Fan-out ownership (MP-030, MP-045, MP-066, MP-076; ARGUSCORE_FIXES.md round 10) ----
         // Built serially at the start of every fan-out tick by BuildFanOutPlan() and read-only during the parallel
         // phase. Each anchor (player, viewpoint, catch-up target, active object) footprints the grids its cell visit can
-        // reach plus a full search radius; anchors whose footprints come within FANOUT_GAP_GRIDS of each other, or that
+        // reach plus a full search radius; anchors whose footprints come within FanOutGapGrids() of each other, or that
         // are linked (charm, vehicle, pet, catch-up targets of one player), form one component. Each component is
         // owned by exactly one slot task, so every object a worker updates, and every cell a search from such an object
         // can reach (radius clamped to SIZE_OF_GRIDS by Cell::Visit), belongs to that worker alone; the gap guarantees a
@@ -1189,6 +1206,7 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         uint32 _fanOutEpoch = 0;                         // 0 = not in a parallel phase; bumped per fan-out tick
         std::unique_ptr<std::atomic<bool>[]> _fanOutSlotDone; // a finished slot's grids can be read by others
         mutable std::atomic<uint32> _fanOutForeignCellAccesses{ 0 };
+        mutable std::atomic<uint32> _fanOutSearchesBeyondReach{ 0 };
         mutable std::atomic<uint32> _fanOutSuppressedGridLoads{ 0 };
         std::atomic<uint32> _fanOutDeferredOps{ 0 };
         std::chrono::steady_clock::time_point _fanOutParallelStart;
@@ -1655,7 +1673,12 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         // _objectsStore, so the two never need to be held simultaneously, and keeping them
         // separate avoids serializing the (already-locked, already-correct) shard-index bookkeeping
         // path against this new lock for no reason.
-        mutable std::shared_mutex _objectsStoreLock;
+        mutable Trinity::ReaderBiasedSharedMutex _objectsStoreLock;
+
+        // True only while Map::ProcessRelocationNotifies runs its read-only gather on the worker pool: the map thread waits
+        // for it and the gather never adds, removes or moves a stored object (asserted in the writers above). Written only
+        // by the map thread while no task runs; the pool's queue lock and join order it against the gather threads.
+        bool _objectsStoreReadOnlyPhase = false;
 
         // Deliberately NOT also covering _objectsStore[shard]'s own per-type containers here -
         // that is a separate, still-open race (shard 0's worker thread calling GetCreature(guid)
@@ -1664,7 +1687,7 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         // world states - see ARGUSCORE_FIXES.md's Stage 1 entry for the full list of what Stage 1
         // does and does not close. CORRECTED: see _objectsStoreLock's own comment above - actually
         // closed now, this comment's own "deferred to Stage 4" claim never actually happened.
-        mutable std::shared_mutex _objectShardIndexLock;
+        mutable Trinity::ReaderBiasedSharedMutex _objectShardIndexLock;
         std::unordered_map<ObjectGuid, uint32> _objectShardIndex;
 
         // Stage 9 follow-up fix (ARGUSCORE_FIXES.md, independent review finding) - the sharded,

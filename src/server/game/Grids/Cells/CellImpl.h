@@ -82,6 +82,8 @@ inline void Cell::Visit(CellCoord const& standing_cell, TypeContainerVisitor<T, 
     //lets limit the upper value for search radius
     if (radius > SIZE_OF_GRIDS)
         radius = SIZE_OF_GRIDS;
+    if (radius > Map::FanOutSearchReachYards) [[unlikely]]
+        map.NoteFanOutSearchBeyondReach(radius);
 
     //lets calculate object coord offsets from cell borders.
     CellArea area = Cell::CalculateCellArea(x_off, y_off, radius);

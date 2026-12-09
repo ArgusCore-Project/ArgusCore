@@ -2646,6 +2646,9 @@ class TC_GAME_API Player final : public Unit, public GridObject<Player>
         void SendInitialVisiblePackets(WorldObject* target) const;
         void OnPhaseChange() override;
         void UpdateObjectVisibility(bool forced = true) override;
+        // Map partitioning: applies a same-cell move on the player's fan-out slot. Returns false, changing nothing, when
+        // the move touches water (liquid auras, mount capability) and must be done at the serial barrier instead.
+        bool RelocateWithinCellOnFanOutSlot(float x, float y, float z, float orientation);
         void UpdateVisibilityForPlayer();
         void UpdateVisibilityOf(WorldObject* target);
         void UpdateVisibilityOf(Trinity::IteratorPair<WorldObject**> targets);

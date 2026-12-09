@@ -49,6 +49,8 @@ class UpdateData
         void AddUpdateBlock() { ++m_blockCount; }
         ByteBuffer& GetBuffer() { return m_data; }
         bool BuildPacket(WorldPacket* packet);
+        // Moves other's blocks and GUIDs behind this one's, as if they had been added here in that order.
+        void Append(UpdateData& other);
         bool HasData() const { return m_blockCount > 0 || !m_outOfRangeGUIDs.empty() || !m_destroyGUIDs.empty(); }
         void Clear();
 

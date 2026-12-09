@@ -29,6 +29,7 @@
 #include "ChatPackets.h"
 #include "ClientConfigPackets.h"
 #include "DatabaseEnv.h"
+#include "Config.h"
 #include "GameTime.h"
 #include "Group.h"
 #include "Guild.h"
@@ -212,6 +213,15 @@ std::string WorldSession::GetPlayerInfo() const
 /// Send a packet to the client
 void WorldSession::SendPacket(WorldPacket const* packet, bool forced /*= false*/)
 {
+    // A bot session has no client to send to. The code driving the bot still sees the packet:
+    // that is how it learns what a client would have been told (invites, duels, queues, ...).
+    if (_isBotSession)
+    {
+        if (BotPacketHandler handler = _botPacketHandler.load(std::memory_order_acquire))
+            handler(this, *packet);
+        return;
+    }
+
     if (packet->GetOpcode() < MIN_SMSG_OPCODE_NUMBER || packet->GetOpcode() > MAX_SMSG_OPCODE_NUMBER)
     {
         char const* specialName = packet->GetOpcode() == UNKNOWN_OPCODE ? "UNKNOWN_OPCODE" : "INVALID_OPCODE";
@@ -364,7 +374,7 @@ bool WorldSession::Update(uint32 diff, PacketFilter& updater)
     ///- Before we process anything:
     /// If necessary, kick the player because the client didn't send anything for too long
     /// (or they've been idling in character select)
-    if (IsConnectionIdle() && !HasPermission(rbac::RBAC_PERM_IGNORE_IDLE_CONNECTION))
+    if (!_isBotSession && IsConnectionIdle() && !HasPermission(rbac::RBAC_PERM_IGNORE_IDLE_CONNECTION))
         m_Socket[CONNECTION_TYPE_REALM]->CloseSocket();
 
     ///- Retrieve packets from the receive queue and call the appropriate handlers
@@ -564,6 +574,10 @@ bool WorldSession::Update(uint32 diff, PacketFilter& updater)
             }
         }
 
+        // A bot session never has a socket; it stays until it is kicked
+        if (_isBotSession)
+            return !forceExit;
+
         if (!m_Socket[CONNECTION_TYPE_REALM])
             return false;                                       //Will remove this session from the world session map
     }
@@ -739,6 +753,9 @@ void WorldSession::KickPlayer(std::string const& reason)
             forceExit = true;
         }
     }
+
+    if (_isBotSession)
+        forceExit = true;
 }
 
 bool WorldSession::ValidateHyperlinksAndMaybeKick(std::string const& str)
@@ -1032,10 +1049,47 @@ void WorldSession::SetPlayer(Player* player)
         m_GUIDLow = _player->GetGUID().GetCounter();
 }
 
+namespace
+{
+    // Login.MaxProcessingTimePerTick: world-thread time one world tick may spend finishing logins (the login query
+    // holder callback, HandlePlayerLogin). Read once. 0 = no limit.
+    uint32 LoginTickBudgetMs()
+    {
+        static uint32 const budget = uint32(std::max(0, sConfigMgr->GetIntDefault("Login.MaxProcessingTimePerTick", 0)));
+        return budget;
+    }
+
+    // Only touched for a session that is loading a character and has none yet, which is never in a map: so only from
+    // World::UpdateSessions, on the world thread.
+    uint32 s_loginTickStamp = 0;
+    int64 s_loginTickMicros = 0;
+}
+
 void WorldSession::ProcessQueryCallbacks()
 {
     _queryProcessor.ProcessReadyCallbacks();
     _transactionCallbacks.ProcessReadyCallbacks();
+
+    // A burst of logins (a restart, a crowd of bots) otherwise completes in one world tick: every ready login runs
+    // HandlePlayerLogin in the same UpdateSessions pass, which can hold the world thread long enough for the freeze
+    // detector. Over the budget, a loading session leaves its ready login result for the next tick; nothing else waits.
+    if (uint32 const budget = LoginTickBudgetMs(); budget && PlayerLoading() && !GetPlayer())
+    {
+        uint32 const tick = GameTime::GetGameTimeMS();
+        if (tick != s_loginTickStamp)
+        {
+            s_loginTickStamp = tick;
+            s_loginTickMicros = 0;
+        }
+        if (s_loginTickMicros >= int64(budget) * 1000)
+            return;
+
+        std::chrono::steady_clock::time_point const start = std::chrono::steady_clock::now();
+        _queryHolderProcessor.ProcessReadyCallbacks();
+        s_loginTickMicros += std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count();
+        return;
+    }
+
     _queryHolderProcessor.ProcessReadyCallbacks();
 }
 

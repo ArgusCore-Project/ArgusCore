@@ -1212,6 +1212,18 @@ class TC_GAME_API WorldSession
         bool IsAccountSecured() const { return _accountSecured; }
         void SetAccountSecured(bool secured) { _accountSecured = secured; }
 
+        // A session driven by the server itself (a test bot), not by a client: it has no socket,
+        // drops every packet sent to it and logs in without the instance connection handshake.
+        // Must be set before the session is added to the world. Never set for client sessions.
+        bool IsBotSession() const { return _isBotSession; }
+        void SetBotSession() { _isBotSession = true; }
+
+        // Receives every packet sent to a bot session instead of a socket. Called on whatever
+        // thread sends the packet, including map and partition worker threads, so it must only
+        // copy what it needs and hand it to the world thread. Client sessions never call it.
+        using BotPacketHandler = void(*)(WorldSession* session, WorldPacket const& packet);
+        static void SetBotPacketHandler(BotPacketHandler handler) { _botPacketHandler.store(handler, std::memory_order_release); }
+
         // Time Synchronisation
         void ResetTimeSync();
         void SendTimeSync();
@@ -2065,6 +2077,8 @@ class TC_GAME_API WorldSession
         uint32 recruiterId;
         bool isRecruiter;
         bool _accountSecured = false;
+        bool _isBotSession = false;
+        static inline std::atomic<BotPacketHandler> _botPacketHandler = nullptr;
         LockedQueue<WorldPacket*> _recvQueue;
         rbac::RBACData* _RBACData;
         uint32 expireTime;

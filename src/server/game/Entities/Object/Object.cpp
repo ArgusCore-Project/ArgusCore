@@ -58,6 +58,7 @@
 #include "Vehicle.h"
 #include "VMapManager2.h"
 #include "World.h"
+#include "WorldSession.h"
 #include <G3D/Vector3.h>
 #include <sstream>
 
@@ -876,6 +877,10 @@ void Object::ClearUpdateMask(bool remove)
 
 void Object::BuildFieldsUpdate(Player* player, UpdateDataMapType& data_map) const
 {
+    // A bot session has no client: nothing to tell it (WorldSession::SendPacket would drop the packet)
+    if (player->GetSession()->IsBotSession())
+        return;
+
     UpdateDataMapType::iterator iter = data_map.find(player);
 
     if (iter == data_map.end())
@@ -2173,23 +2178,9 @@ bool WorldObject::CanSeeOrDetect(WorldObject const* obj, CanSeeOrDetectExtraArgs
     if (obj->IsAlwaysVisibleFor(this) || CanAlwaysSee(obj))
         return true;
 
-    if (!args.IncludeAnyPrivateObject && !obj->CheckPrivateObjectOwnerVisibility(this))
-        return false;
-
-    if (SmoothPhasing const* smoothPhasing = obj->GetSmoothPhasing())
-        if (smoothPhasing->IsBeingReplacedForSeer(GetGUID()))
-            return false;
-
-    if (!obj->IsPrivateObject() && !sConditionMgr->IsObjectMeetingVisibilityByObjectIdConditions(obj, this))
-        return false;
-
-    // Spawn tracking
-    if (!args.IncludeHiddenBySpawnTracking)
-        if (Player const* player = ToPlayer())
-            if (SpawnTrackingStateData const* spawnTrackingStateData = obj->GetSpawnTrackingStateDataForPlayer(player))
-                if (!spawnTrackingStateData->Visible)
-                    return false;
-
+    // The distance check runs before the other "not visible" checks: every check between "always visible" and the
+    // GM/ghost part below only ever returns false and none has side effects, so their order does not change the
+    // result, and a seer far away (most of the units a relocation notifier visits) skips the condition lookups.
     bool corpseVisibility = false;
     if (args.DistanceCheck)
     {
@@ -2227,6 +2218,23 @@ bool WorldObject::CanSeeOrDetect(WorldObject const* obj, CanSeeOrDetectExtraArgs
         if (!corpseCheck && !viewpoint->IsWithinDist(obj, GetSightRange(obj), false))
             return false;
     }
+
+    if (!args.IncludeAnyPrivateObject && !obj->CheckPrivateObjectOwnerVisibility(this))
+        return false;
+
+    if (SmoothPhasing const* smoothPhasing = obj->GetSmoothPhasing())
+        if (smoothPhasing->IsBeingReplacedForSeer(GetGUID()))
+            return false;
+
+    if (!obj->IsPrivateObject() && !sConditionMgr->IsObjectMeetingVisibilityByObjectIdConditions(obj, this))
+        return false;
+
+    // Spawn tracking
+    if (!args.IncludeHiddenBySpawnTracking)
+        if (Player const* player = ToPlayer())
+            if (SpawnTrackingStateData const* spawnTrackingStateData = obj->GetSpawnTrackingStateDataForPlayer(player))
+                if (!spawnTrackingStateData->Visible)
+                    return false;
 
     // GM visibility off or hidden NPC
     if (!obj->m_serverSideVisibility.GetValue(SERVERSIDE_VISIBILITY_GM))
@@ -4711,6 +4719,20 @@ void WorldObject::DestroyForNearbyPlayers()
 
 void WorldObject::UpdateObjectVisibility(bool /*forced*/)
 {
+    // On a fan-out worker with a reduced Map.Partitioning.FanOutReachCells, a game object whose visibility range is
+    // beyond that reach (an elevator moving in its own update) would notify players outside the worker's footprint; the
+    // notify is run at the barrier instead (re-resolved by GUID), so players that far away see the change a tick later.
+    if (IsGameObject() && Map::FanOutSearchReachYards < SIZE_OF_GRIDS && GetVisibilityRange() > Map::FanOutSearchReachYards
+        && GetMap()->CurrentFanOutShardForThisMap())
+    {
+        GetMap()->AddFarSpellCallback([guid = GetGUID()](Map* map)
+        {
+            if (GameObject* gameObject = map->GetGameObject(guid))
+                gameObject->UpdateObjectVisibility(true);
+        });
+        return;
+    }
+
     //updates object's visibility for nearby players
     WorldObject* objects[] = { this };
     Trinity::VisibleChangesNotifier notifier({ std::begin(objects), std::end(objects) });

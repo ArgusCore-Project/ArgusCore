@@ -24,6 +24,7 @@
 #include "Transport.h"
 #include "UpdateData.h"
 #include "WorldPacket.h"
+#include "WorldSession.h"
 #include <array>
 #include <functional>
 #include <mutex>
@@ -123,7 +124,8 @@ void VisibleNotifier::SendToSelf()
         }
     }
 
-    if (!i_data.HasData())
+    // A bot session has no client: the client set above is kept, the packet is not built
+    if (!i_data.HasData() || i_player.GetSession()->IsBotSession())
         return;
 
     WorldPacket packet;
@@ -225,6 +227,32 @@ inline void CreatureUnitRelocationWorker(Creature* c, Unit* u)
             if (u->GetTypeId() == TYPEID_PLAYER && u->HasStealthAura() && c->IsAIEnabled()
                 && c->CanSeeOrDetect(u, { .DistanceCheck = true, .AlertCheck = true }))
                 c->AI()->TriggerAlert(u);
+    }
+}
+
+// Used by Map::ProcessRelocationNotifies on a fanning-out map: the gather pass (parallel, read-only) records a pair only
+// when CreatureUnitRelocationWorkerMayAct returns true, the serial replay then runs CreatureUnitRelocationWorker itself,
+// which checks everything again. The predicate must stay exactly the condition under which the worker above acts.
+namespace Trinity
+{
+    bool CreatureUnitRelocationWorkerMayAct(Creature* c, Unit* u)
+    {
+        if (!u->IsAlive() || !c->IsAlive() || c == u || u->IsInFlight())
+            return false;
+
+        if (c->HasUnitState(UNIT_STATE_SIGHTLESS) || !c->IsAIEnabled())
+            return false;
+
+        if (c->CanSeeOrDetect(u, { .DistanceCheck = true }))
+            return true;
+
+        return u->GetTypeId() == TYPEID_PLAYER && u->HasStealthAura()
+            && c->CanSeeOrDetect(u, { .DistanceCheck = true, .AlertCheck = true });
+    }
+
+    void RunCreatureUnitRelocationWorker(Creature* c, Unit* u)
+    {
+        CreatureUnitRelocationWorker(c, u);
     }
 }
 

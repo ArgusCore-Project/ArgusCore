@@ -65,7 +65,32 @@
 #include "Util.h"
 #include "World.h"
 #include <boost/circular_buffer.hpp>
+#include <chrono>
 #include <sstream>
+#include <unordered_map>
+
+namespace
+{
+    // Where a player's login spends its time, logged at INFO (server.login) once the client hides the loading screen.
+    // Clients only (bot sessions are skipped). Every step runs on the world thread (all handlers involved are
+    // PROCESS_THREADUNSAFE, the holder callback runs in UpdateSessions).
+    struct LoginTiming
+    {
+        using Clock = std::chrono::steady_clock;
+        Clock::time_point Request;      // CMSG_PLAYER_LOGIN
+        Clock::time_point Continue;     // instance connection up, database load starts
+        Clock::time_point DbDone;       // character data loaded, callback runs
+        Clock::time_point Loaded;       // HandlePlayerLogin finished, player in the world
+    };
+    std::unordered_map<uint32, LoginTiming> s_loginTimings;
+
+    int64 LoginMs(LoginTiming::Clock::time_point from, LoginTiming::Clock::time_point to)
+    {
+        if (from == LoginTiming::Clock::time_point() || to == LoginTiming::Clock::time_point())
+            return -1;
+        return std::chrono::duration_cast<std::chrono::milliseconds>(to - from).count();
+    }
+}
 
 class LoginQueryHolder : public CharacterDatabaseQueryHolder
 {
@@ -1073,6 +1098,16 @@ void WorldSession::HandlePlayerLoginOpcode(WorldPackets::Character::PlayerLogin&
         return;
     }
 
+    if (!IsBotSession())
+        s_loginTimings[GetAccountId()] = LoginTiming{ LoginTiming::Clock::now() };
+
+    // A bot session has no client that could open the instance connection
+    if (IsBotSession())
+    {
+        HandleContinuePlayerLogin();
+        return;
+    }
+
     SendConnectToInstance(WorldPackets::Auth::ConnectToSerial::WorldAttempt1);
 }
 
@@ -1096,9 +1131,18 @@ void WorldSession::HandleContinuePlayerLogin()
     // client will respond to SMSG_RESUME_COMMS with CMSG_QUEUED_MESSAGES_END
     RegisterTimeSync(SPECIAL_RESUME_COMMS_TIME_SYNC_COUNTER);
 
+    if (auto itr = s_loginTimings.find(GetAccountId()); itr != s_loginTimings.end())
+        itr->second.Continue = LoginTiming::Clock::now();
+
     AddQueryHolderCallback(CharacterDatabase.DelayQueryHolder(holder)).AfterComplete([this](SQLQueryHolderBase const& holder)
     {
+        auto itr = s_loginTimings.find(GetAccountId());
+        if (itr != s_loginTimings.end())
+            itr->second.DbDone = LoginTiming::Clock::now();
         HandlePlayerLogin(static_cast<LoginQueryHolder const&>(holder));
+        itr = s_loginTimings.find(GetAccountId());
+        if (itr != s_loginTimings.end())
+            itr->second.Loaded = LoginTiming::Clock::now();
     });
 }
 
@@ -1114,9 +1158,21 @@ void WorldSession::AbortLogin(WorldPackets::Character::LoginFailureReason reason
     SendPacket(WorldPackets::Character::CharacterLoginFailed(reason).Write());
 }
 
-void WorldSession::HandleLoadScreenOpcode(WorldPackets::Character::LoadingScreenNotify& /*loadingScreenNotify*/)
+void WorldSession::HandleLoadScreenOpcode(WorldPackets::Character::LoadingScreenNotify& loadingScreenNotify)
 {
-    // TODO: Do something with this packet
+    if (loadingScreenNotify.Showing)
+        return;
+
+    auto itr = s_loginTimings.find(GetAccountId());
+    if (itr == s_loginTimings.end())
+        return;
+
+    LoginTiming const& t = itr->second;
+    LoginTiming::Clock::time_point const now = LoginTiming::Clock::now();
+    TC_LOG_INFO("server.login", "Login of account {}: {} ms total - instance connection {} ms, database {} ms, server load {} ms, "
+        "client loading screen {} ms", GetAccountId(), LoginMs(t.Request, now), LoginMs(t.Request, t.Continue), LoginMs(t.Continue, t.DbDone),
+        LoginMs(t.DbDone, t.Loaded), LoginMs(t.Loaded, now));
+    s_loginTimings.erase(itr);
 }
 
 void WorldSession::HandlePlayerLogin(LoginQueryHolder const& holder)
