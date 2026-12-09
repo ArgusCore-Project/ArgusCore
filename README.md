@@ -183,6 +183,9 @@ So you get roughly 12x when people are spread out, and nothing (but also no loss
 spot, like a capital city or a world boss. That spot still runs on one core. These numbers come from test
 objects, not real players, so treat them as a rough idea.
 
+For real numbers with 4000-5000 server-side bots that fight, cast and loot, how those tests are run and the
+hardware they ran on, see [Map partitioning: performance and bot tests](docs/map-partitioning-performance.md).
+
 With partitioning disabled, or on a map below the player threshold, the server runs exactly the same way it
 did before - no extra cost was measurable.
 
