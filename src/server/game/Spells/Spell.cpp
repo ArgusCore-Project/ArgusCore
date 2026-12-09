@@ -4351,7 +4351,9 @@ uint64 Spell::handle_delayed(uint64 t_offset)
             return false;
         }), m_UniqueTargetInfo.end());
 
+        m_delayedTargetInfo = &delayedTargets;
         DoProcessTargetContainer(delayedTargets);
+        m_delayedTargetInfo = nullptr;
     }
 
     // now recheck gameobject targeting correctness

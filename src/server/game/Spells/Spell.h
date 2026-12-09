@@ -844,6 +844,9 @@ class TC_GAME_API Spell
             bool _enablePVP = false;         // need to enable PVP at DoDamageAndTriggers?
         };
         std::vector<TargetInfo> m_UniqueTargetInfo;
+        // handle_delayed moves the unit targets whose missile arrived out of m_UniqueTargetInfo before it processes them;
+        // they are here while their hit handlers run (SpellScript::IsHitCrit looks the hit unit up in both).
+        std::vector<TargetInfo> const* m_delayedTargetInfo = nullptr;
         uint32 m_channelTargetEffectMask;                       // Mask req. alive targets
 
         struct GOTargetInfo : public TargetInfoBase

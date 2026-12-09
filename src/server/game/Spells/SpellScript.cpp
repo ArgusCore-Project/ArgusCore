@@ -642,8 +642,22 @@ bool SpellScript::IsHitCrit() const
     }
     if (Unit* hitUnit = GetHitUnit())
     {
+        // A spell with travel time (Spell::handle_delayed) processes the targets whose missile arrived from a separate
+        // list: look there first, it holds the target being hit.
+        if (std::vector<Spell::TargetInfo> const* delayed = m_spell->m_delayedTargetInfo)
+            if (auto itr = std::ranges::find(*delayed, hitUnit->GetGUID(), &Spell::TargetInfo::TargetGUID); itr != delayed->end())
+                return itr->IsCrit;
+
         auto itr = std::ranges::find(m_spell->m_UniqueTargetInfo, hitUnit->GetGUID(), &Spell::TargetInfo::TargetGUID);
-        ASSERT(itr != m_spell->m_UniqueTargetInfo.end());
+        if (itr == m_spell->m_UniqueTargetInfo.end())
+        {
+            // Was an ASSERT that took the whole server down (found by player bots on 2026-12-08).
+            // A hit unit that is not one of the spell's unique targets cannot have crit: say so and
+            // name the script, so the hook that asks for it can be fixed.
+            TC_LOG_ERROR("scripts", "Script: `{}` Spell: `{}`: SpellScript::IsHitCrit called for hit unit {} that is not a target of the spell",
+                m_scriptName, m_scriptSpellId, hitUnit->GetGUID().ToString());
+            return false;
+        }
         return itr->IsCrit;
     }
     return false;
