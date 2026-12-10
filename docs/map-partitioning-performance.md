@@ -6,7 +6,37 @@ The long version with every build and every dead end is in the local journal (`A
 
 ## The problem in one paragraph
 
-Stock TrinityCore updates one `Map` on one thread. Maps run in parallel with each other, but everything inside a map is single-threaded. That's fine for dungeons. It's not fine for a continent with a few thousand players on it, because then Kalimdor is one thread doing all the work while the other 15 cores watch. On our test box, 4000 bots on one continent took the map tick well past 300 ms before any of this work. Players feel that as rubber-banding, late spell casts and mobs that react a quarter of a second late.
+Stock TrinityCore updates one `Map` on one thread. Maps run in parallel with each other, but everything inside a map is single-threaded. That's fine for dungeons. It's not fine for a continent with a few thousand players on it, because then Kalimdor is one thread doing all the work while the other 15 cores watch. Here's what that looks like on our test box. Same binary (pb-build53), 4000 bots on Kalimdor, one world (no layering), same start positions, network simulation on, measured 2026-12-10:
+
+| | Partitioning off (one thread per map) | Partitioning on |
+|---|---|---|
+| Kalimdor map tick | 3288 ms | 225 ms |
+| Whole world tick | 3680 ms | 250 ms |
+| Bots logged in after 7 min | 3462 of 4000 | 4000 of 4000 |
+| CPU | 13% (one thread at 91%, the rest idle) | 39%, spread over all threads |
+
+With it off, a 3.3 second tick means every step, spell and mob reaction lands seconds late, and even logging in stalls because the login waits on that same map thread. That's the gap this whole thing is about.
+
+### Old TrinityCore model vs ArgusCore at 550 players
+
+The same comparison at a smaller size, this time also with the players spread over the world, and with RAM and CPU. "Old TrinityCore" here is the plain stock model: partitioning off and `MapUpdate.Threads = 1`, so every map is updated one after the other on one thread. Same binary (pb-build57), traffic simulation on, 2 minute steady window, measured 2026-12-10:
+
+![World tick, old TrinityCore model vs ArgusCore partitioning](images/tick-old-trinitycore-vs-partitioning.svg)
+
+| 550 bots | Old TrinityCore, on Kalimdor | ArgusCore, on Kalimdor | Old TrinityCore, spread | ArgusCore, spread |
+|---|---|---|---|---|
+| World tick | 127 ms | **31 ms** | 385 ms | **23 ms** |
+| Slowest map tick | 121 ms (Kalimdor) | 30 ms (Kalimdor) | 82 ms (Northrend) | 20 ms (Broken Isles) |
+| Bots that got in | 550 | 550 | **478** (72 logins didn't complete) | 550 |
+| CPU, whole machine | 8% | 27% | 8% | 54% |
+| worldserver RAM | 10.1 GB | 10.6 GB | 28.4 GB + 2.1 GB swap | 28.8 GB + 2.2 GB swap |
+
+What the table says:
+
+- **On one map** the old model has one thread doing all of Kalimdor; ArgusCore splits it over the cores. 4x faster tick for 3x the CPU, which is the point: the CPU was there, the old model just couldn't use it.
+- **Spread out it's worse for the old model,** because with one map thread the eight continents are updated one after the other. The world tick is the *sum* of all map ticks (42 + 62 + 51 + 82 + 5 + 18 + 80 + 28 ms), and logins wait on it, so some never finished. ArgusCore runs the maps in parallel (`MapUpdate.Threads = 8`), so the world tick is about the *slowest* map instead. At 69 bots per continent the partitioning itself barely kicks in (`MinPopulationForFanout = 50`); this gain is mostly the parallel maps.
+- **The CPU number goes up, and that's good.** Same work, done on more cores at once, so it finishes sooner. The higher spread CPU also includes the bot AI running on the workers (~63 ms of CPU per tick), which real players don't cost the server.
+- **RAM is the same in both models** (within 0.5 GB). Partitioning costs CPU bookkeeping, not memory. What decides RAM is how much of the world is loaded, see Memory.
 
 ## How the partitioned update works
 
@@ -136,22 +166,78 @@ pb-build53, traffic simulation on, 32 GB VM, 100 bots per step:
 | 500 | 22 ms | 19 ms | 58% | 29.3 GB | 593 MB |
 | 600 | 25 ms | 21 ms | 58% | 29.5 GB | 1.4 GB, stopped |
 
-The tick is fine the whole way. The box just runs out of RAM. Which brings us to...
+The tick is fine the whole way. The box just runs out of RAM.
+
+The same picture with a fixed 550 and a recorder that samples RAM, tick and CPU every 10 s (pb-build57, 2026-12-10): 550 spread bots end at 23 ms world tick and 54% CPU, but 28.8 GB of RAM plus 2.2 GB in swap. 700 spread got to 578 bots before the RAM guard stopped it, 4000 spread to 762. The same 550 or 700 on Kalimdor alone: 10.4 to 10.6 GB, 31 to 37 ms. Which brings us to...
 
 ## Memory
 
 Short version: **memory follows how much of the world is loaded, not how many players are online.**
+
+![Server RAM while 550 bots log in](images/ram-550-one-map-vs-spread.svg)
+
+Same 550 bots, same binary. On Kalimdor the RAM curve flattens after the first ~200, because new bots land in areas that are already loaded: 10.2 GB at the end. Spread over eight continents almost every bot opens new ground, and the curve keeps climbing until the VM is full: 27.1 GB at the end of login, plus 2.2 GB pushed into swap. Per bot that's ~19 MB on one map vs ~50 MB spread, and the spread number is still rising when the RAM runs out.
 
 - Fresh server after startup: ~2.7 GB.
 - A heap profile (heaptrack on a build with `-DNOJEM=1`, because heaptrack can't see into the bundled jemalloc) with 60 bots on Kalimdor: 7.7 GB peak heap, of which **4 GB is navmesh tiles** (`MMapManager::loadMap`). The rest is mostly the creatures and gameobjects of the loaded grids, and the DB2 stores.
 - Every grid (533 yd square) someone is near loads its navmesh tile, terrain, vmap and its spawns, and stays loaded for `GridCleanUpDelay` (5 minutes) after the last player leaves. On disk the terrain data alone is ~10.7 GB (7 GB navmesh, 2.7 GB vmaps, 1 GB maps), and the creatures come on top.
 - One player alone in an area costs ~115 MB of world around them. Players in the same area share it. In the ramp above, the first 100 scattered bots cost ~11 GB, and later ones only ~30 MB each, because they increasingly land in areas that are already loaded.
 
+### All of a continent loaded
+
+To get the ceiling, we loaded every grid of every continent (`.debug loadcells <map>` with `GridUnload = 0`, one bot per continent so the maps exist, fresh server for each batch so swap doesn't skew it):
+
+![Extra RAM per continent, every grid and navmesh tile loaded](images/ram-per-continent-fully-loaded.svg)
+
+| Continent | Extra RAM, fully loaded | Creatures in the world DB | Navmesh on disk |
+|---|---|---|---|
+| Broken Isles (1220) | 10.4 GB (8.6 GB + 1.8 GB that went to swap) | 27,593 | 270 MB |
+| Draenor (1116) | 9.4 GB | 1,399 | 365 MB |
+| Eastern Kingdoms (0) | 7.9 GB | 53,796 | 400 MB |
+| Kalimdor (1) | 7.2 GB | 54,255 | 478 MB |
+| Pandaria (870) | 2.1 GB | 555 | 191 MB |
+| Northrend (571) | 1.4 GB | 35,752 | 302 MB |
+| Outland (530) | 1.2 GB | 30,973 | 297 MB |
+| Argus (1669) | 0.4 GB | 5,269 | 114 MB |
+| **All eight** | **~40 GB, plus ~6.5 GB base = ~46 GB** | | 2.4 GB |
+
+Two things stand out:
+
+- **It's the terrain, not the creatures.** Outland has 31k creatures and costs 1.2 GB; Draenor has 1.4k and costs 9.4 GB. The new continents (Draenor, Broken Isles) have far more detailed terrain and building models than the old ones, and that's what fills the RAM.
+- **Pandaria and Draenor are nearly empty in the world DB** (555 and 1,399 creatures, against 30k to 54k on the other big continents). With their real spawns they'd cost more. That's a content gap on its own.
+
+So all eight continents fully loaded need **~46 GB** on their own, more than this 32 GB VM has.
+
+### Everything else: dungeons, raids, battlegrounds
+
+**This part is an estimate, not a measurement.** Instance maps only exist while a group is inside, so they can't be preloaded the same way. What we have is their size on disk and their spawns, and the continents tell us how disk size turns into RAM:
+
+| Map type (client Map.db2) | Maps | Navmesh on disk | Creatures in the DB |
+|---|---|---|---|
+| Other open-world maps (garrisons, class halls, phased copies, small zones) | 282 | 985 MB | (part of 235k) |
+| Dungeons | 121 | 865 MB | 24,863 |
+| Raids | 41 | 654 MB | 13,296 |
+| Battlegrounds | 18 | 215 MB | 1,698 |
+| Arenas | 12 | 80 MB | 3 |
+| Scenarios | 143 | 1,719 MB | 256 |
+
+On the continents, RAM came out at about 17x the navmesh size on disk on average (from 3.5x on Argus to 38x on the Broken Isles). Terrain and navmesh are loaded once per map id and shared by every instance of that map; each extra copy of a dungeon only adds its creatures and objects, which on Outland cost at most ~30 KB each.
+
+| Scenario | Estimated RAM |
+|---|---|
+| All 8 continents fully loaded (measured) | ~46 GB |
+| + every other map loaded at once (4.5 GB navmesh x ~17) | +~75 GB (anywhere from ~16 to ~170 GB), ~120 GB total. Never happens in practice. |
+| Busy realm: all continents loaded, ~50 different instance maps running at once (~150 MB each), a few copies of the popular ones | ~55 GB |
+
+What to take from it: **64 GB is the minimum for a full realm with the whole open world in use, 96 GB is comfortable.** Below that the open world has to be partly unloaded (which `GridCleanUpDelay` does on its own), and the player limit should follow the RAM, not the CPU.
+
+### Grid unload delay
+
 We thought about unloading grids after 1 minute instead of 5. We kept 5: people walking along a grid border, or coming back out of a dungeon, would keep reloading the same tiles, and that hitch is worse than the RAM.
 
 One bot-only thing that inflated memory: bots used to log in at their old spot and then get teleported, so each one loaded two areas. Now the module writes the target position into the character before login, so they log in where they should be, like a player logging in where they logged out. That took 100 spread bots from 20 GB to 14.4 GB.
 
-What this means in practice: on 32 GB a playerbase spread evenly over all continents tops out around 500 to 600, with the CPU still mostly idle. Real players clump (cities, hubs, quest areas), so they fit better than evenly spread bots. More RAM moves the limit back to the CPU.
+What this means in practice: on 32 GB a playerbase spread evenly over all continents tops out around 500 to 600 (550 spread measured at 28.8 GB plus 2.2 GB swap), with the CPU at about half. Real players clump (cities, hubs, quest areas), so they fit better than evenly spread bots. More RAM moves the limit back to the CPU.
 
 ## Login
 
@@ -178,7 +264,8 @@ Keep this in mind before you compare our numbers to anything else.
 |---|---|
 | CPU | Intel Xeon E5-2630 v4, 2.2 GHz base / 3.1 GHz turbo. Broadwell, released 2016. |
 | Cores | The VM has 16 vCPUs. The host has 10 real cores (20 threads) and shares them with 7 other VMs. |
-| Memory | 32 GB for the VM (it was 22 GB for the Kalimdor runs above, where 5000 bots put 2.2 GB into swap). |
+| Memory | 32 GB for the VM (it was 22 GB for the Kalimdor runs above, where 5000 bots put 2.2 GB into swap), plus 4 GB swap. |
+| Disk | 148 GB, nearly full (2.9 GB free on 2026-12-10). |
 
 What that means:
 
@@ -216,15 +303,18 @@ The `.conf.dist` defaults are more conservative (tiles of 4 grids, reach 9). Rea
 Running thousands of bots that actually play turns up gameplay bugs nobody hits alone:
 
 - **Fixed:** `SpellScript::IsHitCrit` never found the target for spells with travel time (Arcane Shot, Incinerate, Judgment...), so every crit-dependent effect of a missile spell silently never fired. It also had an `ASSERT` that took the whole server down. Fixed, and the error count dropped from hundreds per run to zero.
-- **Open:** "possible infinite proc loop" on Deadly Poison (2818) and Crippling Poison (3409), ~580 log lines per run.
-- **Open:** "Unknown type pet 78116 is summoned by player class 8", the mage Water Elemental, ~600 per run.
-- **Open:** missing `spell_loot_template` / `item_loot_template` rows, a bunch of unknown spell ids in `CastSpell` / `EffectTriggerSpell`, unknown item spell 28414.
+- **Open:** "possible infinite proc loop" on the rogue procs: Deadly Poison, Crippling Poison, Main Gauche and Swordplay. Between a few hundred and ~2000 log lines per run, depending on how many rogue bots are fighting.
+- **Open:** "Unknown type pet 78116 is summoned by player class 8", the mage Water Elemental, ~400 to 600 per run.
+- **Open:** `CastSpell: unknown spell 117197` (~1400 per run), unknown item spell 28414 (~1400), and Shadowform (232698) triggering the unknown spell 210195 (~270).
+- **Open:** missing `gameobject_loot_template` / `spell_loot_template` / `item_loot_template` rows and ~1800 empty spawn pools, logged once at startup.
+
+None of these change between partitioning on and off; they're content and spell data bugs the bots happen to hit.
 
 ## What's next
 
-1. Memory per loaded area. Navmesh is half the heap, so that's the first place to look.
+1. Memory per loaded area. The terrain of the new continents (Draenor, Broken Isles) is what fills the RAM; navmesh was half the heap in the heaptrack run. That's the first place to look, measuring before touching anything in the pathfinding.
 2. The character DB queue climbs into the thousands under heavy bot load. Part of that is bots being re-geared and re-levelled when they move to a new continent (a bot thing), but it needs a proper look.
 3. Make each player in a crowd cheaper. The densest components are the floor now, so per-anchor work (area searches, aura target updates, visibility) is where the time is.
 4. Chip away at the serial map-thread work: relocation replay (~12 ms), player rest (~10 ms), plan building (~10 ms), bookkeeping (~7 ms) per tick at 4000.
-5. A barrier-free schedule (a component only waits for the earlier-phase components it actually overlaps) would take ~16% off the fan-out on paper. Not started.
+5. A barrier-free schedule (a component only waits for the earlier-phase components it actually overlaps) would take ~16% off the fan-out on paper. In progress behind `Map.Partitioning.PipelinedPhases` (off by default): step A (per-tick task ids, cell visit stamps) and step B (all phase plans built up front) are done and showed no extra deferrals or spills at 4000 bots; step C, the scheduler that actually drops the waits, is next.
 6. Re-run the Kalimdor table with traffic simulation on, so the one-world numbers include the network cost too.
