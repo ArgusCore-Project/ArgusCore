@@ -350,6 +350,61 @@ int dtNavMesh::findConnectingPolys(const float* va, const float* vb,
 	return n;
 }
 
+int dtNavMesh::findConnectingPolysIndexed(const float* va, const float* vb,
+										  const dtMeshTile* tile, int side,
+										  const PortalEdge* edges, int edgeCount,
+										  dtPolyRef* con, float* conarea, int maxcon) const
+{
+	if (!tile) return 0;
+
+	float amin[2], amax[2];
+	calcSlabEndPoints(va, vb, amin, amax, side);
+	const float apos = getSlabCoord(va, side);
+
+	float bmin[2], bmax[2];
+	int n = 0;
+	int lastPoly = -1;
+
+	dtPolyRef base = getPolyRefBase(tile);
+
+	// edges holds exactly the (polygon, edge) pairs findConnectingPolys would accept as pointing to 'side', in the
+	// order it visits them; like there, only the first touching edge of a polygon counts.
+	for (int e = 0; e < edgeCount; ++e)
+	{
+		const int i = edges[e].poly;
+		if (i == lastPoly)
+			continue;
+
+		const dtPoly* poly = &tile->polys[i];
+		const int nv = poly->vertCount;
+		const int j = edges[e].edge;
+
+		const float* vc = &tile->verts[poly->verts[j]*3];
+		const float* vd = &tile->verts[poly->verts[(j+1) % nv]*3];
+		const float bpos = getSlabCoord(vc, side);
+
+		// Segments are not close enough.
+		if (dtAbs(apos-bpos) > 0.01f)
+			continue;
+
+		// Check if the segments touch.
+		calcSlabEndPoints(vc,vd, bmin,bmax, side);
+
+		if (!overlapSlabs(amin,amax, bmin,bmax, 0.01f, tile->header->walkableClimb)) continue;
+
+		// Add return value.
+		if (n < maxcon)
+		{
+			conarea[n*2+0] = dtMax(amin[0], bmin[0]);
+			conarea[n*2+1] = dtMin(amax[0], bmax[0]);
+			con[n] = base | (dtPolyRef)i;
+			n++;
+		}
+		lastPoly = i;
+	}
+	return n;
+}
+
 void dtNavMesh::unconnectLinks(dtMeshTile* tile, dtMeshTile* target)
 {
 	if (!tile || !target) return;
@@ -387,7 +442,56 @@ void dtNavMesh::unconnectLinks(dtMeshTile* tile, dtMeshTile* target)
 void dtNavMesh::connectExtLinks(dtMeshTile* tile, dtMeshTile* target, int side)
 {
 	if (!tile) return;
-	
+
+	// Index the target's portal edges by the side they point to, once. findConnectingPolys walks every polygon of the
+	// target for every border edge of this tile, which grows with the square of the tile size: detailed tiles (tens of
+	// thousands of polygons) took seconds to connect and stalled the map loading them. Same edges, same order.
+	PortalEdge* portalEdges = 0;
+	int sideStart[9] = { 0 };
+	if (target)
+	{
+		int sideCount[8] = { 0 };
+		for (int i = 0; i < target->header->polyCount; ++i)
+		{
+			const dtPoly* poly = &target->polys[i];
+			for (int j = 0; j < poly->vertCount; ++j)
+			{
+				const unsigned short nei = poly->neis[j];
+				const unsigned short s = nei & 0xff;
+				if (s < 8 && nei == (unsigned short)(DT_EXT_LINK | s))
+					++sideCount[s];
+			}
+		}
+		for (int s = 0; s < 8; ++s)
+			sideStart[s + 1] = sideStart[s] + sideCount[s];
+
+		if (sideStart[8] > 0)
+		{
+			portalEdges = (PortalEdge*)dtAlloc(sizeof(PortalEdge) * sideStart[8], DT_ALLOC_TEMP);
+			if (portalEdges)
+			{
+				int fill[8];
+				for (int s = 0; s < 8; ++s)
+					fill[s] = sideStart[s];
+				for (int i = 0; i < target->header->polyCount; ++i)
+				{
+					const dtPoly* poly = &target->polys[i];
+					for (int j = 0; j < poly->vertCount; ++j)
+					{
+						const unsigned short nei = poly->neis[j];
+						const unsigned short s = nei & 0xff;
+						if (s < 8 && nei == (unsigned short)(DT_EXT_LINK | s))
+						{
+							portalEdges[fill[s]].poly = i;
+							portalEdges[fill[s]].edge = j;
+							++fill[s];
+						}
+					}
+				}
+			}
+		}
+	}
+
 	// Connect border links.
 	for (int i = 0; i < tile->header->polyCount; ++i)
 	{
@@ -412,7 +516,15 @@ void dtNavMesh::connectExtLinks(dtMeshTile* tile, dtMeshTile* target, int side)
 			const float* vb = &tile->verts[poly->verts[(j+1) % nv]*3];
 			dtPolyRef nei[4];
 			float neia[4*2];
-			int nnei = findConnectingPolys(va,vb, target, dtOppositeTile(dir), nei,neia,4);
+			const int oppositeSide = dtOppositeTile(dir);
+			int nnei;
+			if (portalEdges)
+				nnei = findConnectingPolysIndexed(va,vb, target, oppositeSide, portalEdges + sideStart[oppositeSide],
+												  sideStart[oppositeSide + 1] - sideStart[oppositeSide], nei,neia,4);
+			else if (target && sideStart[8] == 0)
+				nnei = 0; // the target has no portal edge at all
+			else
+				nnei = findConnectingPolys(va,vb, target, oppositeSide, nei,neia,4);
 			for (int k = 0; k < nnei; ++k)
 			{
 				unsigned int idx = allocLink(tile);
@@ -449,6 +561,8 @@ void dtNavMesh::connectExtLinks(dtMeshTile* tile, dtMeshTile* target, int side)
 			}
 		}
 	}
+
+	dtFree(portalEdges);
 }
 
 void dtNavMesh::connectExtOffMeshLinks(dtMeshTile* tile, dtMeshTile* target, int side)

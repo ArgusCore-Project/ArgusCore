@@ -640,6 +640,16 @@ private:
 	int findConnectingPolys(const float* va, const float* vb,
 							const dtMeshTile* tile, int side,
 							dtPolyRef* con, float* conarea, int maxcon) const;
+
+	/// A portal edge of a tile: polygon index and edge index within the polygon.
+	struct PortalEdge { int poly; int edge; };
+
+	/// Same result as findConnectingPolys, but only looks at the tile's portal edges facing @p side, taken from
+	/// @p edges (all of them in polygon, then edge order). Used by connectExtLinks, which indexes the target once.
+	int findConnectingPolysIndexed(const float* va, const float* vb,
+								   const dtMeshTile* tile, int side,
+								   const PortalEdge* edges, int edgeCount,
+								   dtPolyRef* con, float* conarea, int maxcon) const;
 	
 	/// Builds internal polygons links for a tile.
 	void connectIntLinks(dtMeshTile* tile);
