@@ -27,7 +27,7 @@ The cost of one fan-out is basically **the sum over the 9 phases of the slowest 
 
 Roughly in the order we found them:
 
-- **Bots don't build packets.** A bot has no client, so everything sent to it was built and then thrown away. Now `Object::BuildFieldsUpdate`, `UpdateVisibilityOf` and the visibility notifier skip the work for bot receivers but still keep the bot's set of known GUIDs exact, so every visibility decision stays the same. The send phase went from 12 ms to 1.6 ms.
+- **Bots can skip building packets.** A bot has no client, so everything sent to it was built and then thrown away. With `WorldSession::SkipsClientPackets()`, `Object::BuildFieldsUpdate`, `UpdateVisibilityOf` and the visibility notifier skip that work but still keep the bot's set of known GUIDs exact, so every visibility decision stays the same. The send phase went from 12 ms to 1.6 ms. Careful though: a real player *does* pay that cost, so a run with skipped packets makes the server look better than it is. For capacity numbers, turn on `PlayerBots.SimulateClientTraffic` (see "Making bots cost what players cost" below).
 - **Bot AI on the workers.** Bots think on the slot that owns them (`PrepareWorkerDrive` -> `DriveOnWorker` returns Done / Idle / Serial). Anything that needs an object from another slot says "Serial" and runs on the world thread instead. At 4000 bots, 99.97% of the thinking now happens on workers. Healers too: if the ally they want to heal belongs to another slot, they fall back to serial.
 - **Behaviour polling once a second.** Invites, queues, duels and LFG state were polled on every 200 ms think. Now it's once a second, with a random offset per bot.
 - **Reader-biased locks** (`ReaderBiasedSharedMutex.h`). The object store lock and the dynamic tree lock were `std::shared_mutex`. With 16 threads hammering read locks, the lock's cache line bounced between cores all day (5.5% of CPU in `pthread_rwlock`). The new lock gives each thread its own reader counter on its own cache line, and the writer waits for them to drain. **It is not recursive**: taking a read lock twice on the same thread deadlocks if a writer shows up in between. That's why `HashMapHolder<Player>` still uses the old one (it's read recursively under the save-all loop).
@@ -86,11 +86,20 @@ How a run goes (`~/bench.sh <tag> [bots] [steady seconds]` on the dev VM):
 
 For digging deeper, we profile with `perf record --call-graph dwarf` on the running binary and attribute samples per function. One thing that cost us time: profile the binary that's actually running. The bench copies a new one in each run, and the old symbols stop resolving.
 
-Login also got fixed along the way. Not every bot used to make it in (3600 to 3750 of 4000), because the manager sent the login before the character list had come back, so the server refused it. Now the login only goes out after the list arrives. 4000/4000 and 5000/5000 log in, and no sessions were lost in any of the later runs.
+Login also got fixed along the way (more about login further down). Not every bot used to make it in (3600 to 3750 of 4000), because the manager sent the login before the character list had come back, so the server refused it. Now the login only goes out after the list arrives. 4000/4000 and 5000/5000 log in, and no sessions were lost in any of the later runs.
+
+## Making bots cost what players cost
+
+A bot is cheaper than a real player in one way and more expensive in another, and both skew the numbers:
+
+- **Cheaper:** no packets. A real player gets every update built, framed, compressed and pushed through a socket. With `PlayerBots.SimulateClientTraffic = 1` the bot session builds all of its packets like a real one (`SetBotBuildsClientPackets`), and the module hands them to its own little network pool. That pool has `Network.Threads` threads, frames the packets like `WorldSocket`, zlib-compresses anything over 1 KB like the real thing, and then drops the bytes instead of writing to a socket. It reports `bot_traffic_packets`, `bot_traffic_bytes` and `bot_traffic_busy_us`. At ~5500 active bots that was around 35k packets/s and 3.6 MB/s.
+- **More expensive:** the bot AI. A real player's brain runs on their own PC; the bot's runs on our server. The module reports what that costs, `bot_ai_world_us` (on the world thread) and `bot_ai_worker_us` (on the fan-out slots), so you can take it out of the result. At ~5500 bots it's about 0.9 s of CPU per second, mostly on the workers.
+
+So "what would real players cost" is roughly: tick with traffic simulation on, minus the bot AI time. All the core gives the module for this is generic hooks on `WorldSession` (`SetBotBuildsClientPackets`, `SetBotUserData`). The simulation code itself lives in `mod-playerbots`, not in the core.
 
 ## Results
 
-All on the same VM, bots on Kalimdor, Map/World = average tick in ms at steady state.
+All on the same VM, bots on Kalimdor, no traffic simulation (bots skip packets), Map/World = average tick in ms at steady state.
 
 | Build | Bots | Map | World | CPU used | What changed |
 |---|---|---|---|---|---|
@@ -112,6 +121,55 @@ So part of that improvement is real (the server finally uses most of the CPU ins
 
 At 5000 without layering, the slow part is the starting zones. New characters pile up there and the biggest component hit 213 to 352 bots, all running one after another on one thread while the other cores wait.
 
+### Players spread over the whole world
+
+The Kalimdor runs answer "how many people fit in one crowded world". The other question is what happens when people are everywhere. `.bot spread <n>` hands bots out in rounds of 50 to every map in `PlayerBots.SpreadMapIds` (the eight continents by default). `~/ramp.sh [step] [minutes]` adds a step at a time, waits for everyone to be in, measures 20 s (CPU, world tick, worst map, RAM, swap, character DB queue), and stops at 300 ms, low RAM, more than 1 GB of swap, or the time limit.
+
+pb-build53, traffic simulation on, 32 GB VM, 100 bots per step:
+
+| Bots | World tick | Worst map | CPU | RAM used | Swap |
+|---|---|---|---|---|---|
+| 100 | | | | 14.4 GB | 0 |
+| 200 | 11 ms | 10 ms | 29% | 23.3 GB | 0 |
+| 300 | 19 ms | 14 ms | 28% | 25.7 GB | 215 MB |
+| 400 | 34 ms | 17 ms | 45% | 27.7 GB | 366 MB |
+| 500 | 22 ms | 19 ms | 58% | 29.3 GB | 593 MB |
+| 600 | 25 ms | 21 ms | 58% | 29.5 GB | 1.4 GB, stopped |
+
+The tick is fine the whole way. The box just runs out of RAM. Which brings us to...
+
+## Memory
+
+Short version: **memory follows how much of the world is loaded, not how many players are online.**
+
+- Fresh server after startup: ~2.7 GB.
+- A heap profile (heaptrack on a build with `-DNOJEM=1`, because heaptrack can't see into the bundled jemalloc) with 60 bots on Kalimdor: 7.7 GB peak heap, of which **4 GB is navmesh tiles** (`MMapManager::loadMap`). The rest is mostly the creatures and gameobjects of the loaded grids, and the DB2 stores.
+- Every grid (533 yd square) someone is near loads its navmesh tile, terrain, vmap and its spawns, and stays loaded for `GridCleanUpDelay` (5 minutes) after the last player leaves. On disk the terrain data alone is ~10.7 GB (7 GB navmesh, 2.7 GB vmaps, 1 GB maps), and the creatures come on top.
+- One player alone in an area costs ~115 MB of world around them. Players in the same area share it. In the ramp above, the first 100 scattered bots cost ~11 GB, and later ones only ~30 MB each, because they increasingly land in areas that are already loaded.
+
+We thought about unloading grids after 1 minute instead of 5. We kept 5: people walking along a grid border, or coming back out of a dungeon, would keep reloading the same tiles, and that hitch is worse than the RAM.
+
+One bot-only thing that inflated memory: bots used to log in at their old spot and then get teleported, so each one loaded two areas. Now the module writes the target position into the character before login, so they log in where they should be, like a player logging in where they logged out. That took 100 spread bots from 20 GB to 14.4 GB.
+
+What this means in practice: on 32 GB a playerbase spread evenly over all continents tops out around 500 to 600, with the CPU still mostly idle. Real players clump (cities, hubs, quest areas), so they fit better than evenly spread bots. More RAM moves the limit back to the CPU.
+
+## Login
+
+The 10k spread runs made logins crawl, and some of what we found hit real players too:
+
+- **Battle.net service calls by name hash got no answer.** The client can call a service by either of two hashes. The world server only registered one, so the call by the other one was never answered and the client sat on its ~25 s timeout before entering the world. `WorldserverServiceDispatcher::AddService` now registers both. That was most of the "30 seconds to log in" on an empty server.
+- **Missing auth DB indexes.** `battlenet_accounts.email` / `LoginTicket` and the battle pet tables were full scans on every login (`sql/updates/auth/master/2026_12_09_00_auth.sql`). The login DB queue went from 60 to 120 down to 0 to 3.
+- **`Player::LearnSkillRewardedSpells`** walked the whole SkillLineAbility store for every skill of every player at login. It now uses the per-skill lookup, same entries in the same order.
+- **Navmesh tile join.** Loading a tile links it to its neighbours (`dtNavMesh::connectExtLinks`), which compared every border edge to every poly of the neighbour. Detour now builds a per-side index of the portal edges first. Same links in the same order (checked on all 625 maps), Broken Isles went from 3.9 s to 0.75 s to load, the worst single tile from 108 ms to 9 ms. Before this, bots pouring into new areas could freeze the world long enough for the freeze detector to kill the server.
+- **Realm address.** `SMSG_CONNECT_TO` uses `realmlist.address` / `localAddress`. If that's 127.0.0.1 and the client isn't on the same box, the instance connection fails and the client falls back after ~3 s. Set it to the address clients actually use.
+
+### Is there a queue?
+
+Two different things:
+
+- `Login.MaxProcessingTimePerTick` is a throttle: only so much login work per tick, so a burst of logins can't freeze the server. People over the budget just wait longer on "connecting", without a position.
+- `PlayerLimit` is the real queue with a position, like retail. It's off (0) by default. Set it a bit below what the ramp says your box can hold (around 500 on our 32 GB VM for spread-out players), so extra people wait in line instead of making everyone lag.
+
 ## The hardware we're testing on
 
 Keep this in mind before you compare our numbers to anything else.
@@ -120,15 +178,15 @@ Keep this in mind before you compare our numbers to anything else.
 |---|---|
 | CPU | Intel Xeon E5-2630 v4, 2.2 GHz base / 3.1 GHz turbo. Broadwell, released 2016. |
 | Cores | The VM has 16 vCPUs. The host has 10 real cores (20 threads) and shares them with 7 other VMs. |
-| Memory | 22 GB for the VM. With 5000 bots the server uses ~19 GB, and 2.2 GB of it ended up in swap. |
+| Memory | 32 GB for the VM (it was 22 GB for the Kalimdor runs above, where 5000 bots put 2.2 GB into swap). |
 
 What that means:
 
 - **Single-core speed is low.** A current desktop or server CPU does roughly twice the work per core. The one-world case (430 ms) is mostly limited by one crowded component on one core, so it scales almost directly with per-core speed. My guess, not measured: a modern 8 to 16 core box would run the same test at about half the tick.
 - **16 vCPUs isn't 16 cores.** Two vCPUs on the same physical core give you a lot less than twice the throughput, and the other VMs on the host take their share when they're busy. In the layered run we're at 78%, which on this host is basically full.
-- **Swap causes random spikes.** When the server touches a page that went to swap, that thread waits for the disk. On a box with enough RAM those spikes just aren't there. Give the VM ~32 GB, or run fewer bots, if you want clean numbers.
+- **Swap causes random spikes.** When the server touches a page that went to swap, that thread waits for the disk. On a box with enough RAM those spikes just aren't there. With players spread over the world, RAM is the first limit on this VM (see Memory).
 
-The good news is that everything we've fixed so far was real work removed or spread out, so it helps on any machine. We keep testing on this VM on purpose, so builds stay comparable with each other. Just don't read our absolute milliseconds as "what the server can do". Read them as "what it does on an 11 year old CPU in a VM short on memory".
+The good news is that everything we've fixed so far was real work removed or spread out, so it helps on any machine. We keep testing on this VM on purpose, so builds stay comparable with each other. Just don't read our absolute milliseconds as "what the server can do". Read them as "what it does on an 11 year old CPU in a shared VM".
 
 ## Config used in the tests
 
@@ -141,8 +199,14 @@ Map.Partitioning.PhaseAxis = 3
 Map.Partitioning.PhaseTileGrids = 2
 Map.Partitioning.FanOutReachCells = 5
 Map.Partitioning.ParallelRelocationReplay = 1
-Layer.MaxPlayersPerLayer = 1000      # 1000000 for the one-world runs
-PlayerBots.MaxBots = 5000
+Layer.MaxPlayersPerLayer = 1000      # 1000000 for the one-world and spread runs
+Network.Threads = 4
+GridCleanUpDelay = 300000
+PlayerBots.MaxBots = 10000
+PlayerBots.SimulateClientTraffic = 1 # 0 for the Kalimdor table above
+PlayerBots.StartsPerTick = 30
+PlayerBots.MaxLoginsInFlight = 200
+PlayerBots.SpreadMapIds = "0,1,530,571,870,1116,1220,1669"
 ```
 
 The `.conf.dist` defaults are more conservative (tiles of 4 grids, reach 9). Reach 5 with 2-grid tiles is what we run on the dev box. It's covered by the same gap rule, but it has had less mileage than the defaults.
@@ -158,7 +222,9 @@ Running thousands of bots that actually play turns up gameplay bugs nobody hits 
 
 ## What's next
 
-1. Make each player in a crowd cheaper. The densest components are the floor now, so per-anchor work (area searches, aura target updates, visibility) is where the time is.
-2. Chip away at the serial map-thread work: relocation replay (~12 ms), player rest (~10 ms), plan building (~10 ms), bookkeeping (~7 ms) per tick at 4000.
-3. A barrier-free schedule (a component only waits for the earlier-phase components it actually overlaps) would take ~16% off the fan-out on paper. Not started.
-4. Keep raising the bot count once 5000 in one world is smooth.
+1. Memory per loaded area. Navmesh is half the heap, so that's the first place to look.
+2. The character DB queue climbs into the thousands under heavy bot load. Part of that is bots being re-geared and re-levelled when they move to a new continent (a bot thing), but it needs a proper look.
+3. Make each player in a crowd cheaper. The densest components are the floor now, so per-anchor work (area searches, aura target updates, visibility) is where the time is.
+4. Chip away at the serial map-thread work: relocation replay (~12 ms), player rest (~10 ms), plan building (~10 ms), bookkeeping (~7 ms) per tick at 4000.
+5. A barrier-free schedule (a component only waits for the earlier-phase components it actually overlaps) would take ~16% off the fan-out on paper. Not started.
+6. Re-run the Kalimdor table with traffic simulation on, so the one-world numbers include the network cost too.
