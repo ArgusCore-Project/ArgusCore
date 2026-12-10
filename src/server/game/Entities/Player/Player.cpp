@@ -23797,7 +23797,7 @@ void Player::UpdateVisibilityOf(Trinity::IteratorPair<WorldObject**> targets)
 // client about it are not built (WorldSession::SendPacket drops them for a bot anyway).
 static bool HasNoClient(Player const* player)
 {
-    return player->GetSession()->IsBotSession();
+    return player->GetSession()->SkipsClientPackets();
 }
 
 // Map-wide gameobjects are sent and removed by Map (SendUpdateMapWideVisibility), never by range

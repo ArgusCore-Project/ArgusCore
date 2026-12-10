@@ -125,7 +125,7 @@ void VisibleNotifier::SendToSelf()
     }
 
     // A bot session has no client: the client set above is kept, the packet is not built
-    if (!i_data.HasData() || i_player.GetSession()->IsBotSession())
+    if (!i_data.HasData() || i_player.GetSession()->SkipsClientPackets())
         return;
 
     WorldPacket packet;

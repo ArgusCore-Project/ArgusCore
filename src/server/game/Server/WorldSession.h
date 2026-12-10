@@ -1218,6 +1218,17 @@ class TC_GAME_API WorldSession
         bool IsBotSession() const { return _isBotSession; }
         void SetBotSession() { _isBotSession = true; }
 
+        // By default a bot session skips building the packets a client would get (there is no client). A bot module
+        // can ask for them anyway, e.g. for a load test that has to cost what a real player costs: the packets are then
+        // built as for a client and handed to the bot packet handler. Set before the player logs in.
+        void SetBotBuildsClientPackets(bool build) { _botBuildsClientPackets = build; }
+        bool SkipsClientPackets() const { return _isBotSession && !_botBuildsClientPackets; }
+
+        // Opaque per-session data owned by the bot module driving this session (kept alive as long as the session),
+        // so its packet handler can find its own state without a shared lookup. Never set for client sessions.
+        void SetBotUserData(std::shared_ptr<void> data) { _botUserData = std::move(data); }
+        void* GetBotUserData() const { return _botUserData.get(); }
+
         // Receives every packet sent to a bot session instead of a socket. Called on whatever
         // thread sends the packet, including map and partition worker threads, so it must only
         // copy what it needs and hand it to the world thread. Client sessions never call it.
@@ -2078,6 +2089,8 @@ class TC_GAME_API WorldSession
         bool isRecruiter;
         bool _accountSecured = false;
         bool _isBotSession = false;
+        bool _botBuildsClientPackets = false;
+        std::shared_ptr<void> _botUserData;
         static inline std::atomic<BotPacketHandler> _botPacketHandler = nullptr;
         LockedQueue<WorldPacket*> _recvQueue;
         rbac::RBACData* _RBACData;

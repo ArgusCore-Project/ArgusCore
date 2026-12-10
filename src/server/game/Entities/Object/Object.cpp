@@ -878,7 +878,7 @@ void Object::ClearUpdateMask(bool remove)
 void Object::BuildFieldsUpdate(Player* player, UpdateDataMapType& data_map) const
 {
     // A bot session has no client: nothing to tell it (WorldSession::SendPacket would drop the packet)
-    if (player->GetSession()->IsBotSession())
+    if (player->GetSession()->SkipsClientPackets())
         return;
 
     UpdateDataMapType::iterator iter = data_map.find(player);
