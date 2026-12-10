@@ -421,6 +421,14 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         // tick cost a partitioned map ~6 us per tick even when it ran serially). A slot writes only its own dirty flag.
         void resetMarkedCells()
         {
+            // Map.Partitioning.PipelinedPhases: one visit stamp per cell instead of the bitsets; a new tick number clears it.
+            if (_cellVisitStamp && ++_cellVisitTick == 0)
+            {
+                for (uint32 i = 0; i < TOTAL_NUMBER_OF_CELLS_PER_MAP * TOTAL_NUMBER_OF_CELLS_PER_MAP; ++i)
+                    _cellVisitStamp[i].store(0, std::memory_order_relaxed);
+                _cellVisitTick = 1;
+            }
+
             for (uint32 i = 0; i < _markedCellsByShard.size(); ++i)
             {
                 if (_markedCellsDirty[i])
@@ -438,6 +446,9 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         }
         bool isCellMarkedAnyShard(uint32 pCellId) const
         {
+            if (_cellVisitStamp)
+                return IsCellVisitStamped(pCellId);
+
             for (uint32 i = 0; i < _markedCellsByShard.size(); ++i)
                 if (_markedCellsDirty[i] && _markedCellsByShard[i].test(pCellId))
                     return true;
@@ -1006,7 +1017,7 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         // set membership is read back), which is the part shard-major replay does NOT preserve.
         void AddUpdateObject(Object* obj)
         {
-            if (Optional<uint32> shard = CurrentFanOutShardForThisMap())
+            if (Optional<uint32> shard = CurrentFanOutTaskIdForThisMap())
                 _updateObjectsBuffer.Push(*shard, { obj, true });
             else
                 _updateObjects.insert(obj);
@@ -1014,7 +1025,7 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
 
         void RemoveUpdateObject(Object* obj)
         {
-            if (Optional<uint32> shard = CurrentFanOutShardForThisMap())
+            if (Optional<uint32> shard = CurrentFanOutTaskIdForThisMap())
                 _updateObjectsBuffer.Push(*shard, { obj, false });
             else
                 _updateObjects.erase(obj);
@@ -1188,6 +1199,16 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         std::vector<std::bitset<TOTAL_NUMBER_OF_CELLS_PER_MAP*TOTAL_NUMBER_OF_CELLS_PER_MAP>> _markedCellsByShard;
         std::vector<uint8> _markedCellsDirty; // per bitset, see resetMarkedCells
 
+        // Map.Partitioning.PipelinedPhases (ARGUSCORE_FIXES.md, "fan-out without phase barriers"): instead of the bitsets
+        // above, every cell holds the number of the tick it was last visited in. A cell is only visited by the task that
+        // owns its grid at that moment, and a later owner of the grid starts after the earlier one finished, so no merge
+        // between phases is needed. Relaxed atomics: a task may read the stamp of a cell another running task writes
+        // (it then skips or spills the cell, as with the bitsets); the order comes from the task joins.
+        std::unique_ptr<std::atomic<uint32>[]> _cellVisitStamp;     // null unless the option is on for this map
+        uint32 _cellVisitTick = 1;
+        bool IsCellVisitStamped(uint32 cellId) const { return _cellVisitStamp[cellId].load(std::memory_order_relaxed) == _cellVisitTick; }
+        void StampCellVisit(uint32 cellId) { _cellVisitStamp[cellId].store(_cellVisitTick, std::memory_order_relaxed); }
+
         // MP-057: per slot, anchors whose cell area reached a grid the slot does not own (the anchor moved after the
         // ownership was computed); those cells are skipped on the worker and visited by the serial spill pass.
         std::vector<std::vector<WorldObject*>> _tickSpilledAnchors;
@@ -1210,6 +1231,12 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         std::vector<uint32> _fanOutGridOwner;           // MAX_NUMBER_OF_GRIDS^2, allocated on the first fan-out tick
         uint32 _fanOutEpoch = 0;                         // 0 = not in a parallel phase; bumped per fan-out tick
         std::unique_ptr<std::atomic<bool>[]> _fanOutSlotDone; // a finished slot's grids can be read by others
+        // Number of fan-out task ids of one tick: the shard count, or with Map.Partitioning.PipelinedPhases one id per
+        // (phase, slot), phase-major. A task id indexes the per-task state (done flag, deferred buffers, spills, grid
+        // owner tag); the slot ("lane") stays the index of the per-thread resources (navmesh query). The value itself is
+        // the spill pass's shard argument of VisitNearbyCellsOf.
+        uint32 _fanOutTaskIds = 1;
+        bool _pipelinedPhases = false;
         mutable std::atomic<uint32> _fanOutForeignCellAccesses{ 0 };
         mutable std::atomic<uint32> _fanOutSearchesBeyondReach{ 0 };
         mutable std::atomic<uint32> _fanOutSuppressedGridLoads{ 0 };
@@ -1236,7 +1263,8 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         };
         void UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdater, GridTypeMapContainer>& gridVisitor,
             TypeContainerVisitor<Trinity::ObjectUpdater, WorldTypeMapContainer>& worldVisitor);
-        void BuildFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& plan);
+        // taskBase: the task id of the plan's slot 0 (slot s owns its grids as task taskBase + s)
+        void BuildFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& plan, uint32 taskBase = 0);
         void EndFanOutOwnership();
         bool IsCurrentWorkerAllowedToRead(uint32 gridX, uint32 gridY) const;
         void NoteForeignCellAccess(uint32 gridX, uint32 gridY) const;
@@ -1270,7 +1298,8 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         struct FanOutContext
         {
             Map* OwningMap;
-            uint32 Shard;
+            uint32 Shard;       // the slot ("lane"): unique among the map's concurrently running tasks
+            uint32 TaskId;      // unique within the tick; equals Shard unless Map.Partitioning.PipelinedPhases is on
         };
         static thread_local Optional<FanOutContext> t_currentFanOutContext;
 
@@ -1283,7 +1312,8 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         // class's private members since C++11.
         struct FanOutShardScope
         {
-            FanOutShardScope(Map* owningMap, uint32 shard) { t_currentFanOutContext = FanOutContext{ owningMap, shard }; }
+            FanOutShardScope(Map* owningMap, uint32 shard) { t_currentFanOutContext = FanOutContext{ owningMap, shard, shard }; }
+            FanOutShardScope(Map* owningMap, uint32 shard, uint32 taskId) { t_currentFanOutContext = FanOutContext{ owningMap, shard, taskId }; }
             ~FanOutShardScope() { t_currentFanOutContext.reset(); }
             FanOutShardScope(FanOutShardScope const&) = delete;
             FanOutShardScope& operator=(FanOutShardScope const&) = delete;
@@ -1403,6 +1433,14 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         {
             if (t_currentFanOutContext && t_currentFanOutContext->OwningMap == this)
                 return t_currentFanOutContext->Shard;
+            return {};
+        }
+
+        // The executing task's id (see _fanOutTaskIds): what grid ownership and the deferred buffers are keyed by.
+        Optional<uint32> CurrentFanOutTaskIdForThisMap() const
+        {
+            if (t_currentFanOutContext && t_currentFanOutContext->OwningMap == this)
+                return t_currentFanOutContext->TaskId;
             return {};
         }
 

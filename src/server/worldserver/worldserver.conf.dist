@@ -4726,6 +4726,15 @@ Layer.MergeIntervalSecs = 300
 #                      Restart required.
 #        Default:     1 - (Enabled)
 #                     0 - (Disabled)
+#
+#    Map.Partitioning.PipelinedPhases
+#        Description: Experimental, work in progress. Gives every fan-out task of a tick its own
+#                      id and replaces the per-slot cell bookkeeping that is merged between the
+#                      fan-out phases by per-cell visit stamps (groundwork for running the phases
+#                      without waiting for each other). Needs PhaseAxis^2 x partitions <= 254,
+#                      otherwise the map keeps the current scheme. Restart required.
+#        Default:     0 - (Disabled)
+#                     1 - (Enabled)
 
 Map.Partitioning.Enabled = 0
 Map.Partitioning.MapIds = ""
@@ -4735,6 +4744,7 @@ Map.Partitioning.PhaseAxis = 3
 Map.Partitioning.PhaseTileGrids = 4
 Map.Partitioning.FanOutReachCells = 9
 Map.Partitioning.ParallelRelocationReplay = 1
+Map.Partitioning.PipelinedPhases = 0
 
 #
 ###################################################################################################

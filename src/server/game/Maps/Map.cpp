@@ -216,6 +216,14 @@ namespace
         return tile;
     }
 
+    // Map.Partitioning.PipelinedPhases (ARGUSCORE_FIXES.md, "fan-out without phase barriers"): per-tick task ids and
+    // cell visit stamps instead of per-slot state that is merged between phases. Read once; a change needs a restart.
+    bool FanOutPipelinedPhases()
+    {
+        static bool const enabled = sConfigMgr->GetBoolDefault("Map.Partitioning.PipelinedPhases", false);
+        return enabled;
+    }
+
     // Map.Partitioning.ParallelRelocationReplay: replay the gathered creature events on the fan-out slots.
     bool ParallelRelocationReplay()
     {
@@ -796,24 +804,40 @@ i_scriptLock(false), _respawnCheckTimer(0), _vignetteUpdateTimer(5200, 5200)
     // comment (Map.h).
     _markedCellsByShard.resize(shardCount > 1 ? shardCount + 1 : 1); // MP-082: no boundary slot on a single-shard map
     _markedCellsDirty.assign(_markedCellsByShard.size(), 0);
-    _tickSpilledAnchors.resize(shardCount); // MP-057
+    // One task id per slot, or with Map.Partitioning.PipelinedPhases one per (phase, slot). Owner tags hold a task id
+    // in FANOUT_OWNER_SLOT_MASK bits, so a layout with more ids than FANOUT_MAX_SLOTS keeps the per-slot ids.
+    _fanOutTaskIds = shardCount;
+    if (shardCount > 1 && FanOutPipelinedPhases())
+    {
+        uint32 const taskIds = FanOutPhaseAxis() * FanOutPhaseAxis() * std::min<uint32>(shardCount, FANOUT_MAX_SLOTS);
+        if (taskIds <= FANOUT_MAX_SLOTS)
+        {
+            _pipelinedPhases = true;
+            _fanOutTaskIds = taskIds;
+            _cellVisitStamp = std::make_unique<std::atomic<uint32>[]>(TOTAL_NUMBER_OF_CELLS_PER_MAP * TOTAL_NUMBER_OF_CELLS_PER_MAP);
+        }
+        else
+            TC_LOG_ERROR("maps", "Map {}: Map.Partitioning.PipelinedPhases needs PhaseAxis^2 x partitions <= {} task ids ({} here); "
+                "using the phase barriers.", id, FANOUT_MAX_SLOTS, taskIds);
+    }
+    _tickSpilledAnchors.resize(_fanOutTaskIds); // MP-057
     if (shardCount > 1)
         FanOutReachCells(); // sets Map::FanOutSearchReachYards before the first fan-out
     if (shardCount > 1)
-        _fanOutSlotDone = std::make_unique<std::atomic<bool>[]>(shardCount);
+        _fanOutSlotDone = std::make_unique<std::atomic<bool>[]>(_fanOutTaskIds);
 
     // Phase 3 redesign, Stage 2 (ARGUSCORE_FIXES.md) - sized to shardCount (not shardCount+1 -
     // these buffers are only ever pushed to from an interior fan-out task, which always passes
     // its own real shard index; the boundary pass and DelayedUpdate write their containers
     // directly, with no fan-out context set, so no sentinel slot is needed here).
-    _updateObjectsBuffer.Init(shardCount);
-    _creaturesToMoveBuffer.Init(shardCount);
-    _gameObjectsToMoveBuffer.Init(shardCount);
-    _dynamicObjectsToMoveBuffer.Init(shardCount);
-    _areaTriggersToMoveBuffer.Init(shardCount);
-    _objectsToSwitchBuffer.Init(shardCount);
-    _worldObjectsBuffer.Init(shardCount);
-    _objectsToRemoveBuffer.Init(shardCount);
+    _updateObjectsBuffer.Init(_fanOutTaskIds);
+    _creaturesToMoveBuffer.Init(_fanOutTaskIds);
+    _gameObjectsToMoveBuffer.Init(_fanOutTaskIds);
+    _dynamicObjectsToMoveBuffer.Init(_fanOutTaskIds);
+    _areaTriggersToMoveBuffer.Init(_fanOutTaskIds);
+    _objectsToSwitchBuffer.Init(_fanOutTaskIds);
+    _worldObjectsBuffer.Init(_fanOutTaskIds);
+    _objectsToRemoveBuffer.Init(_fanOutTaskIds);
 
     for (uint32 x = 0; x < MAX_NUMBER_OF_GRIDS; ++x)
     {
@@ -1294,7 +1318,7 @@ bool Map::WouldDeferAddToMapAt(float x, float y) const
         for (uint32 gridY = area.low_bound.y_coord / MAX_NUMBER_OF_CELLS; gridY <= area.high_bound.y_coord / MAX_NUMBER_OF_CELLS; ++gridY)
         {
             Optional<uint32> owner = GetFanOutGridOwner(gridX, gridY);
-            if (!owner || *owner != *CurrentFanOutShardForThisMap())
+            if (!owner || *owner != *CurrentFanOutTaskIdForThisMap())
                 return true;
         }
     }
@@ -1506,9 +1530,10 @@ void Map::VisitNearbyCellsOf(WorldObject* obj, TypeContainerVisitor<Trinity::Obj
     // MP-045/MP-083: the anchor's real activation range on every map; ownership (BuildFanOutPlan) is sized from it.
     CellArea area = Cell::CalculateCellArea(obj->GetPositionX(), obj->GetPositionY(), obj->GetGridActivationRange());
 
-    // shard == GetShardCount() is the serial spill pass: it runs after every slot task has joined, so it may read all
-    // slots' marks and skips a cell any slot already visited. A slot task only reads and writes its own bits.
-    bool boundaryPass = (shard == GetShardCount());
+    // shard == _fanOutTaskIds (GetShardCount() unless Map.Partitioning.PipelinedPhases) is the serial spill pass: it runs
+    // after every slot task has joined, so it may read all slots' marks and skips a cell any slot already visited. A slot
+    // task only reads and writes its own bits. On a worker, shard is the task id.
+    bool boundaryPass = (shard == _fanOutTaskIds);
 
     // MP-057: a slot task never visits a cell in a grid it does not own (the anchor moved after ownership was computed);
     // the anchor is handed to the serial spill pass, which visits the remaining cells.
@@ -1527,7 +1552,7 @@ void Map::VisitNearbyCellsOf(WorldObject* obj, TypeContainerVisitor<Trinity::Obj
             uint32 cell_id = (y * TOTAL_NUMBER_OF_CELLS_PER_MAP) + x;
             // The trailing bitset (index GetShardCount()) also holds the cells visited by earlier fan-out phases of this
             // tick; it is only written serially between phases and by the spill pass, so a slot task may read it.
-            if (boundaryPass ? isCellMarkedAnyShard(cell_id)
+            if (_cellVisitStamp ? IsCellVisitStamped(cell_id) : boundaryPass ? isCellMarkedAnyShard(cell_id)
                 : (isCellMarkedInShard(shard, cell_id) || (GetShardCount() > 1 && isCellMarkedInShard(GetShardCount(), cell_id))))
                 continue;
 
@@ -1550,7 +1575,10 @@ void Map::VisitNearbyCellsOf(WorldObject* obj, TypeContainerVisitor<Trinity::Obj
                 }
             }
 
-            markCellInShard(shard, cell_id);
+            if (_cellVisitStamp)
+                StampCellVisit(cell_id);
+            else
+                markCellInShard(shard, cell_id);
             CellCoord pair(x, y);
             Cell cell(pair);
             cell.SetNoCreate();
@@ -1740,13 +1768,19 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
     uint64 singleComponentCriticalMicros = 0;
     uint64 const poolThreads = std::max<uint64>(1, std::min<uint64>(trailing, MapPartitionMgr::GetWorkerThreadBudget() + 1));
 
-    for (std::vector<FanOutAnchor> const& phase : phaseAnchors)
+    // Map.Partitioning.PipelinedPhases: every (phase, slot) gets its own task id, phase-major; the cell visits are stamped
+    // instead of merged between phases, and the deferred buffers are drained once after the last phase, in task id
+    // order, which is the order the per-phase drains had.
+    uint32 const slotsPerPhase = std::min<uint32>(GetShardCount(), FANOUT_MAX_SLOTS);
+    for (uint32 phaseIndex = 0; phaseIndex < phaseAnchors.size(); ++phaseIndex)
     {
+        std::vector<FanOutAnchor> const& phase = phaseAnchors[phaseIndex];
         if (phase.empty())
             continue;
 
+        uint32 const taskBase = _pipelinedPhases ? phaseIndex * slotsPerPhase : 0;
         Clock::time_point const phasePrepareStart = Clock::now();
-        if (phasesRun > 0)
+        if (phasesRun > 0 && !_pipelinedPhases)
         {
             // Serial, between two phases: every slot has joined. Carry the cells visited so far into the trailing bitset
             // that the next phase's slot tasks read (see VisitNearbyCellsOf).
@@ -1760,7 +1794,7 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
         }
 
         FanOutPlan plan;
-        BuildFanOutPlan(phase, plan);
+        BuildFanOutPlan(phase, plan, taskBase);
         prepareMicros += micros(phasePrepareStart, Clock::now());
 
         totalAnchors += _lastFanOutStats.Anchors;
@@ -1793,13 +1827,13 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
                 if (plan.SlotAnchors[slot].empty())
                     continue;
 
-                pool->Submit(taskGroup, [this, slot, t_diff, objects = std::move(plan.SlotAnchors[slot]), &gridVisitor, &worldVisitor,
-                    &playerUnitIndex, &playerUnitDone, slotHook]()
+                pool->Submit(taskGroup, [this, slot, taskId = taskBase + slot, t_diff, objects = std::move(plan.SlotAnchors[slot]), &gridVisitor,
+                    &worldVisitor, &playerUnitIndex, &playerUnitDone, slotHook]()
                 {
                     Clock::time_point const start = Clock::now();
                     try
                     {
-                        FanOutShardScope fanOutShardScope(this, slot);
+                        FanOutShardScope fanOutShardScope(this, slot, taskId);
                         // An active object can leave the world inside an update run by an earlier anchor of its component (it
                         // removed itself, AddObjectToRemoveList -> CleanupsBeforeDelete); the serial loop skips it at its
                         // turn, so the cells only it covers stay unvisited this tick. Every anchor whose cell visit can update
@@ -1821,7 +1855,7 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
                                 }
 
                             if (!anchor.SkipIfLeftWorld || anchor.Object->IsInWorld())
-                                VisitNearbyCellsOf(anchor.Object, gridVisitor, worldVisitor, slot);
+                                VisitNearbyCellsOf(anchor.Object, gridVisitor, worldVisitor, taskId);
                         }
                     }
                     catch (std::exception const& e)
@@ -1834,7 +1868,7 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
                     }
                     _lastFanOutStats.SlotMicros[slot] = uint64(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count());
                     // release: a later reader of this slot's grids (IsCurrentWorkerAllowedToRead) sees every write above
-                    _fanOutSlotDone[slot].store(true, std::memory_order_release);
+                    _fanOutSlotDone[taskId].store(true, std::memory_order_release);
                 });
             }
         }
@@ -1863,8 +1897,12 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
 
         // Same per-phase tail as a single fan-out: drop the ownership, merge the per-slot buffers into their containers.
         EndFanOutOwnership();
-        DrainDeferredBuffers();
+        if (!_pipelinedPhases)
+            DrainDeferredBuffers();
     }
+
+    if (_pipelinedPhases)
+        DrainDeferredBuffers();
 
     _lastFanOutStats.Anchors = totalAnchors;
     _lastFanOutStats.Components = totalComponents;
@@ -1905,7 +1943,7 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
     {
         for (WorldObject* obj : spilledAnchors)
             if (obj->IsInWorld())
-                VisitNearbyCellsOf(obj, gridVisitor, worldVisitor, GetShardCount());
+                VisitNearbyCellsOf(obj, gridVisitor, worldVisitor, _fanOutTaskIds);
         spilled += uint32(spilledAnchors.size());
         spilledAnchors.clear();
     }
@@ -1954,7 +1992,7 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
     }
 }
 
-void Map::BuildFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& plan)
+void Map::BuildFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& plan, uint32 taskBase /*= 0*/)
 {
     uint32 const slotCount = std::min<uint32>(GetShardCount(), FANOUT_MAX_SLOTS);
     constexpr uint32 gridCount = MAX_NUMBER_OF_GRIDS * MAX_NUMBER_OF_GRIDS;
@@ -2166,7 +2204,7 @@ void Map::BuildFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& 
     uint32 ownedGrids = 0;
     for (Footprint const& footprint : footprints)
     {
-        uint32 const tag = epochTag | componentSlot[rootOf[footprint.Anchor]];
+        uint32 const tag = epochTag | (taskBase + componentSlot[rootOf[footprint.Anchor]]);
         for (uint32 x = footprint.Owned.LowX; x <= footprint.Owned.HighX; ++x)
         {
             for (uint32 y = footprint.Owned.LowY; y <= footprint.Owned.HighY; ++y)
@@ -2190,7 +2228,7 @@ void Map::BuildFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& 
     uint32 slotsUsed = 0;
     for (uint32 slot = 0; slot < slotCount; ++slot)
     {
-        _fanOutSlotDone[slot].store(plan.SlotAnchors[slot].empty(), std::memory_order_relaxed);
+        _fanOutSlotDone[taskBase + slot].store(plan.SlotAnchors[slot].empty(), std::memory_order_relaxed);
         if (!plan.SlotAnchors[slot].empty())
             ++slotsUsed;
     }
@@ -2224,7 +2262,7 @@ Optional<uint32> Map::GetFanOutGridOwner(uint32 gridX, uint32 gridY) const
 
 bool Map::IsCurrentWorkerAllowedToRead(uint32 gridX, uint32 gridY) const
 {
-    Optional<uint32> current = CurrentFanOutShardForThisMap();
+    Optional<uint32> current = CurrentFanOutTaskIdForThisMap();
     if (!current)
         return true;
 
@@ -2237,7 +2275,7 @@ void Map::NoteForeignCellAccess(uint32 gridX, uint32 gridY) const
 {
     if (!_fanOutForeignCellAccesses.fetch_add(1, std::memory_order_relaxed))
         TC_LOG_ERROR("maps", "Map {} instance {}: fan-out slot {} visited grid [{}, {}] owned by slot {} while it was still running.",
-            GetId(), GetInstanceId(), CurrentFanOutShardForThisMap().value_or(0), gridX, gridY, GetFanOutGridOwner(gridX, gridY).value_or(0));
+            GetId(), GetInstanceId(), CurrentFanOutTaskIdForThisMap().value_or(0), gridX, gridY, GetFanOutGridOwner(gridX, gridY).value_or(0));
 }
 
 void Map::NoteFanOutSearchBeyondReach(float radius) const
@@ -3514,7 +3552,7 @@ void Map::AddCreatureToMoveList(Creature* c, float x, float y, float z, float an
     // push_back is buffered when called from a fan-out worker thread.
     if (c->_moveState == MAP_OBJECT_CELL_MOVE_NONE)
     {
-        if (Optional<uint32> shard = CurrentFanOutShardForThisMap())
+        if (Optional<uint32> shard = CurrentFanOutTaskIdForThisMap())
             _creaturesToMoveBuffer.Push(*shard, c);
         else
             _creaturesToMove.push_back(c);
@@ -3539,7 +3577,7 @@ void Map::AddGameObjectToMoveList(GameObject* go, float x, float y, float z, flo
     // Phase 3 redesign, Stage 2 (ARGUSCORE_FIXES.md) - see AddCreatureToMoveList's own comment.
     if (go->_moveState == MAP_OBJECT_CELL_MOVE_NONE)
     {
-        if (Optional<uint32> shard = CurrentFanOutShardForThisMap())
+        if (Optional<uint32> shard = CurrentFanOutTaskIdForThisMap())
             _gameObjectsToMoveBuffer.Push(*shard, go);
         else
             _gameObjectsToMove.push_back(go);
@@ -3564,7 +3602,7 @@ void Map::AddDynamicObjectToMoveList(DynamicObject* dynObj, float x, float y, fl
     // Phase 3 redesign, Stage 2 (ARGUSCORE_FIXES.md) - see AddCreatureToMoveList's own comment.
     if (dynObj->_moveState == MAP_OBJECT_CELL_MOVE_NONE)
     {
-        if (Optional<uint32> shard = CurrentFanOutShardForThisMap())
+        if (Optional<uint32> shard = CurrentFanOutTaskIdForThisMap())
             _dynamicObjectsToMoveBuffer.Push(*shard, dynObj);
         else
             _dynamicObjectsToMove.push_back(dynObj);
@@ -3589,7 +3627,7 @@ void Map::AddAreaTriggerToMoveList(AreaTrigger* at, float x, float y, float z, f
     // Phase 3 redesign, Stage 2 (ARGUSCORE_FIXES.md) - see AddCreatureToMoveList's own comment.
     if (at->_moveState == MAP_OBJECT_CELL_MOVE_NONE)
     {
-        if (Optional<uint32> shard = CurrentFanOutShardForThisMap())
+        if (Optional<uint32> shard = CurrentFanOutTaskIdForThisMap())
             _areaTriggersToMoveBuffer.Push(*shard, at);
         else
             _areaTriggersToMove.push_back(at);
@@ -5434,7 +5472,7 @@ void Map::AddObjectToRemoveList(WorldObject* obj)
     // CleanupsBeforeDelete's own cross-object reach (aura/combat/threat teardown) is the same
     // already-inventoried §B surface Stage 5 closes for every other aura-removal entry point;
     // this fix does not claim to close that, only the concrete container-corruption bug.
-    if (Optional<uint32> shard = CurrentFanOutShardForThisMap())
+    if (Optional<uint32> shard = CurrentFanOutTaskIdForThisMap())
         _objectsToRemoveBuffer.Push(*shard, obj);
     else
         i_objectsToRemove.insert(obj);
@@ -5460,7 +5498,7 @@ void Map::AddObjectToSwitchList(WorldObject* obj, bool on)
     // in general for a caller that toggled one object's switch membership from two different
     // shards in the same tick; no such caller exists today (verified by review of every call
     // site), and if one is ever added it needs its own fix here, not a silent reorder.
-    if (Optional<uint32> shard = CurrentFanOutShardForThisMap())
+    if (Optional<uint32> shard = CurrentFanOutTaskIdForThisMap())
     {
         _objectsToSwitchBuffer.Push(*shard, { obj, on });
         return;
@@ -5610,7 +5648,7 @@ void Map::AddWorldObject(WorldObject* obj)
 {
     // Phase 3 redesign, Stage 2 (ARGUSCORE_FIXES.md) - buffered per-shard, one shared buffer for
     // add and remove (see AddUpdateObject's own comment for why one buffer, not two).
-    if (Optional<uint32> shard = CurrentFanOutShardForThisMap())
+    if (Optional<uint32> shard = CurrentFanOutTaskIdForThisMap())
         _worldObjectsBuffer.Push(*shard, { obj, true });
     else
         i_worldObjects.insert(obj);
@@ -5618,7 +5656,7 @@ void Map::AddWorldObject(WorldObject* obj)
 
 void Map::RemoveWorldObject(WorldObject* obj)
 {
-    if (Optional<uint32> shard = CurrentFanOutShardForThisMap())
+    if (Optional<uint32> shard = CurrentFanOutTaskIdForThisMap())
         _worldObjectsBuffer.Push(*shard, { obj, false });
     else
         i_worldObjects.erase(obj);
@@ -6665,7 +6703,7 @@ bool Map::IsUnsafeForCurrentThreadToTouch(WorldObject const* obj) const
     if (GetShardCount() == 1 || _tickForceDisabled)
         return false;
 
-    Optional<uint32> currentSlot = CurrentFanOutShardForThisMap();
+    Optional<uint32> currentSlot = CurrentFanOutTaskIdForThisMap();
     if (!currentSlot)
         return false; // serial code: nothing else runs on this map right now
 
