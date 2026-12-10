@@ -29,7 +29,8 @@ namespace Battlenet
     class WorldserverService : public T
     {
     public:
-        WorldserverService(WorldSession* session) : T(true), _session(session) { }
+        // useOriginalHash: answer with the hash the client called the service by (see WorldserverServiceDispatcher::AddService)
+        WorldserverService(WorldSession* session, bool useOriginalHash = true) : T(useOriginalHash), _session(session) { }
 
     protected:
         void SendRequest(uint32 serviceHash, uint32 methodId, google::protobuf::Message const* request, std::function<void(MessageBuffer)> callback) override { _session->SendBattlenetRequest(serviceHash, methodId, request, std::move(callback)); }

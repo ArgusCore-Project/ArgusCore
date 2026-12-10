@@ -45,16 +45,21 @@ namespace Battlenet
     private:
         WorldserverServiceDispatcher();
 
+        // The client calls a service by either hash: the original one, or the hash of its name (the character screen
+        // asks ResourcesService.GetContentHandle by name). A call by a hash nobody registered gets no answer at all, and
+        // the client waits for it until its own timeout (~25 s at the character screen) before it enters the world.
+        // The answer carries the hash the call used.
         template<class Service>
         void AddService()
         {
-            _dispatchers[Service::OriginalHash::value] = &WorldserverServiceDispatcher::Dispatch<Service>;
+            _dispatchers[Service::OriginalHash::value] = &WorldserverServiceDispatcher::Dispatch<Service, true>;
+            _dispatchers[Service::NameHash::value] = &WorldserverServiceDispatcher::Dispatch<Service, false>;
         }
 
-        template<class Service>
+        template<class Service, bool UseOriginalHash>
         static void Dispatch(WorldSession* session, uint32 token, uint32 methodId, MessageBuffer buffer)
         {
-            Service(session).CallServerMethod(token, methodId, std::move(buffer));
+            Service(session, UseOriginalHash).CallServerMethod(token, methodId, std::move(buffer));
         }
 
         using ServiceMethod = void(*)(WorldSession*, uint32, uint32, MessageBuffer);

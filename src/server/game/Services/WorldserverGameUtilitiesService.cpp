@@ -31,7 +31,7 @@ std::unordered_map<std::string, Battlenet::Services::GameUtilitiesService::Clien
     { "Command_RealmJoinRequest_v1", &GameUtilitiesService::HandleRealmJoinRequest }
 };
 
-Battlenet::Services::GameUtilitiesService::GameUtilitiesService(WorldSession* session) : BaseService(session)
+Battlenet::Services::GameUtilitiesService::GameUtilitiesService(WorldSession* session, bool useOriginalHash) : BaseService(session, useOriginalHash)
 {
 }
 
