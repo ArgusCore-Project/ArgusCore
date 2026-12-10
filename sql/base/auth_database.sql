@@ -238,7 +238,7 @@ CREATE TABLE `battle_pet_slots` (
   `battlenetAccountId` int NOT NULL,
   `battlePetGuid` bigint NOT NULL,
   `locked` tinyint NOT NULL DEFAULT '1',
-  PRIMARY KEY (`id`,`battlenetAccountId`)
+  PRIMARY KEY (`battlenetAccountId`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -273,7 +273,9 @@ CREATE TABLE `battle_pets` (
   `nameTimestamp` bigint NOT NULL DEFAULT '0',
   `owner` bigint DEFAULT NULL,
   `ownerRealmId` int DEFAULT NULL,
-  PRIMARY KEY (`guid`)
+  PRIMARY KEY (`guid`),
+  KEY `idx_battlenetAccountId` (`battlenetAccountId`),
+  KEY `idx_owner` (`owner`,`ownerRealmId`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -409,7 +411,9 @@ CREATE TABLE `battlenet_accounts` (
   `LastCharacterUndelete` int unsigned NOT NULL DEFAULT '0',
   `LoginTicket` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `LoginTicketExpiry` int unsigned DEFAULT NULL,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_email` (`email`),
+  KEY `idx_login_ticket` (`LoginTicket`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Account System';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
