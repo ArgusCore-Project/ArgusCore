@@ -585,6 +585,11 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         template <typename ObjectType>
         ObjectType* GetWorldObjectInObjectsStore(ObjectGuid const& guid) const
         {
+            // Nothing is stored under an empty GUID. Callers ask for one all the time (GetOwner() of a unit without an
+            // owner, in every visibility check), so answer without the hash lookups and the locks below.
+            if (guid.IsEmpty())
+                return nullptr;
+
             if (GetShardCount() <= 1) // MP-082
                 return _objectsStore[0].Find<ObjectType>(guid);
 

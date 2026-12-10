@@ -282,6 +282,10 @@ Pet* ObjectAccessor::GetPet(WorldObject const& u, ObjectGuid const& guid)
 
 Player* ObjectAccessor::GetPlayer(Map const* m, ObjectGuid const& guid)
 {
+    // No player has an empty GUID: skip the lookup under the player store lock
+    if (guid.IsEmpty())
+        return nullptr;
+
     if (Player* player = HashMapHolder<Player>::Find(guid))
         if (player->IsInWorld() && player->GetMap() == m)
             return player;
