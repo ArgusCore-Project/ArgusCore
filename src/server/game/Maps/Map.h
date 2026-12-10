@@ -1259,12 +1259,25 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         };
         struct FanOutPlan
         {
+            struct OwnedRect
+            {
+                uint32 LowX, LowY, HighX, HighY;
+                uint32 Slot;
+            };
             std::vector<std::vector<FanOutSlotAnchor>> SlotAnchors; // per slot, in serial visiting order
+            std::vector<OwnedRect> OwnedRects;                      // grids each slot owns, in footprint order
+            std::vector<uint32> ComponentsPerSlot;
+            uint32 TaskBase = 0;
+            uint32 Anchors = 0;
+            uint32 Components = 0;
+            uint32 LargestComponentAnchors = 0;
         };
         void UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdater, GridTypeMapContainer>& gridVisitor,
             TypeContainerVisitor<Trinity::ObjectUpdater, WorldTypeMapContainer>& worldVisitor);
         // taskBase: the task id of the plan's slot 0 (slot s owns its grids as task taskBase + s)
         void BuildFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& plan, uint32 taskBase = 0);
+        void ComputeFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& plan, uint32 taskBase);
+        void ApplyFanOutPlan(FanOutPlan const& plan);
         void EndFanOutOwnership();
         bool IsCurrentWorkerAllowedToRead(uint32 gridX, uint32 gridY) const;
         void NoteForeignCellAccess(uint32 gridX, uint32 gridY) const;

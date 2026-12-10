@@ -1752,6 +1752,21 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
         }
     }
 
+    // Map.Partitioning.PipelinedPhases: every (phase, slot) gets its own task id, phase-major; the cell visits are stamped
+    // instead of merged between phases, and the deferred buffers are drained once after the last phase, in task id
+    // order, which is the order the per-phase drains had. The plans of all phases are computed here, while nothing runs,
+    // and each is applied right before its phase (Stage B: they no longer see what earlier phases moved or linked;
+    // the spill pass and the cross-partition guards cover that, as they do for changes inside a phase).
+    uint32 const slotsPerPhase = std::min<uint32>(GetShardCount(), FANOUT_MAX_SLOTS);
+    std::vector<FanOutPlan> upFrontPlans;
+    if (_pipelinedPhases)
+    {
+        upFrontPlans.resize(phaseAnchors.size());
+        for (uint32 phaseIndex = 0; phaseIndex < phaseAnchors.size(); ++phaseIndex)
+            if (!phaseAnchors[phaseIndex].empty())
+                ComputeFanOutPlan(phaseAnchors[phaseIndex], upFrontPlans[phaseIndex], phaseIndex * slotsPerPhase);
+    }
+
     uint64 prepareMicros = micros(prepareStart, Clock::now());
     uint64 parallelMicros = 0;
     Trinity::MapPartitioning::PlayerSlotUpdateHook const slotHook = Trinity::MapPartitioning::GetPlayerSlotUpdateHook();
@@ -1768,10 +1783,6 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
     uint64 singleComponentCriticalMicros = 0;
     uint64 const poolThreads = std::max<uint64>(1, std::min<uint64>(trailing, MapPartitionMgr::GetWorkerThreadBudget() + 1));
 
-    // Map.Partitioning.PipelinedPhases: every (phase, slot) gets its own task id, phase-major; the cell visits are stamped
-    // instead of merged between phases, and the deferred buffers are drained once after the last phase, in task id
-    // order, which is the order the per-phase drains had.
-    uint32 const slotsPerPhase = std::min<uint32>(GetShardCount(), FANOUT_MAX_SLOTS);
     for (uint32 phaseIndex = 0; phaseIndex < phaseAnchors.size(); ++phaseIndex)
     {
         std::vector<FanOutAnchor> const& phase = phaseAnchors[phaseIndex];
@@ -1793,8 +1804,21 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
             }
         }
 
-        FanOutPlan plan;
-        BuildFanOutPlan(phase, plan, taskBase);
+        FanOutPlan localPlan;
+        FanOutPlan& plan = _pipelinedPhases ? upFrontPlans[phaseIndex] : localPlan;
+        if (_pipelinedPhases)
+        {
+            // A plan computed at the start of the fan-out may hold an anchor that left the world (or lost a valid position)
+            // in an earlier phase; a plan built now would not have it (ComputeFanOutPlan's valid check), so drop it here.
+            for (std::vector<FanOutSlotAnchor>& slotAnchors : plan.SlotAnchors)
+                std::erase_if(slotAnchors, [](FanOutSlotAnchor const& anchor)
+                {
+                    return !anchor.Object->IsInWorld() || !anchor.Object->IsPositionValid();
+                });
+            ApplyFanOutPlan(plan);
+        }
+        else
+            BuildFanOutPlan(phase, plan, taskBase);
         prepareMicros += micros(phasePrepareStart, Clock::now());
 
         totalAnchors += _lastFanOutStats.Anchors;
@@ -1994,19 +2018,18 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
 
 void Map::BuildFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& plan, uint32 taskBase /*= 0*/)
 {
+    ComputeFanOutPlan(anchors, plan, taskBase);
+    ApplyFanOutPlan(plan);
+}
+
+// The plan from the anchors' current state (positions, links, registered cells); writes nothing on the map. With
+// Map.Partitioning.PipelinedPhases the plans of all phases are computed at the start of the fan-out (ARGUSCORE_FIXES.md,
+// "fan-out without phase barriers", Stage B) and each is applied right before its phase.
+void Map::ComputeFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& plan, uint32 taskBase)
+{
     uint32 const slotCount = std::min<uint32>(GetShardCount(), FANOUT_MAX_SLOTS);
     constexpr uint32 gridCount = MAX_NUMBER_OF_GRIDS * MAX_NUMBER_OF_GRIDS;
     constexpr uint32 none = std::numeric_limits<uint32>::max();
-
-    if (_fanOutGridOwner.empty())
-        _fanOutGridOwner.assign(gridCount, 0);
-
-    // 24-bit epoch; 0 means "no epoch", so an all-zero array is unowned. Wrap: clear once every 16M fan-out ticks.
-    if (++_fanOutEpoch > 0xFFFFFF)
-    {
-        std::fill(_fanOutGridOwner.begin(), _fanOutGridOwner.end(), 0u);
-        _fanOutEpoch = 1;
-    }
 
     struct GridRect
     {
@@ -2191,23 +2214,56 @@ void Map::BuildFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& 
 
     std::vector<uint32> slotLoad(slotCount, 0);
     std::vector<uint32> componentSlot(anchors.size(), none);
-    t_planComponentsPerSlot.assign(slotCount, 0);
+    plan.ComponentsPerSlot.assign(slotCount, 0);
     for (auto const& [root, weight] : components)
     {
         uint32 const slot = uint32(std::min_element(slotLoad.begin(), slotLoad.end()) - slotLoad.begin());
         slotLoad[slot] += weight;
         componentSlot[root] = slot;
-        ++t_planComponentsPerSlot[slot];
+        ++plan.ComponentsPerSlot[slot];
+    }
+
+    plan.OwnedRects.clear();
+    plan.OwnedRects.reserve(footprints.size());
+    for (Footprint const& footprint : footprints)
+        plan.OwnedRects.push_back({ footprint.Owned.LowX, footprint.Owned.LowY, footprint.Owned.HighX, footprint.Owned.HighY,
+            componentSlot[rootOf[footprint.Anchor]] });
+
+    plan.SlotAnchors.assign(slotCount, {});
+    for (uint32 i = 0; i < anchors.size(); ++i)
+        if (valid[i])
+            plan.SlotAnchors[componentSlot[rootOf[i]]].push_back({ anchors[i].Object, anchors[i].SkipIfLeftWorld });
+
+    plan.TaskBase = taskBase;
+    plan.Anchors = uint32(anchors.size());
+    plan.Components = uint32(components.size());
+    plan.LargestComponentAnchors = components.empty() ? 0 : components.front().second;
+}
+
+// Makes a computed plan the live grid ownership: a new epoch, the owner tag of every owned grid, the slot done flags.
+void Map::ApplyFanOutPlan(FanOutPlan const& plan)
+{
+    uint32 const slotCount = uint32(plan.SlotAnchors.size());
+    constexpr uint32 gridCount = MAX_NUMBER_OF_GRIDS * MAX_NUMBER_OF_GRIDS;
+
+    if (_fanOutGridOwner.empty())
+        _fanOutGridOwner.assign(gridCount, 0);
+
+    // 24-bit epoch; 0 means "no epoch", so an all-zero array is unowned. Wrap: clear once every 16M fan-out ticks.
+    if (++_fanOutEpoch > 0xFFFFFF)
+    {
+        std::fill(_fanOutGridOwner.begin(), _fanOutGridOwner.end(), 0u);
+        _fanOutEpoch = 1;
     }
 
     uint32 const epochTag = _fanOutEpoch << 8;
     uint32 ownedGrids = 0;
-    for (Footprint const& footprint : footprints)
+    for (FanOutPlan::OwnedRect const& rect : plan.OwnedRects)
     {
-        uint32 const tag = epochTag | (taskBase + componentSlot[rootOf[footprint.Anchor]]);
-        for (uint32 x = footprint.Owned.LowX; x <= footprint.Owned.HighX; ++x)
+        uint32 const tag = epochTag | (plan.TaskBase + rect.Slot);
+        for (uint32 x = rect.LowX; x <= rect.HighX; ++x)
         {
-            for (uint32 y = footprint.Owned.LowY; y <= footprint.Owned.HighY; ++y)
+            for (uint32 y = rect.LowY; y <= rect.HighY; ++y)
             {
                 uint32& owner = _fanOutGridOwner[x * MAX_NUMBER_OF_GRIDS + y];
                 ASSERT((owner >> 8) != _fanOutEpoch || owner == tag, "Map::BuildFanOutPlan: grid [%u, %u] claimed by two slots", x, y);
@@ -2220,22 +2276,18 @@ void Map::BuildFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& 
         }
     }
 
-    plan.SlotAnchors.assign(slotCount, {});
-    for (uint32 i = 0; i < anchors.size(); ++i)
-        if (valid[i])
-            plan.SlotAnchors[componentSlot[rootOf[i]]].push_back({ anchors[i].Object, anchors[i].SkipIfLeftWorld });
-
+    t_planComponentsPerSlot = plan.ComponentsPerSlot;
     uint32 slotsUsed = 0;
     for (uint32 slot = 0; slot < slotCount; ++slot)
     {
-        _fanOutSlotDone[taskBase + slot].store(plan.SlotAnchors[slot].empty(), std::memory_order_relaxed);
+        _fanOutSlotDone[plan.TaskBase + slot].store(plan.SlotAnchors[slot].empty(), std::memory_order_relaxed);
         if (!plan.SlotAnchors[slot].empty())
             ++slotsUsed;
     }
 
-    _lastFanOutStats.Anchors = uint32(anchors.size());
-    _lastFanOutStats.Components = uint32(components.size());
-    _lastFanOutStats.LargestComponentAnchors = components.empty() ? 0 : components.front().second;
+    _lastFanOutStats.Anchors = plan.Anchors;
+    _lastFanOutStats.Components = plan.Components;
+    _lastFanOutStats.LargestComponentAnchors = plan.LargestComponentAnchors;
     _lastFanOutStats.SlotsUsed = slotsUsed;
     _lastFanOutStats.OwnedGrids = ownedGrids;
     _lastFanOutStats.SlotMicros.assign(slotCount, 0);
