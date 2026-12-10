@@ -665,15 +665,9 @@ namespace
                 PlayerRelocationRecord& record = itr->second;
                 record.Replayed = true;
 
-                Trinity::PlayerRelocationNotifier relocate(*player);
-                // The serial visit erases every object it passes from vis_guids; what stays is sent out of range.
-                for (auto guidItr = relocate.vis_guids.begin(); guidItr != relocate.vis_guids.end();)
-                {
-                    if (std::binary_search(record.Visited.begin(), record.Visited.end(), *guidItr))
-                        guidItr = relocate.vis_guids.erase(guidItr);
-                    else
-                        ++guidItr;
-                }
+                // The serial visit erases every object it passes from vis_guids; what stays is sent out of range. Built
+                // from the leftovers directly (the out-of-range GUIDs can come in another order within the same packet).
+                Trinity::PlayerRelocationNotifier relocate(*player, record.Visited);
 
                 bool const relocatedForAi = player == viewPoint;
                 for (PlayerVisitEvent const& event : record.Events)

@@ -25,6 +25,7 @@
 #include "UpdateData.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <mutex>
@@ -46,6 +47,21 @@ namespace
 
         return player.m_clientGUIDs;
     }
+
+    // The client set without the GUIDs in visitedSorted. Only the leftovers are inserted, instead of copying the whole
+    // set and erasing nearly all of it again (one allocation and one free per known object).
+    GuidUnorderedSet CopyClientGuidsExcept(Player const& player, std::vector<ObjectGuid> const& visitedSorted)
+    {
+        std::shared_lock<std::shared_mutex> guard;
+        if (std::shared_mutex* lock = GetClientGuidsLockForFanOut(&player))
+            guard = std::shared_lock<std::shared_mutex>(*lock);
+
+        GuidUnorderedSet leftovers;
+        for (ObjectGuid const& guid : player.m_clientGUIDs)
+            if (!std::binary_search(visitedSorted.begin(), visitedSorted.end(), guid))
+                leftovers.insert(guid);
+        return leftovers;
+    }
 }
 
 std::shared_mutex* Trinity::GetClientGuidsLockForFanOut(Player const* player)
@@ -60,6 +76,11 @@ std::shared_mutex* Trinity::GetClientGuidsLockForFanOut(Player const* player)
 }
 
 VisibleNotifier::VisibleNotifier(Player& player): i_player(player), i_data(player.GetMapId()), vis_guids(CopyClientGuids(player))
+{
+}
+
+VisibleNotifier::VisibleNotifier(Player& player, std::vector<ObjectGuid> const& visitedSorted): i_player(player), i_data(player.GetMapId()),
+    vis_guids(CopyClientGuidsExcept(player, visitedSorted))
 {
 }
 

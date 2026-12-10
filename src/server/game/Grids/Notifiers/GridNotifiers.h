@@ -31,6 +31,7 @@
 #include "UnitAI.h"
 #include "UpdateData.h"
 #include <shared_mutex>
+#include <vector>
 
 namespace Trinity
 {
@@ -62,6 +63,9 @@ namespace Trinity
         GuidUnorderedSet vis_guids;
 
         VisibleNotifier(Player &player);
+        // For a visit that already happened (the relocation replay): vis_guids starts as the client set minus the sorted
+        // GUIDs the visit passed, which is what the visit would have left of it.
+        VisibleNotifier(Player &player, std::vector<ObjectGuid> const& visitedSorted);
         ~VisibleNotifier();
         template<class T> void Visit(GridRefManager<T> &m);
         void SendToSelf(void);
@@ -86,6 +90,7 @@ namespace Trinity
     struct TC_GAME_API PlayerRelocationNotifier : public VisibleNotifier
     {
         PlayerRelocationNotifier(Player &player) : VisibleNotifier(player) { }
+        PlayerRelocationNotifier(Player &player, std::vector<ObjectGuid> const& visitedSorted) : VisibleNotifier(player, visitedSorted) { }
 
         template<class T> void Visit(GridRefManager<T> &m) { VisibleNotifier::Visit(m); }
         void Visit(CreatureMapType &);
