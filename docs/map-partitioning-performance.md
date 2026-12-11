@@ -21,7 +21,10 @@ With it off, a 3.3 second tick means every step, spell and mob reaction lands se
 
 The same comparison at a smaller size, this time also with the players spread over the world, and with RAM and CPU. "Old TrinityCore" here is the plain stock model: partitioning off and `MapUpdate.Threads = 1`, so every map is updated one after the other on one thread. Same binary (pb-build57), traffic simulation on, 2 minute steady window, measured 2026-12-10:
 
-![World tick, old TrinityCore model vs ArgusCore partitioning](images/tick-old-trinitycore-vs-partitioning.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/tick-old-trinitycore-vs-partitioning-dark.svg">
+  <img alt="World tick, old TrinityCore model vs ArgusCore partitioning" src="images/tick-old-trinitycore-vs-partitioning.svg">
+</picture>
 
 | 550 bots | Old TrinityCore, on Kalimdor | ArgusCore, on Kalimdor | Old TrinityCore, spread | ArgusCore, spread |
 |---|---|---|---|---|
@@ -174,7 +177,10 @@ The same picture with a fixed 550 and a recorder that samples RAM, tick and CPU 
 
 Short version: **memory follows how much of the world is loaded, not how many players are online.**
 
-![Server RAM while 550 bots log in](images/ram-550-one-map-vs-spread.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ram-550-one-map-vs-spread-dark.svg">
+  <img alt="Server RAM while 550 bots log in" src="images/ram-550-one-map-vs-spread.svg">
+</picture>
 
 Same 550 bots, same binary. On Kalimdor the RAM curve flattens after the first ~200, because new bots land in areas that are already loaded: 10.2 GB at the end. Spread over eight continents almost every bot opens new ground, and the curve keeps climbing until the VM is full: 27.1 GB at the end of login, plus 2.2 GB pushed into swap. Per bot that's ~19 MB on one map vs ~50 MB spread, and the spread number is still rising when the RAM runs out.
 
@@ -187,7 +193,10 @@ Same 550 bots, same binary. On Kalimdor the RAM curve flattens after the first ~
 
 To get the ceiling, we loaded every grid of every continent (`.debug loadcells <map>` with `GridUnload = 0`, one bot per continent so the maps exist, fresh server for each batch so swap doesn't skew it):
 
-![Extra RAM per continent, every grid and navmesh tile loaded](images/ram-per-continent-fully-loaded.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ram-per-continent-fully-loaded-dark.svg">
+  <img alt="Extra RAM per continent, every grid and navmesh tile loaded" src="images/ram-per-continent-fully-loaded.svg">
+</picture>
 
 | Continent | Extra RAM, fully loaded | Creatures in the world DB | Navmesh on disk |
 |---|---|---|---|
