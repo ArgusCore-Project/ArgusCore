@@ -177,4 +177,26 @@ private:
 
 #define sMapPartitionMgr MapPartitionMgr::instance()
 
+namespace Trinity::MapPartitioning
+{
+    // A rectangle of grids, bounds inclusive (a fan-out footprint as Map::ComputeFanOutPlan builds it).
+    struct FanOutGridRect
+    {
+        uint32 LowX = 0;
+        uint32 LowY = 0;
+        uint32 HighX = 0;
+        uint32 HighY = 0;
+    };
+
+    // Map.Partitioning.PipelinedPhases (ARGUSCORE_FIXES.md, "fan-out without phase barriers", Stage C): which earlier
+    // fan-out tasks every task has to wait for. Tasks are given in phase order (taskPhase must not decrease). Every
+    // rectangle is widened exactly like the plan's union step (lowWiden grids on the low side, highWiden on the high
+    // side, clipped to [0, gridsPerSide)); a task depends on an earlier-phase task when a widened rectangle of the one
+    // overlaps a widened rectangle of the other. Tasks of one phase never overlap (they are separate components), so the
+    // result keeps only the latest earlier task per grid: the edges to older tasks follow through it. Returns, per task,
+    // the sorted indices of the tasks it waits for.
+    TC_GAME_API std::vector<std::vector<uint32>> BuildFanOutTaskDependencies(std::vector<uint32> const& taskPhase,
+        std::vector<std::vector<FanOutGridRect>> const& taskRects, uint32 lowWiden, uint32 highWiden, uint32 gridsPerSide);
+}
+
 #endif // TRINITY_MAPPARTITIONING_H

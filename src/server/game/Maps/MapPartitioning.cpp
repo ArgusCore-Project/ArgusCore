@@ -21,6 +21,8 @@
 #include "PartitionWorkerPool.h"
 #include "StringConvert.h"
 #include "Util.h"
+#include <algorithm>
+#include <limits>
 
 MapPartitionLayout::MapPartitionLayout(std::vector<PartitionGridRange> ranges) : _ranges(std::move(ranges))
 {
@@ -232,4 +234,55 @@ uint32 MapPartitionMgr::GetWorkerThreadBudget()
 {
     uint32 const hardwareThreads = std::thread::hardware_concurrency();
     return hardwareThreads > 1 ? hardwareThreads - 1 : 1;
+}
+
+std::vector<std::vector<uint32>> Trinity::MapPartitioning::BuildFanOutTaskDependencies(std::vector<uint32> const& taskPhase,
+    std::vector<std::vector<FanOutGridRect>> const& taskRects, uint32 lowWiden, uint32 highWiden, uint32 gridsPerSide)
+{
+    constexpr uint32 none = std::numeric_limits<uint32>::max();
+    std::vector<std::vector<uint32>> dependencies(taskRects.size());
+    if (!gridsPerSide)
+        return dependencies;
+
+    // The latest task (of an already finished phase group) whose widened footprint covers each grid.
+    std::vector<uint32> lastCover(size_t(gridsPerSide) * gridsPerSide, none);
+    auto forEachGrid = [&](uint32 task, auto&& callback)
+    {
+        for (FanOutGridRect const& rect : taskRects[task])
+        {
+            uint32 const lowX = rect.LowX > lowWiden ? rect.LowX - lowWiden : 0;
+            uint32 const lowY = rect.LowY > lowWiden ? rect.LowY - lowWiden : 0;
+            uint32 const highX = std::min<uint32>(rect.HighX + highWiden, gridsPerSide - 1);
+            uint32 const highY = std::min<uint32>(rect.HighY + highWiden, gridsPerSide - 1);
+            for (uint32 x = lowX; x <= highX; ++x)
+                for (uint32 y = lowY; y <= highY; ++y)
+                    callback(x * gridsPerSide + y);
+        }
+    };
+
+    for (uint32 groupStart = 0; groupStart < taskRects.size();)
+    {
+        uint32 groupEnd = groupStart;
+        while (groupEnd < taskRects.size() && taskPhase[groupEnd] == taskPhase[groupStart])
+            ++groupEnd;
+
+        for (uint32 task = groupStart; task < groupEnd; ++task)
+        {
+            std::vector<uint32>& deps = dependencies[task];
+            forEachGrid(task, [&](uint32 grid)
+            {
+                if (lastCover[grid] != none)
+                    deps.push_back(lastCover[grid]);
+            });
+            std::sort(deps.begin(), deps.end());
+            deps.erase(std::unique(deps.begin(), deps.end()), deps.end());
+        }
+
+        // Only after the whole group: tasks of one phase must not depend on each other.
+        for (uint32 task = groupStart; task < groupEnd; ++task)
+            forEachGrid(task, [&](uint32 grid) { lastCover[grid] = task; });
+
+        groupStart = groupEnd;
+    }
+    return dependencies;
 }

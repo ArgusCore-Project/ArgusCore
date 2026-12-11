@@ -19,6 +19,9 @@
 
 #include "GridDefines.h"
 #include "MapPartitioning.h"
+#include <algorithm>
+#include <random>
+#include <vector>
 
 TEST_CASE("PartitionGridRange: Contains bounds correctly")
 {
@@ -297,3 +300,134 @@ TEST_CASE("MapPartitionMgr: Configure() does not clear a previously-set force-di
     MapPartitionMgr::instance()->Configure(true, ""sv, 50, 400.0f);
     REQUIRE(MapPartitionMgr::instance()->GetLayout(999995) == nullptr);
 }
+
+namespace
+{
+    using Trinity::MapPartitioning::BuildFanOutTaskDependencies;
+    using Trinity::MapPartitioning::FanOutGridRect;
+
+    FanOutGridRect GridAt(uint32 x, uint32 y)
+    {
+        return { x, y, x, y };
+    }
+
+    // Two one-grid tasks on one row, in phases 0 and 1, with the widening of a gap of `gap`.
+    bool SecondWaitsForFirst(uint32 firstX, uint32 secondX, uint32 gap)
+    {
+        auto const deps = BuildFanOutTaskDependencies({ 0, 1 }, { { GridAt(firstX, 20) }, { GridAt(secondX, 20) } },
+            gap / 2, gap - gap / 2, MAX_NUMBER_OF_GRIDS);
+        REQUIRE(deps[0].empty());
+        return deps[1] == std::vector<uint32>{ 0 };
+    }
+}
+
+TEST_CASE("Fan-out task dependencies: tasks of one phase never wait for each other")
+{
+    auto const deps = BuildFanOutTaskDependencies({ 0, 0, 0 }, { { GridAt(5, 5) }, { GridAt(5, 6) }, { GridAt(40, 40) } },
+        1, 1, MAX_NUMBER_OF_GRIDS);
+    for (std::vector<uint32> const& taskDeps : deps)
+        REQUIRE(taskDeps.empty());
+}
+
+TEST_CASE("Fan-out task dependencies: a later task waits exactly when fewer than gap grids lie between the footprints")
+{
+    // Even gap: 2 grids between is enough, 1 is not; both directions.
+    REQUIRE_FALSE(SecondWaitsForFirst(10, 13, 2));
+    REQUIRE(SecondWaitsForFirst(10, 12, 2));
+    REQUIRE_FALSE(SecondWaitsForFirst(13, 10, 2));
+    REQUIRE(SecondWaitsForFirst(12, 10, 2));
+    // Odd gap (the high side gets the extra grid): 3 between is enough, 2 is not; both directions.
+    REQUIRE_FALSE(SecondWaitsForFirst(10, 14, 3));
+    REQUIRE(SecondWaitsForFirst(10, 13, 3));
+    REQUIRE_FALSE(SecondWaitsForFirst(14, 10, 3));
+    REQUIRE(SecondWaitsForFirst(13, 10, 3));
+    // Same grid, and gap 0 (only a shared grid touches).
+    REQUIRE(SecondWaitsForFirst(10, 10, 0));
+    REQUIRE_FALSE(SecondWaitsForFirst(10, 11, 0));
+}
+
+TEST_CASE("Fan-out task dependencies: footprints at the map edges are clipped and not wrapped")
+{
+    uint32 const last = MAX_NUMBER_OF_GRIDS - 1;
+    auto const deps = BuildFanOutTaskDependencies({ 0, 1, 2 }, { { GridAt(0, 0) }, { GridAt(last, last) }, { GridAt(1, 1), GridAt(last - 1, last) } },
+        1, 1, MAX_NUMBER_OF_GRIDS);
+    REQUIRE(deps[0].empty());
+    REQUIRE(deps[1].empty());
+    REQUIRE(deps[2] == std::vector<uint32>{ 0, 1 });
+}
+
+TEST_CASE("Fan-out task dependencies: a task waits for the latest earlier task per grid and reaches older ones through it")
+{
+    // A (phase 0) and B (phase 1) overlap; C (phase 2) covers B's grid and, further out, a grid only A covers.
+    auto const deps = BuildFanOutTaskDependencies({ 0, 1, 2, 2 },
+        { { FanOutGridRect{ 10, 10, 12, 10 } }, { GridAt(10, 10) }, { GridAt(10, 10) }, { GridAt(30, 30) } }, 0, 0, MAX_NUMBER_OF_GRIDS);
+    REQUIRE(deps[0].empty());
+    REQUIRE(deps[1] == std::vector<uint32>{ 0 });
+    REQUIRE(deps[2] == std::vector<uint32>{ 1 });  // A only through B: B's grid was covered last by B
+    REQUIRE(deps[3].empty());                       // touches nothing
+
+    auto const both = BuildFanOutTaskDependencies({ 0, 1, 2 },
+        { { FanOutGridRect{ 10, 10, 12, 10 } }, { GridAt(10, 10) }, { FanOutGridRect{ 10, 10, 12, 10 } } }, 0, 0, MAX_NUMBER_OF_GRIDS);
+    REQUIRE(both[2] == std::vector<uint32>{ 0, 1 }); // grids 11 and 12 were covered last by A
+}
+
+TEST_CASE("Fan-out task dependencies: touching tasks of different phases are always ordered and every edge touches")
+{
+    std::mt19937 rng(20261211);
+    for (uint32 round = 0; round < 200; ++round)
+    {
+        uint32 const phases = 1 + rng() % 9;
+        uint32 const gap = rng() % 4;
+        uint32 const lowWiden = gap / 2;
+        uint32 const highWiden = gap - lowWiden;
+        std::vector<uint32> taskPhase;
+        std::vector<std::vector<FanOutGridRect>> taskRects;
+        for (uint32 phase = 0; phase < phases; ++phase)
+        {
+            // Tasks of one phase are separate components: keep their widened rectangles apart (one per column band).
+            uint32 const tasksInPhase = 1 + rng() % 4;
+            for (uint32 t = 0; t < tasksInPhase; ++t)
+            {
+                uint32 const bandLow = t * 16;
+                uint32 const lowX = bandLow + 4 + rng() % 4;
+                uint32 const lowY = rng() % 56;
+                taskPhase.push_back(phase);
+                taskRects.push_back({ FanOutGridRect{ lowX, lowY, lowX + rng() % 4, lowY + rng() % 6 } });
+            }
+        }
+
+        auto const deps = BuildFanOutTaskDependencies(taskPhase, taskRects, lowWiden, highWiden, MAX_NUMBER_OF_GRIDS);
+        auto widened = [&](FanOutGridRect const& r)
+        {
+            return FanOutGridRect{ r.LowX > lowWiden ? r.LowX - lowWiden : 0, r.LowY > lowWiden ? r.LowY - lowWiden : 0,
+                std::min<uint32>(r.HighX + highWiden, MAX_NUMBER_OF_GRIDS - 1), std::min<uint32>(r.HighY + highWiden, MAX_NUMBER_OF_GRIDS - 1) };
+        };
+        auto touch = [&](uint32 a, uint32 b)
+        {
+            FanOutGridRect const l = widened(taskRects[a][0]);
+            FanOutGridRect const r = widened(taskRects[b][0]);
+            return l.LowX <= r.HighX && r.LowX <= l.HighX && l.LowY <= r.HighY && r.LowY <= l.HighY;
+        };
+
+        // reach[j] = every task j waits for, directly or through others
+        std::vector<std::vector<bool>> reach(taskRects.size(), std::vector<bool>(taskRects.size(), false));
+        for (uint32 j = 0; j < taskRects.size(); ++j)
+        {
+            for (uint32 i : deps[j])
+            {
+                REQUIRE(i < j);
+                REQUIRE(taskPhase[i] < taskPhase[j]);
+                REQUIRE(touch(i, j));
+                reach[j][i] = true;
+                for (uint32 k = 0; k < j; ++k)
+                    if (reach[i][k])
+                        reach[j][k] = true;
+            }
+        }
+        for (uint32 j = 0; j < taskRects.size(); ++j)
+            for (uint32 i = 0; i < j; ++i)
+                if (taskPhase[i] < taskPhase[j] && touch(i, j))
+                    REQUIRE(reach[j][i]);
+    }
+}
+

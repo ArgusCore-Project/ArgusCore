@@ -70,6 +70,7 @@
 #include <boost/heap/fibonacci_heap.hpp>
 #include <algorithm>
 #include <chrono>
+#include <functional>
 #include <limits>
 #include <map>
 #include <thread>
@@ -77,6 +78,7 @@
 #include <shared_mutex>
 #include <sstream>
 #include <type_traits>
+#include <utility>
 
 #define DEFAULT_GRID_EXPIRY     300
 #define MAX_GRID_LOAD_TIME      50
@@ -1783,150 +1785,180 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
     uint64 singleComponentCriticalMicros = 0;
     uint64 const poolThreads = std::max<uint64>(1, std::min<uint64>(trailing, MapPartitionMgr::GetWorkerThreadBudget() + 1));
 
-    for (uint32 phaseIndex = 0; phaseIndex < phaseAnchors.size(); ++phaseIndex)
+    // The body of one slot task: the anchors of its components, in serial visiting order. lane: the per-thread resources
+    // (CurrentFanOutShardForThisMap, e.g. PathGenerator's navmesh query); taskId: the per-task state (owner tag, buffers).
+    auto runSlot = [this, t_diff, &gridVisitor, &worldVisitor, &playerUnitIndex, &playerUnitDone, slotHook](uint32 lane, uint32 taskId,
+        std::vector<FanOutSlotAnchor>& objects)
     {
-        std::vector<FanOutAnchor> const& phase = phaseAnchors[phaseIndex];
-        if (phase.empty())
-            continue;
-
-        uint32 const taskBase = _pipelinedPhases ? phaseIndex * slotsPerPhase : 0;
-        Clock::time_point const phasePrepareStart = Clock::now();
-        if (phasesRun > 0 && !_pipelinedPhases)
+        try
         {
-            // Serial, between two phases: every slot has joined. Carry the cells visited so far into the trailing bitset
-            // that the next phase's slot tasks read (see VisitNearbyCellsOf).
-            for (uint32 shard = 0; shard < trailing; ++shard)
+            FanOutShardScope fanOutShardScope(this, lane, taskId);
+            // An active object can leave the world inside an update run by an earlier anchor of its component (it
+            // removed itself, AddObjectToRemoveList -> CleanupsBeforeDelete); the serial loop skips it at its
+            // turn, so the cells only it covers stay unvisited this tick. Every anchor whose cell visit can update
+            // it shares its component, and a slot keeps the serial order, so skipping it here gives the same
+            // updates. (A teardown requested by another slot is deferred to the barrier, MP-017.)
+            for (FanOutSlotAnchor const& anchor : objects)
             {
-                if (!_markedCellsDirty[shard])
-                    continue;
-                _markedCellsByShard[trailing] |= _markedCellsByShard[shard];
-                _markedCellsDirty[trailing] = 1;
+                // A player's Unit part, before its first cell visit (the serial loop updates a player before
+                // visiting its cells). Same-object anchors share a component, so the flag is only ever
+                // raced by this slot; the exchange keeps it to once per tick anyway.
+                if (Player* player = anchor.Object->ToPlayer(); player && player->IsInWorld())
+                    if (auto itr = playerUnitIndex.find(player); itr != playerUnitIndex.end()
+                        && !playerUnitDone[itr->second].exchange(true, std::memory_order_relaxed))
+                    {
+                        Trinity::UpdatePlayerUnitPartForFanOut(player, t_diff);
+                        // MapFanOutHooks.h: e.g. a module's per-player logic, on the player's slot.
+                        if (slotHook && player->IsInWorld())
+                            slotHook(player, t_diff);
+                    }
+
+                if (!anchor.SkipIfLeftWorld || anchor.Object->IsInWorld())
+                    VisitNearbyCellsOf(anchor.Object, gridVisitor, worldVisitor, taskId);
             }
         }
-
-        FanOutPlan localPlan;
-        FanOutPlan& plan = _pipelinedPhases ? upFrontPlans[phaseIndex] : localPlan;
-        if (_pipelinedPhases)
+        catch (std::exception const& e)
         {
-            // A plan computed at the start of the fan-out may hold an anchor that left the world (or lost a valid position)
-            // in an earlier phase; a plan built now would not have it (ComputeFanOutPlan's valid check), so drop it here.
-            for (std::vector<FanOutSlotAnchor>& slotAnchors : plan.SlotAnchors)
-                std::erase_if(slotAnchors, [](FanOutSlotAnchor const& anchor)
-                {
-                    return !anchor.Object->IsInWorld() || !anchor.Object->IsPositionValid();
-                });
-            ApplyFanOutPlan(plan);
+            TC_LOG_ERROR("misc", "Map {} instance {} fan-out slot {} (task {}) threw: {}", GetId(), GetInstanceId(), lane, taskId, e.what());
         }
-        else
-            BuildFanOutPlan(phase, plan, taskBase);
-        prepareMicros += micros(phasePrepareStart, Clock::now());
+        catch (...)
+        {
+            TC_LOG_ERROR("misc", "Map {} instance {} fan-out slot {} (task {}) threw a non-standard exception", GetId(), GetInstanceId(), lane, taskId);
+        }
+    };
 
-        totalAnchors += _lastFanOutStats.Anchors;
-        totalComponents += _lastFanOutStats.Components;
-        largestComponent = std::max(largestComponent, _lastFanOutStats.LargestComponentAnchors);
-        maxSlotsUsed = std::max(maxSlotsUsed, _lastFanOutStats.SlotsUsed);
-        totalOwnedGrids += _lastFanOutStats.OwnedGrids;
-        ++phasesRun;
+    if (_pipelinedPhases)
+    {
+        // Stage C: no join between the phases; a task waits only for the earlier-phase tasks it touches.
+        for (FanOutPlan const& plan : upFrontPlans)
+        {
+            if (plan.SlotAnchors.empty())
+                continue;
+            totalAnchors += plan.Anchors;
+            totalComponents += plan.Components;
+            largestComponent = std::max(largestComponent, plan.LargestComponentAnchors);
+            uint32 slotsUsed = 0;
+            for (std::vector<FanOutSlotAnchor> const& slotAnchors : plan.SlotAnchors)
+                if (!slotAnchors.empty())
+                    ++slotsUsed;
+            maxSlotsUsed = std::max(maxSlotsUsed, slotsUsed);
+            ++phasesRun;
+        }
 
         Clock::time_point const parallelStart = Clock::now();
-        if (phasesRun == 1)
-            _fanOutParallelStart = parallelStart;
+        _fanOutParallelStart = parallelStart;
+        PipelinedFanOutResult result;
         {
             TC_METRIC_TIMER("map_update_fanout_dispatch_ms",
                 TC_METRIC_TAG("map_id", std::to_string(GetId())),
                 TC_METRIC_TAG("map_instanceid", std::to_string(GetInstanceId())),
                 TC_METRIC_TAG("map_type", mapTypeName));
-
-            std::shared_ptr<PartitionWorkerPool> pool = sMapPartitionMgr->AcquireWorkerPool();
-            PartitionWorkerPool::TaskGroup taskGroup;
-            // Joins already submitted tasks before taskGroup and the visitors leave scope, also if a Submit throws.
-            struct JoinGuard
-            {
-                PartitionWorkerPool& Pool;
-                PartitionWorkerPool::TaskGroup& Group;
-                ~JoinGuard() { Pool.Wait(Group); }
-            } joinGuard{ *pool, taskGroup };
-            for (uint32 slot = 0; slot < plan.SlotAnchors.size(); ++slot)
-            {
-                if (plan.SlotAnchors[slot].empty())
-                    continue;
-
-                pool->Submit(taskGroup, [this, slot, taskId = taskBase + slot, t_diff, objects = std::move(plan.SlotAnchors[slot]), &gridVisitor,
-                    &worldVisitor, &playerUnitIndex, &playerUnitDone, slotHook]()
-                {
-                    Clock::time_point const start = Clock::now();
-                    try
-                    {
-                        FanOutShardScope fanOutShardScope(this, slot, taskId);
-                        // An active object can leave the world inside an update run by an earlier anchor of its component (it
-                        // removed itself, AddObjectToRemoveList -> CleanupsBeforeDelete); the serial loop skips it at its
-                        // turn, so the cells only it covers stay unvisited this tick. Every anchor whose cell visit can update
-                        // it shares its component, and a slot keeps the serial order, so skipping it here gives the same
-                        // updates. (A teardown requested by another slot is deferred to the barrier, MP-017.)
-                        for (FanOutSlotAnchor const& anchor : objects)
-                        {
-                            // A player's Unit part, before its first cell visit (the serial loop updates a player before
-                            // visiting its cells). Same-object anchors share a component, so the flag is only ever
-                            // raced by this slot; the exchange keeps it to once per tick anyway.
-                            if (Player* player = anchor.Object->ToPlayer(); player && player->IsInWorld())
-                                if (auto itr = playerUnitIndex.find(player); itr != playerUnitIndex.end()
-                                    && !playerUnitDone[itr->second].exchange(true, std::memory_order_relaxed))
-                                {
-                                    Trinity::UpdatePlayerUnitPartForFanOut(player, t_diff);
-                                    // MapFanOutHooks.h: e.g. a module's per-player logic, on the player's slot.
-                                    if (slotHook && player->IsInWorld())
-                                        slotHook(player, t_diff);
-                                }
-
-                            if (!anchor.SkipIfLeftWorld || anchor.Object->IsInWorld())
-                                VisitNearbyCellsOf(anchor.Object, gridVisitor, worldVisitor, taskId);
-                        }
-                    }
-                    catch (std::exception const& e)
-                    {
-                        TC_LOG_ERROR("misc", "Map {} instance {} fan-out slot {} threw: {}", GetId(), GetInstanceId(), slot, e.what());
-                    }
-                    catch (...)
-                    {
-                        TC_LOG_ERROR("misc", "Map {} instance {} fan-out slot {} threw a non-standard exception", GetId(), GetInstanceId(), slot);
-                    }
-                    _lastFanOutStats.SlotMicros[slot] = uint64(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count());
-                    // release: a later reader of this slot's grids (IsCurrentWorkerAllowedToRead) sees every write above
-                    _fanOutSlotDone[taskId].store(true, std::memory_order_release);
-                });
-            }
+            RunPipelinedFanOut(upFrontPlans, runSlot, result);
         }
-        parallelMicros += micros(parallelStart, Clock::now());
+        parallelMicros = micros(parallelStart, Clock::now());
+        totalOwnedGrids = result.OwnedGrids;
+        slotMicros = std::move(result.LaneMicros);
+        criticalMicros = result.CriticalMicros;
+        balancedMicros = result.SumMicros / poolThreads;
+        singleComponentCriticalMicros = result.SingleComponentCriticalMicros;
 
-        slotMicros.resize(std::max(slotMicros.size(), _lastFanOutStats.SlotMicros.size()), 0);
-        uint64 phaseMax = 0;
-        uint64 phaseSum = 0;
-        uint32 phaseMaxSlot = 0;
-        for (uint32 slot = 0; slot < _lastFanOutStats.SlotMicros.size(); ++slot)
-        {
-            slotMicros[slot] += _lastFanOutStats.SlotMicros[slot];
-            phaseSum += _lastFanOutStats.SlotMicros[slot];
-            if (_lastFanOutStats.SlotMicros[slot] > phaseMax)
-            {
-                phaseMax = _lastFanOutStats.SlotMicros[slot];
-                phaseMaxSlot = slot;
-            }
-        }
-        // Where the phase time goes: its slowest slot (the phase lasts at least that long), what an even split over the
-        // pool would take, and the slowest slot when it ran a single component (a component cannot be split).
-        criticalMicros += phaseMax;
-        balancedMicros += phaseSum / poolThreads;
-        if (phaseMaxSlot < t_planComponentsPerSlot.size() && t_planComponentsPerSlot[phaseMaxSlot] == 1)
-            singleComponentCriticalMicros += phaseMax;
-
-        // Same per-phase tail as a single fan-out: drop the ownership, merge the per-slot buffers into their containers.
         EndFanOutOwnership();
-        if (!_pipelinedPhases)
-            DrainDeferredBuffers();
-    }
-
-    if (_pipelinedPhases)
         DrainDeferredBuffers();
+    }
+    else
+    {
+        for (uint32 phaseIndex = 0; phaseIndex < phaseAnchors.size(); ++phaseIndex)
+        {
+            std::vector<FanOutAnchor> const& phase = phaseAnchors[phaseIndex];
+            if (phase.empty())
+                continue;
+
+            Clock::time_point const phasePrepareStart = Clock::now();
+            if (phasesRun > 0)
+            {
+                // Serial, between two phases: every slot has joined. Carry the cells visited so far into the trailing bitset
+                // that the next phase's slot tasks read (see VisitNearbyCellsOf).
+                for (uint32 shard = 0; shard < trailing; ++shard)
+                {
+                    if (!_markedCellsDirty[shard])
+                        continue;
+                    _markedCellsByShard[trailing] |= _markedCellsByShard[shard];
+                    _markedCellsDirty[trailing] = 1;
+                }
+            }
+
+            FanOutPlan plan;
+            BuildFanOutPlan(phase, plan);
+            prepareMicros += micros(phasePrepareStart, Clock::now());
+
+            totalAnchors += _lastFanOutStats.Anchors;
+            totalComponents += _lastFanOutStats.Components;
+            largestComponent = std::max(largestComponent, _lastFanOutStats.LargestComponentAnchors);
+            maxSlotsUsed = std::max(maxSlotsUsed, _lastFanOutStats.SlotsUsed);
+            totalOwnedGrids += _lastFanOutStats.OwnedGrids;
+            ++phasesRun;
+
+            Clock::time_point const parallelStart = Clock::now();
+            if (phasesRun == 1)
+                _fanOutParallelStart = parallelStart;
+            {
+                TC_METRIC_TIMER("map_update_fanout_dispatch_ms",
+                    TC_METRIC_TAG("map_id", std::to_string(GetId())),
+                    TC_METRIC_TAG("map_instanceid", std::to_string(GetInstanceId())),
+                    TC_METRIC_TAG("map_type", mapTypeName));
+
+                std::shared_ptr<PartitionWorkerPool> pool = sMapPartitionMgr->AcquireWorkerPool();
+                PartitionWorkerPool::TaskGroup taskGroup;
+                // Joins already submitted tasks before taskGroup and the visitors leave scope, also if a Submit throws.
+                struct JoinGuard
+                {
+                    PartitionWorkerPool& Pool;
+                    PartitionWorkerPool::TaskGroup& Group;
+                    ~JoinGuard() { Pool.Wait(Group); }
+                } joinGuard{ *pool, taskGroup };
+                for (uint32 slot = 0; slot < plan.SlotAnchors.size(); ++slot)
+                {
+                    if (plan.SlotAnchors[slot].empty())
+                        continue;
+
+                    pool->Submit(taskGroup, [this, slot, objects = std::move(plan.SlotAnchors[slot]), &runSlot]() mutable
+                    {
+                        Clock::time_point const start = Clock::now();
+                        runSlot(slot, slot, objects);
+                        _lastFanOutStats.SlotMicros[slot] = uint64(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count());
+                        // release: a later reader of this slot's grids (IsCurrentWorkerAllowedToRead) sees every write above
+                        _fanOutSlotDone[slot].store(true, std::memory_order_release);
+                    });
+                }
+            }
+            parallelMicros += micros(parallelStart, Clock::now());
+
+            slotMicros.resize(std::max(slotMicros.size(), _lastFanOutStats.SlotMicros.size()), 0);
+            uint64 phaseMax = 0;
+            uint64 phaseSum = 0;
+            uint32 phaseMaxSlot = 0;
+            for (uint32 slot = 0; slot < _lastFanOutStats.SlotMicros.size(); ++slot)
+            {
+                slotMicros[slot] += _lastFanOutStats.SlotMicros[slot];
+                phaseSum += _lastFanOutStats.SlotMicros[slot];
+                if (_lastFanOutStats.SlotMicros[slot] > phaseMax)
+                {
+                    phaseMax = _lastFanOutStats.SlotMicros[slot];
+                    phaseMaxSlot = slot;
+                }
+            }
+            // Where the phase time goes: its slowest slot (the phase lasts at least that long), what an even split over the
+            // pool would take, and the slowest slot when it ran a single component (a component cannot be split).
+            criticalMicros += phaseMax;
+            balancedMicros += phaseSum / poolThreads;
+            if (phaseMaxSlot < t_planComponentsPerSlot.size() && t_planComponentsPerSlot[phaseMaxSlot] == 1)
+                singleComponentCriticalMicros += phaseMax;
+
+            // Same per-phase tail as a single fan-out: drop the ownership, merge the per-slot buffers into their containers.
+            EndFanOutOwnership();
+            DrainDeferredBuffers();
+        }
+    }
 
     _lastFanOutStats.Anchors = totalAnchors;
     _lastFanOutStats.Components = totalComponents;
@@ -2244,17 +2276,7 @@ void Map::ComputeFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan
 void Map::ApplyFanOutPlan(FanOutPlan const& plan)
 {
     uint32 const slotCount = uint32(plan.SlotAnchors.size());
-    constexpr uint32 gridCount = MAX_NUMBER_OF_GRIDS * MAX_NUMBER_OF_GRIDS;
-
-    if (_fanOutGridOwner.empty())
-        _fanOutGridOwner.assign(gridCount, 0);
-
-    // 24-bit epoch; 0 means "no epoch", so an all-zero array is unowned. Wrap: clear once every 16M fan-out ticks.
-    if (++_fanOutEpoch > 0xFFFFFF)
-    {
-        std::fill(_fanOutGridOwner.begin(), _fanOutGridOwner.end(), 0u);
-        _fanOutEpoch = 1;
-    }
+    BumpFanOutEpoch();
 
     uint32 const epochTag = _fanOutEpoch << 8;
     uint32 ownedGrids = 0;
@@ -2265,11 +2287,12 @@ void Map::ApplyFanOutPlan(FanOutPlan const& plan)
         {
             for (uint32 y = rect.LowY; y <= rect.HighY; ++y)
             {
-                uint32& owner = _fanOutGridOwner[x * MAX_NUMBER_OF_GRIDS + y];
-                ASSERT((owner >> 8) != _fanOutEpoch || owner == tag, "Map::BuildFanOutPlan: grid [%u, %u] claimed by two slots", x, y);
-                if (owner != tag)
+                std::atomic<uint32>& owner = _fanOutGridOwner[x * MAX_NUMBER_OF_GRIDS + y];
+                uint32 const previous = owner.load(std::memory_order_relaxed);
+                ASSERT((previous >> 8) != _fanOutEpoch || previous == tag, "Map::BuildFanOutPlan: grid [%u, %u] claimed by two slots", x, y);
+                if (previous != tag)
                 {
-                    owner = tag;
+                    owner.store(tag, std::memory_order_relaxed);
                     ++ownedGrids;
                 }
             }
@@ -2296,6 +2319,280 @@ void Map::ApplyFanOutPlan(FanOutPlan const& plan)
     _fanOutOwnershipLive = true;
 }
 
+// Map.Partitioning.PipelinedPhases, Stage C (ARGUSCORE_FIXES.md, "fan-out without phase barriers"). The tasks of all
+// phases run without a join between the phases: a task starts once every earlier-phase task whose widened footprint
+// touches its own has finished (Trinity::MapPartitioning::BuildFanOutTaskDependencies, the plan's union widening). Two
+// tasks that run at the same time therefore have non-touching widened footprints, the relation two slots of one phase
+// have with the joins, so the gap argument is unchanged; tasks that touch still run in phase order.
+// - Ownership over time: one epoch for the whole fan-out. A task's grids get its tag when it is launched; the previous
+//   tag of such a grid can only belong to a finished task (asserted). Every "may I write this" check asks "is it mine",
+//   so a grid that is not claimed yet reads as foreign and the touch is deferred, as before.
+// - Lanes: two tasks of different phases can share a plan slot number, so the lane (the per-thread resources, e.g.
+//   PathGenerator's navmesh query) is handed out from a free list: at most GetShardCount() tasks of this map run at once.
+// - A finishing task releases its dependents itself (PartitionWorkerPool::Submit into the same group from a task of
+//   that group), so no thread sits between the tasks; the map thread only waits on the group (and helps run tasks).
+// - Ready tasks start heaviest chain first (anchors of the task plus the heaviest chain of tasks waiting on it).
+void Map::RunPipelinedFanOut(std::vector<FanOutPlan>& plans,
+    std::function<void(uint32 lane, uint32 taskId, std::vector<FanOutSlotAnchor>& anchors)> const& runSlot,
+    PipelinedFanOutResult& result)
+{
+    using Clock = std::chrono::steady_clock;
+    using Trinity::MapPartitioning::FanOutGridRect;
+    constexpr uint32 none = std::numeric_limits<uint32>::max();
+
+    struct Task
+    {
+        uint32 Phase = 0;
+        uint32 Slot = 0;
+        uint32 TaskId = 0;
+        uint32 Components = 0;
+        std::vector<FanOutSlotAnchor> Anchors;
+        std::vector<FanOutGridRect> Owned;
+        std::vector<uint32> Dependents;
+        uint32 Pending = 0;  // unfinished tasks it waits for; guarded by the scheduler lock
+        uint64 Weight = 0;   // anchors of this task plus the heaviest chain of tasks waiting on it
+        uint64 Micros = 0;   // written by the task itself, read after the join
+    };
+
+    std::vector<Task> tasks;
+    for (uint32 phase = 0; phase < plans.size(); ++phase)
+    {
+        FanOutPlan& plan = plans[phase];
+        std::vector<uint32> taskOfSlot(plan.SlotAnchors.size(), none);
+        for (uint32 slot = 0; slot < plan.SlotAnchors.size(); ++slot)
+        {
+            if (plan.SlotAnchors[slot].empty())
+                continue;
+            taskOfSlot[slot] = uint32(tasks.size());
+            Task& task = tasks.emplace_back();
+            task.Phase = phase;
+            task.Slot = slot;
+            task.TaskId = plan.TaskBase + slot;
+            task.Components = slot < plan.ComponentsPerSlot.size() ? plan.ComponentsPerSlot[slot] : 0;
+            task.Anchors = std::move(plan.SlotAnchors[slot]);
+        }
+        for (FanOutPlan::OwnedRect const& rect : plan.OwnedRects)
+            if (rect.Slot < taskOfSlot.size() && taskOfSlot[rect.Slot] != none)
+                tasks[taskOfSlot[rect.Slot]].Owned.push_back({ rect.LowX, rect.LowY, rect.HighX, rect.HighY });
+    }
+
+    result = {};
+    result.Tasks = uint32(tasks.size());
+    result.LaneMicros.assign(std::min<uint32>(GetShardCount(), FANOUT_MAX_SLOTS), 0);
+    if (tasks.empty())
+        return;
+
+    std::vector<uint32> taskPhase;
+    std::vector<std::vector<FanOutGridRect>> taskRects;
+    taskPhase.reserve(tasks.size());
+    taskRects.reserve(tasks.size());
+    for (Task const& task : tasks)
+    {
+        taskPhase.push_back(task.Phase);
+        taskRects.push_back(task.Owned);
+    }
+    uint32 const gapGrids = FanOutGapGrids();
+    std::vector<std::vector<uint32>> const dependencies = Trinity::MapPartitioning::BuildFanOutTaskDependencies(taskPhase, taskRects,
+        gapGrids / 2, gapGrids - gapGrids / 2, MAX_NUMBER_OF_GRIDS);
+    for (uint32 i = 0; i < tasks.size(); ++i)
+    {
+        tasks[i].Pending = uint32(dependencies[i].size());
+        for (uint32 dependency : dependencies[i])
+            tasks[dependency].Dependents.push_back(i);
+    }
+    // Dependents always come later in the list, so one backwards pass gives every chain weight.
+    for (uint32 i = uint32(tasks.size()); i-- > 0;)
+    {
+        uint64 heaviestAfter = 0;
+        for (uint32 dependent : tasks[i].Dependents)
+            heaviestAfter = std::max(heaviestAfter, tasks[dependent].Weight);
+        tasks[i].Weight = tasks[i].Anchors.size() + heaviestAfter;
+    }
+
+    // Distinct grids per task (the old per-phase count summed over phases).
+    {
+        std::vector<uint32> seen(MAX_NUMBER_OF_GRIDS * MAX_NUMBER_OF_GRIDS, none);
+        for (uint32 i = 0; i < tasks.size(); ++i)
+            for (FanOutGridRect const& rect : tasks[i].Owned)
+                for (uint32 x = rect.LowX; x <= rect.HighX; ++x)
+                    for (uint32 y = rect.LowY; y <= rect.HighY; ++y)
+                        if (std::exchange(seen[x * MAX_NUMBER_OF_GRIDS + y], i) != i)
+                            ++result.OwnedGrids;
+    }
+
+    BumpFanOutEpoch();
+    for (uint32 id = 0; id < _fanOutTaskIds; ++id)
+        _fanOutSlotDone[id].store(true, std::memory_order_relaxed);
+    for (Task const& task : tasks)
+        _fanOutSlotDone[task.TaskId].store(false, std::memory_order_relaxed);
+    // Published to the workers by PartitionWorkerPool::Submit's queue lock.
+    _fanOutOwnershipLive = true;
+
+    struct Scheduler
+    {
+        std::mutex Lock;
+        std::vector<uint32> Ready;     // heap: heaviest chain first, then the earlier task
+        std::vector<uint32> FreeLanes;
+    } scheduler;
+    for (uint32 lane = uint32(result.LaneMicros.size()); lane-- > 0;)
+        scheduler.FreeLanes.push_back(lane);
+    auto readyOrder = [&tasks](uint32 left, uint32 right)
+    {
+        return tasks[left].Weight != tasks[right].Weight ? tasks[left].Weight < tasks[right].Weight : left > right;
+    };
+    // Under the scheduler lock: pairs every ready task with a free lane while both last.
+    auto takeLaunchable = [&](std::vector<std::pair<uint32, uint32>>& launchable)
+    {
+        while (!scheduler.Ready.empty() && !scheduler.FreeLanes.empty())
+        {
+            std::pop_heap(scheduler.Ready.begin(), scheduler.Ready.end(), readyOrder);
+            launchable.emplace_back(scheduler.Ready.back(), scheduler.FreeLanes.back());
+            scheduler.Ready.pop_back();
+            scheduler.FreeLanes.pop_back();
+        }
+    };
+
+    std::shared_ptr<PartitionWorkerPool> pool = sMapPartitionMgr->AcquireWorkerPool();
+    PartitionWorkerPool::TaskGroup taskGroup;
+    std::atomic<uint32> finishedTasks{ 0 };
+    uint32 const epochTag = _fanOutEpoch << 8;
+
+    std::function<void(uint32, uint32)> launch;
+    launch = [&](uint32 index, uint32 lane)
+    {
+        Task& task = tasks[index];
+        uint32 const tag = epochTag | task.TaskId;
+        for (FanOutGridRect const& rect : task.Owned)
+        {
+            for (uint32 x = rect.LowX; x <= rect.HighX; ++x)
+            {
+                for (uint32 y = rect.LowY; y <= rect.HighY; ++y)
+                {
+                    std::atomic<uint32>& owner = _fanOutGridOwner[x * MAX_NUMBER_OF_GRIDS + y];
+                    uint32 const previous = owner.load(std::memory_order_relaxed);
+                    ASSERT((previous >> 8) != _fanOutEpoch || previous == tag
+                        || _fanOutSlotDone[previous & FANOUT_OWNER_SLOT_MASK].load(std::memory_order_acquire),
+                        "Map::RunPipelinedFanOut: grid [%u, %u] claimed by task %u while task %u still runs", x, y, task.TaskId,
+                        previous & FANOUT_OWNER_SLOT_MASK);
+                    owner.store(tag, std::memory_order_relaxed);
+                }
+            }
+        }
+
+        pool->Submit(taskGroup, [&, index, lane]()
+        {
+            Task& running = tasks[index];
+            Clock::time_point const start = Clock::now();
+            // The plan was computed at the start of the fan-out: an anchor may have left the world (or lost a valid
+            // position) since, in a task this one waited for. A plan built now would not hold it (ComputeFanOutPlan).
+            std::erase_if(running.Anchors, [](FanOutSlotAnchor const& anchor)
+            {
+                return !anchor.Object->IsInWorld() || !anchor.Object->IsPositionValid();
+            });
+            runSlot(lane, running.TaskId, running.Anchors);
+            running.Micros = uint64(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count());
+            // release: a later reader of this task's grids (IsCurrentWorkerAllowedToRead) sees every write above
+            _fanOutSlotDone[running.TaskId].store(true, std::memory_order_release);
+            finishedTasks.fetch_add(1, std::memory_order_relaxed);
+
+            std::vector<std::pair<uint32, uint32>> launchable;
+            {
+                std::lock_guard<std::mutex> lock(scheduler.Lock);
+                scheduler.FreeLanes.push_back(lane);
+                for (uint32 dependent : running.Dependents)
+                {
+                    if (!--tasks[dependent].Pending)
+                    {
+                        scheduler.Ready.push_back(dependent);
+                        std::push_heap(scheduler.Ready.begin(), scheduler.Ready.end(), readyOrder);
+                    }
+                }
+                takeLaunchable(launchable);
+            }
+            // Still counted in taskGroup while these are submitted, so the group cannot be seen as finished in between.
+            for (auto const& [next, nextLane] : launchable)
+                launch(next, nextLane);
+        });
+    };
+
+    {
+        // Joins already submitted tasks before taskGroup and the state above leave scope, also if a Submit throws.
+        struct JoinGuard
+        {
+            PartitionWorkerPool& Pool;
+            PartitionWorkerPool::TaskGroup& Group;
+            ~JoinGuard() { Pool.Wait(Group); }
+        } joinGuard{ *pool, taskGroup };
+
+        std::vector<std::pair<uint32, uint32>> launchable;
+        {
+            std::lock_guard<std::mutex> lock(scheduler.Lock);
+            for (uint32 i = 0; i < tasks.size(); ++i)
+            {
+                if (!tasks[i].Pending)
+                {
+                    scheduler.Ready.push_back(i);
+                    std::push_heap(scheduler.Ready.begin(), scheduler.Ready.end(), readyOrder);
+                }
+            }
+            takeLaunchable(launchable);
+        }
+        for (auto const& [next, nextLane] : launchable)
+            launch(next, nextLane);
+    }
+
+    if (uint32 const finished = finishedTasks.load(std::memory_order_relaxed); finished != tasks.size())
+        TC_LOG_ERROR("maps", "Map {} instance {}: pipelined fan-out ran {} of {} slot tasks; the rest were never released "
+            "(a Submit failed on a worker). Their anchors were not updated this tick.", GetId(), GetInstanceId(), finished, tasks.size());
+
+    // Where the time went: the longest chain of dependent tasks by measured time (the fan-out lasts at least that long),
+    // and the part of that chain spent in tasks holding a single component (a component cannot be split).
+    std::vector<uint64> chainEnd(tasks.size(), 0);
+    std::vector<uint32> chainPrevious(tasks.size(), none);
+    uint32 last = 0;
+    for (uint32 i = 0; i < tasks.size(); ++i)
+    {
+        for (uint32 dependency : dependencies[i])
+        {
+            if (chainEnd[dependency] > chainEnd[i])
+            {
+                chainEnd[i] = chainEnd[dependency];
+                chainPrevious[i] = dependency;
+            }
+        }
+        chainEnd[i] += tasks[i].Micros;
+        result.SumMicros += tasks[i].Micros;
+        if (tasks[i].Slot < result.LaneMicros.size())
+            result.LaneMicros[tasks[i].Slot] += tasks[i].Micros;
+        if (chainEnd[i] > chainEnd[last])
+            last = i;
+    }
+    result.CriticalMicros = chainEnd[last];
+    for (uint32 i = last; i != none; i = chainPrevious[i])
+        if (tasks[i].Components == 1)
+            result.SingleComponentCriticalMicros += tasks[i].Micros;
+}
+
+// A new owner epoch: every tag written before reads as unowned. Only called while no slot task of this map runs.
+void Map::BumpFanOutEpoch()
+{
+    constexpr uint32 gridCount = MAX_NUMBER_OF_GRIDS * MAX_NUMBER_OF_GRIDS;
+    if (!_fanOutGridOwner)
+    {
+        _fanOutGridOwner = std::make_unique<std::atomic<uint32>[]>(gridCount);
+        for (uint32 i = 0; i < gridCount; ++i)
+            _fanOutGridOwner[i].store(0, std::memory_order_relaxed);
+    }
+
+    // 24-bit epoch; 0 means "no epoch", so an all-zero array is unowned. Wrap: clear once every 16M fan-out ticks.
+    if (++_fanOutEpoch > 0xFFFFFF)
+    {
+        for (uint32 i = 0; i < gridCount; ++i)
+            _fanOutGridOwner[i].store(0, std::memory_order_relaxed);
+        _fanOutEpoch = 1;
+    }
+}
+
 void Map::EndFanOutOwnership()
 {
     _fanOutOwnershipLive = false;
@@ -2306,7 +2603,7 @@ Optional<uint32> Map::GetFanOutGridOwner(uint32 gridX, uint32 gridY) const
     if (!_fanOutOwnershipLive || gridX >= MAX_NUMBER_OF_GRIDS || gridY >= MAX_NUMBER_OF_GRIDS)
         return {};
 
-    uint32 const tag = _fanOutGridOwner[gridX * MAX_NUMBER_OF_GRIDS + gridY];
+    uint32 const tag = _fanOutGridOwner[gridX * MAX_NUMBER_OF_GRIDS + gridY].load(std::memory_order_relaxed);
     if ((tag >> 8) != _fanOutEpoch)
         return {};
     return tag & FANOUT_OWNER_SLOT_MASK;

@@ -65,7 +65,9 @@ public:
     // Blocks until every task Submit()-ed since the last WaitAll() call has finished running.
     void WaitAll();
 
-    // Enqueues a task counted against `group`.
+    // Enqueues a task counted against `group`. May also be called from inside a running task of the same group (the
+    // pipelined fan-out releases follow-up tasks that way): the new task is counted before the running one is
+    // uncounted, so Wait(group) cannot return in between.
     void Submit(TaskGroup& group, std::function<void()> task);
 
     // Returns once every task submitted to `group` has finished. Runs queued tasks on the calling thread meanwhile.

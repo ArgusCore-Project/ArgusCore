@@ -43,8 +43,10 @@
 #include <boost/container/small_vector.hpp>
 #include "UniqueTrackablePtr.h"
 #include "WorldStateDefines.h"
+#include <atomic>
 #include <bitset>
 #include <chrono>
+#include <functional>
 #include <list>
 #include <map>
 #include <memory>
@@ -1225,10 +1227,12 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         // can reach (radius clamped to SIZE_OF_GRIDS by Cell::Visit), belongs to that worker alone; the gap guarantees a
         // second search hop from there still only sees unowned grids, whose objects nobody updates or writes this phase
         // (writes to them are deferred by the guards because IsUnsafeForCurrentThreadToTouch is true for them).
-        // _fanOutGridOwner holds (epoch << 8) | slot; an entry from another epoch means unowned.
+        // _fanOutGridOwner holds (epoch << 8) | slot; an entry from another epoch means unowned. Atomic because with
+        // Map.Partitioning.PipelinedPhases a task claims its grids while other tasks run (relaxed: the order comes from
+        // the done flags and the scheduler's lock); with the phases joined it is only written while nothing runs.
         static constexpr uint32 FANOUT_OWNER_SLOT_MASK = 0xFF;
         static constexpr uint32 FANOUT_MAX_SLOTS = 0xFE;
-        std::vector<uint32> _fanOutGridOwner;           // MAX_NUMBER_OF_GRIDS^2, allocated on the first fan-out tick
+        std::unique_ptr<std::atomic<uint32>[]> _fanOutGridOwner; // MAX_NUMBER_OF_GRIDS^2, allocated on the first fan-out tick
         uint32 _fanOutEpoch = 0;                         // 0 = not in a parallel phase; bumped per fan-out tick
         std::unique_ptr<std::atomic<bool>[]> _fanOutSlotDone; // a finished slot's grids can be read by others
         // Number of fan-out task ids of one tick: the shard count, or with Map.Partitioning.PipelinedPhases one id per
@@ -1278,6 +1282,22 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         void BuildFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& plan, uint32 taskBase = 0);
         void ComputeFanOutPlan(std::vector<FanOutAnchor> const& anchors, FanOutPlan& plan, uint32 taskBase);
         void ApplyFanOutPlan(FanOutPlan const& plan);
+        void BumpFanOutEpoch();
+        // Map.Partitioning.PipelinedPhases, Stage C: runs the tasks of every plan as soon as the earlier-phase tasks they
+        // touch have finished (Trinity::MapPartitioning::BuildFanOutTaskDependencies). runSlot(lane, taskId, anchors) is
+        // the body of one slot task; the lane is unique among this map's running tasks and below GetShardCount().
+        struct PipelinedFanOutResult
+        {
+            uint64 CriticalMicros = 0;                // longest chain of dependent tasks, by measured task time
+            uint64 SingleComponentCriticalMicros = 0; // the part of that chain spent in tasks holding one component
+            uint64 SumMicros = 0;
+            std::vector<uint64> LaneMicros;
+            uint32 Tasks = 0;
+            uint32 OwnedGrids = 0;
+        };
+        void RunPipelinedFanOut(std::vector<FanOutPlan>& plans,
+            std::function<void(uint32 lane, uint32 taskId, std::vector<FanOutSlotAnchor>& anchors)> const& runSlot,
+            PipelinedFanOutResult& result);
         void EndFanOutOwnership();
         bool IsCurrentWorkerAllowedToRead(uint32 gridX, uint32 gridY) const;
         void NoteForeignCellAccess(uint32 gridX, uint32 gridY) const;

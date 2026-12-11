@@ -4728,11 +4728,14 @@ Layer.MergeIntervalSecs = 300
 #                     0 - (Disabled)
 #
 #    Map.Partitioning.PipelinedPhases
-#        Description: Experimental, work in progress. Gives every fan-out task of a tick its own
-#                      id and replaces the per-slot cell bookkeeping that is merged between the
-#                      fan-out phases by per-cell visit stamps (groundwork for running the phases
-#                      without waiting for each other). Needs PhaseAxis^2 x partitions <= 254,
-#                      otherwise the map keeps the current scheme. Restart required.
+#        Description: Experimental. Runs the fan-out phases of a partitioned map without waiting
+#                      for each other: a slot task starts as soon as the tasks of earlier phases
+#                      whose areas touch its own have finished, instead of after the whole
+#                      previous phase. Tasks that touch still run in phase order, so the safety
+#                      gap between tasks that run at the same time is the same as with 0. All
+#                      phase plans are built at the start of the fan-out. Needs
+#                      PhaseAxis^2 x partitions <= 254, otherwise the map keeps the current
+#                      scheme. Restart required.
 #        Default:     0 - (Disabled)
 #                     1 - (Enabled)
 
