@@ -448,7 +448,7 @@ void PartitionTestMap::Unregister(TestWorldObject* obj)
 
 /*static*/ bool MapPartitioningTestAccess::HasObjectShardIndex(Map const& map, ObjectGuid const& guid)
 {
-    std::shared_lock<std::shared_mutex> lock(map._objectShardIndexLock);
+    std::shared_lock lock(map._objectShardIndexLock);
     return map._objectShardIndex.count(guid) != 0;
 }
 
