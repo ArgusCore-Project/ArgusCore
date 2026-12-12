@@ -389,7 +389,10 @@ namespace
         Map::FanOutTickStats const& stats = map.GetLastFanOutTickStats();
         if (mode == TickMode::FanOut)
         {
-            if (epochAfter == epochBefore)
+            // A fan-out tick plans only the phases that have anchors: with none at all the epoch stays where it was.
+            if (anchorPositions.empty() && epochAfter != epochBefore)
+                problems.Add("fan-out without anchors moved the ownership epoch");
+            if (!anchorPositions.empty() && epochAfter == epochBefore)
                 problems.Add("fan-out expected but the ownership epoch did not move");
             if (stats.Anchors != anchorPositions.size())
                 problems.Add("stats: {} anchors, expected {}", stats.Anchors, anchorPositions.size());
@@ -1333,17 +1336,23 @@ TEST_CASE("Fan-out tick: the shared worker pool is created by the first fan-out 
         REQUIRE(anchor->GetLastFanOutShard() >= 0);
     }
 
-    SECTION("created by a fan-out tick even if it has no anchor at all")
+    SECTION("not created by a fan-out tick without anchors, created by the first one with an anchor")
     {
         PartitionTestMap fixture(mapId, "2x2", 0);
         PartitionTestMap::ReleaseSharedWorkerPool();
         REQUIRE_FALSE(sMapPartitionMgr->HasWorkerPool());
         fixture.Tick();
-        // creation follows the per-tick fan-out decision, not the plan contents
-        REQUIRE(sMapPartitionMgr->HasWorkerPool());
+        // a fan-out tick runs only the phases that have anchors, so with none no task is submitted and no pool is needed
+        REQUIRE_FALSE(sMapPartitionMgr->HasWorkerPool());
         REQUIRE(fixture->GetLastFanOutTickStats().Anchors == 0);
         REQUIRE(fixture->GetLastFanOutTickStats().SlotsUsed == 0);
         REQUIRE_FALSE(Map::IsAnyFanOutInProgressOnThisThread());
+
+        TestWorldObject* anchor = AddLoaded(fixture, fixture.ShardCenter(1), true);
+        fixture.Tick();
+        REQUIRE(sMapPartitionMgr->HasWorkerPool());
+        REQUIRE(anchor->GetUpdateCount() == 1);
+        REQUIRE(anchor->GetLastFanOutShard() >= 0);
     }
 
     SECTION("never created on a single shard map")

@@ -37,8 +37,8 @@
 //  - many-shard layouts (slot cap, components)
 //  - what the Map constructor looks at when deciding to partition (review findings F59 / F93)
 //
-// How a tick is classified here: GetFanOutEpoch() is bumped once by every Map::BuildFanOutPlan,
-// i.e. once per fan-out tick (tests that call BuildFanOutPlan by hand take that into account).
+// How a tick is classified here: GetFanOutTicks() counts the Map::Update calls that took the
+// fan-out branch, with or without anchors (GetFanOutEpoch() only moves for a phase with anchors).
 // Inside an update hook, CurrentFanOutShardForThisMap() / GetLastFanOutShard() is the executing
 // SLOT, which is not the layout shard: a slot task may also run on the thread calling
 // Map::Update (it helps in PartitionWorkerPool::Wait), so "fan-out" is never tested by thread id.
@@ -109,7 +109,7 @@ namespace
 
     // A second real Map next to the fixture's one (the fixture seeded sMapStore already). It
     // cannot hold TestWorldObjects; it is used for what the constructor froze and for whether
-    // Map::Update takes the fan-out branch (GetFanOutEpoch is bumped even with no anchor).
+    // Map::Update takes the fan-out branch (FanOutTicks counts it even with no anchor).
     struct RawMap
     {
         explicit RawMap(uint32 mapId, uint32 instanceId = 0, uint32 layerId = 0)
@@ -128,10 +128,10 @@ namespace
         std::unique_ptr<Map> Ptr;
     };
 
-    // Number of fan-out ticks (BuildFanOutPlan calls) the map has run.
+    // Number of Map::Update calls of the map that took the fan-out branch.
     uint32 FanOutTicks(Map const& map)
     {
-        return MapPartitioningTestAccess::GetFanOutEpoch(map);
+        return MapPartitioningTestAccess::GetFanOutTicks(map);
     }
 
     bool UpdatedByFanOut(TestWorldObject const* obj)

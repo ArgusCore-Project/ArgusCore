@@ -1606,6 +1606,7 @@ void Map::UpdateFanOut(uint32 t_diff, TypeContainerVisitor<Trinity::ObjectUpdate
 
     char const* const mapTypeName = GetMapTypeName();
     Clock::time_point const prepareStart = Clock::now();
+    ++_fanOutTicks;
 
     // Same anchors, in the same order, as the serial branch of Map::Update. A player's update is split (2026-12-08): its
     // Unit part (spells, auras, combat - Unit::Update, ~90% of Player::Update) runs on the slot of its component right

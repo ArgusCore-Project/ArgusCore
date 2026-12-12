@@ -1234,6 +1234,7 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         static constexpr uint32 FANOUT_MAX_SLOTS = 0xFE;
         std::unique_ptr<std::atomic<uint32>[]> _fanOutGridOwner; // MAX_NUMBER_OF_GRIDS^2, allocated on the first fan-out tick
         uint32 _fanOutEpoch = 0;                         // 0 = not in a parallel phase; bumped per fan-out tick
+        uint32 _fanOutTicks = 0;                         // Map::Update calls that took the fan-out branch (read by the tests)
         std::unique_ptr<std::atomic<bool>[]> _fanOutSlotDone; // a finished slot's grids can be read by others
         // Number of fan-out task ids of one tick: the shard count, or with Map.Partitioning.PipelinedPhases one id per
         // (phase, slot), phase-major. A task id indexes the per-task state (done flag, deferred buffers, spills, grid

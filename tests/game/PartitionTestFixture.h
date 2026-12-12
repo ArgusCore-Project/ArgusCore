@@ -304,6 +304,8 @@ public:
     static void EndFanOutOwnership(Map& map) { map.EndFanOutOwnership(); }
     static bool IsFanOutOwnershipLive(Map const& map) { return map._fanOutOwnershipLive; }
     static uint32 GetFanOutEpoch(Map const& map) { return map._fanOutEpoch; }
+    // Map::Update calls that took the fan-out branch, anchors or not (the epoch only moves for a phase with anchors).
+    static uint32 GetFanOutTicks(Map const& map) { return map._fanOutTicks; }
     // Marks a slot finished (its grids become readable to every other slot) or running again.
     static void SetFanOutSlotDone(Map& map, uint32 slot, bool done) { map._fanOutSlotDone[slot].store(done); }
     static bool IsCurrentWorkerAllowedToRead(Map const& map, uint32 gridX, uint32 gridY) { return map.IsCurrentWorkerAllowedToRead(gridX, gridY); }

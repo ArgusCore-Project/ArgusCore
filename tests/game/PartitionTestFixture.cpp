@@ -24,6 +24,7 @@
 #include "StringFormat.h"
 #include "World.h"
 #include <algorithm>
+#include <cstdlib>
 #include <stdexcept>
 #include <string>
 
@@ -31,6 +32,23 @@ namespace
 {
     std::atomic<bool> fixtureAlive{ false };
     std::atomic<uint64> nextLowGuid{ 1 };
+
+    // The partition tests model a single fan-out per tick (one plan, one task per slot, round 10). Map.Partitioning.PhaseAxis
+    // defaults to 3 (9 phases per tick, a slot then runs once per phase), so the test binary runs with PhaseAxis 1, which is
+    // that single fan-out. Map.cpp reads the key once per process, before the first fan-out, and the tests load no config
+    // file, so it comes from the environment; a value set outside (TC_MAP_PARTITIONING_PHASE_AXIS=3) is kept.
+    struct SingleFanOutPhase
+    {
+        SingleFanOutPhase()
+        {
+#ifdef _WIN32
+            if (!std::getenv("TC_MAP_PARTITIONING_PHASE_AXIS"))
+                _putenv_s("TC_MAP_PARTITIONING_PHASE_AXIS", "1");
+#else
+            setenv("TC_MAP_PARTITIONING_PHASE_AXIS", "1", 0);
+#endif
+        }
+    } const singleFanOutPhase;
 
     // Shared by every TestWorldObject. Several engine paths dereference GetGOInfo() without a
     // null check (e.g. GameObject::ToTransport in Map::RemoveAllObjectsInRemoveList).
