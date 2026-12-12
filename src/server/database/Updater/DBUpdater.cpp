@@ -25,9 +25,11 @@
 #include "QueryResult.h"
 #include "StartProcess.h"
 #include "UpdateFetcher.h"
+#include <algorithm>
 #include <boost/filesystem/operations.hpp>
 #include <filesystem>
 #include <fstream>
+#include <vector>
 #include <iostream>
 #include <thread>
 
@@ -281,6 +283,18 @@ bool DBUpdater<T>::Update(DatabaseWorkerPool<T>& pool)
     return true;
 }
 
+namespace
+{
+    using BasePath = boost::filesystem::path;
+
+    // The full world/hotfixes database files (LOCATION_DOWNLOAD, ADB_<db>_<release>_<date>.sql from the ArgusCore
+    // releases) are too big for the repository. They are looked for in the working directory, then in <source>/sql/base.
+    std::vector<BasePath> DownloadedBaseFileCandidates(std::string const& fileName)
+    {
+        return { BasePath(fileName), BasePath(BuiltInConfig::GetSourceDirectory()) / "sql" / "base" / fileName };
+    }
+}
+
 template<class T>
 bool DBUpdater<T>::Populate(DatabaseWorkerPool<T>& pool)
 {
@@ -302,27 +316,24 @@ bool DBUpdater<T>::Populate(DatabaseWorkerPool<T>& pool)
         return true;
     }
 
-    Path const base(p);
-    if (!exists(base))
+    Path base(p);
+    if (DBUpdater<T>::GetBaseLocationType() == LOCATION_DOWNLOAD)
     {
-        switch (DBUpdater<T>::GetBaseLocationType())
+        std::vector<Path> const candidates = DownloadedBaseFileCandidates(p);
+        auto const found = std::find_if(candidates.begin(), candidates.end(), [](Path const& candidate) { return exists(candidate); });
+        if (found == candidates.end())
         {
-            case LOCATION_REPOSITORY:
-            {
-                TC_LOG_ERROR("sql.updates", ">> Base file \"{}\" is missing. Try fixing it by cloning the source again.",
-                    base.generic_string());
-
-                break;
-            }
-            case LOCATION_DOWNLOAD:
-            {
-                std::string const filename = base.filename().generic_string();
-                std::string const workdir = boost::filesystem::current_path().generic_string();
-                TC_LOG_ERROR("sql.updates", ">> File \"{}\" is missing, download it from \"https://github.com/The-Legion-Preservation-Project/TrinityCore/releases\"" \
-                    " uncompress it and place the file \"{}\" in the directory \"{}\".", filename, filename, workdir);
-                break;
-            }
+            std::string const workdir = boost::filesystem::current_path().generic_string();
+            std::string const baseDirectory = (Path(BuiltInConfig::GetSourceDirectory()) / "sql" / "base").generic_string();
+            TC_LOG_ERROR("sql.updates", ">> File \"{}\" is missing. Download it from \"https://github.com/ArgusCore-Project/ArgusCore/releases\"," \
+                " uncompress it and place it in \"{}\" or \"{}\".", p, workdir, baseDirectory);
+            return false;
         }
+        base = *found;
+    }
+    else if (!exists(base))
+    {
+        TC_LOG_ERROR("sql.updates", ">> Base file \"{}\" is missing. Try fixing it by cloning the source again.", base.generic_string());
         return false;
     }
 

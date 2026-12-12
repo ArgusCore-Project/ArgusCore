@@ -42,8 +42,8 @@
 
 // Database updater base information
 #define DATABASE_MYSQL_EXECUTABLE   R"(@MYSQL_EXECUTABLE@)"
-#define DATABASE_FULL_DATABASE      "TDB_world_735.26972_2025_05_11.sql"
-#define DATABASE_HOTFIXES_DATABASE  "TDB_hotfixes_735.26972_2025_05_11.sql"
+#define DATABASE_FULL_DATABASE      "ADB_world_735.01_2026_12_12.sql"
+#define DATABASE_HOTFIXES_DATABASE  "ADB_hotfixes_735.01_2026_12_12.sql"
 
 // Windows resource defines — these string values show up in the .exe properties on Windows.
 // The macro names (TRINITY_*) are intentionally kept as-is until Phase 4 code modernization.
