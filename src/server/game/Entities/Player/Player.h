@@ -3273,6 +3273,11 @@ class TC_GAME_API Player final : public Unit, public GridObject<Player>
         uint32 m_anticheatWindowStartServerTime = 0;
         float m_anticheatWindowPath = 0.0f;      // horizontal distance reported since the window started
         float m_anticheatWindowMaxSpeed = 0.0f;  // highest speed ceiling that applied during the window
+        bool m_anticheatPrevAirborneBoost = false; // previous packet got the Demon Hunter airborne ceiling (ValidateMovementSpeed)
+        uint32 m_anticheatDhAirborneSince = 0;     // server time a Demon Hunter's current fall began, 0 = on the ground
+        uint32 m_anticheatRootedSince = 0;         // server time of the first packet while rooted/stunned, 0 = free
+        ObjectGuid m_anticheatTransportGuid;       // transport of the previous accepted packet, empty = none
+        Position m_anticheatTransportPos;          // its local (transport) position in that packet
 
         // Airborne episode of a player who reports FALLING high above the ground (ValidateGroundPlausibility)
         uint32 m_anticheatAirborneSince = 0;     // server time of the first such packet, 0 = not in an episode

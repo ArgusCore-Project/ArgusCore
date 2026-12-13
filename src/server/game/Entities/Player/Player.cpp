@@ -26680,6 +26680,9 @@ void Player::ResetMovementAntiCheatBaseline(Position const& pos, uint32 adjusted
     m_anticheatWindowPath = 0.0f;
     m_anticheatWindowMaxSpeed = 0.0f;
     m_anticheatAirborneSince = 0;
+    m_anticheatPrevAirborneBoost = false;
+    m_anticheatDhAirborneSince = 0;
+    m_anticheatTransportGuid.Clear();
 }
 
 // See ARGUSCORE_FIXES.md for the full design writeup (why Unit::GetSpeed is reused as-is, why the
@@ -26714,8 +26717,32 @@ bool Player::ValidateMovementSpeed(MovementInfo const& movementInfo, uint32 adju
     }
 
     // Positions the server drives itself are not client-authoritative: taxi/flight path spline (the same
-    // FLIGHT_MOTION_TYPE check used elsewhere in MovementHandler.cpp), a transport carrying the player, a vehicle seat.
-    if (GetMotionMaster()->GetCurrentMovementGeneratorType() == FLIGHT_MOTION_TYPE || GetTransport() || GetVehicle())
+    // FLIGHT_MOTION_TYPE check used elsewhere in MovementHandler.cpp), a vehicle seat.
+    if (GetMotionMaster()->GetCurrentMovementGeneratorType() == FLIGHT_MOTION_TYPE || GetVehicle())
+    {
+        ResetMovementAntiCheatBaseline(movementInfo.pos, adjustedTime);
+        return true;
+    }
+
+    // Transports. While riding one, the world position moves with the transport, so the player's own movement is
+    // measured in the transport's local coordinates (movementInfo.transport.pos) against the same ceiling as on the
+    // ground. Boarding is judged like ground movement: the transport block in MovementHandler.cpp adds the player as a
+    // passenger before this check runs, and this used to skip every packet with a transport, so naming any transport
+    // within 533yd was a free teleport. The one packet that steps off is not judged: the transport moved under the
+    // player since the previous packet.
+    bool onTransport = GetTransport() && !movementInfo.transport.guid.IsEmpty();
+    bool ridingSameTransport = onTransport && movementInfo.transport.guid == m_anticheatTransportGuid;
+    bool leftTransport = !onTransport && !m_anticheatTransportGuid.IsEmpty();
+    Position previousTransportPos = m_anticheatTransportPos;
+    if (onTransport)
+    {
+        m_anticheatTransportGuid = movementInfo.transport.guid;
+        m_anticheatTransportPos.Relocate(movementInfo.transport.pos);
+    }
+    else
+        m_anticheatTransportGuid.Clear();
+
+    if (leftTransport)
     {
         ResetMovementAntiCheatBaseline(movementInfo.pos, adjustedTime);
         return true;
@@ -26752,7 +26779,8 @@ bool Player::ValidateMovementSpeed(MovementInfo const& movementInfo, uint32 adju
     if (elapsed > MaxCreditedElapsedMs)
         elapsed = MaxCreditedElapsedMs;
 
-    float distance = m_anticheatLastPosition.GetExactDist2d(movementInfo.pos);
+    float distance = ridingSameTransport ? previousTransportPos.GetExactDist2d(movementInfo.transport.pos)
+        : m_anticheatLastPosition.GetExactDist2d(movementInfo.pos);
 
     // Highest applicable speed ceiling - not trying to distinguish walk vs. run precisely (run is
     // always >= walk, so checking against it is always at least as permissive as correct, with no
@@ -26764,6 +26792,64 @@ bool Player::ValidateMovementSpeed(MovementInfo const& movementInfo, uint32 adju
         moveType = MOVE_SWIM;
 
     float maxSpeed = GetSpeed(moveType);
+
+    // Demon Hunter Double Jump and Glide: the client's own air physics carry the player sideways faster than run
+    // speed (measured while gliding: 16 to 20 yd/s at a run speed of 8, about 2.5 times). Granted only while the
+    // server says the player has one of the two (CAN_DOUBLE_JUMP is set by the server, Glide is a server aura) and
+    // the player is really in the air: FALLING alone is the client's word, so a hacked client could report it while
+    // running on the ground. Hence the height above the ground is taken from the server's own map data, and close to
+    // the ground (where ValidateGroundPlausibility does not judge falls) the allowance ends a few seconds after
+    // leaving it, enough for a double jump and glide over flat ground. Higher up a fall has no time limit here:
+    // ValidateGroundPlausibility requires it to keep losing height. The packet after the last airborne one gets the
+    // allowance too: it still covers the end of the glide (landing).
+    constexpr float DemonHunterAirborneSpeedFactor = 2.5f;
+    constexpr float AirborneMinHeightYd = 1.0f;     // feet off the ground, not a step or a slope
+    constexpr float LowAltitudeHeightYd = 6.0f;     // the fly-hack check's own tolerance (ValidateGroundPlausibility)
+    constexpr uint32 LowAltitudeBoostMs = 4000;     // double jump + glide over flat ground, see ARGUSCORE_FIXES.md
+    bool airborneBoost = false;
+    if (moveType == MOVE_RUN && movementInfo.HasMovementFlag(MOVEMENTFLAG_FALLING | MOVEMENTFLAG_FALLING_FAR)
+        && (HasExtraUnitMovementFlag(MOVEMENTFLAG2_CAN_DOUBLE_JUMP) || HasAuraType(SPELL_AURA_CAN_TURN_WHILE_FALLING)))
+    {
+        if (!m_anticheatDhAirborneSince)
+            m_anticheatDhAirborneSince = nowServer ? nowServer : 1;
+
+        float clampedZ = movementInfo.pos.GetPositionZ();
+        float groundZ = INVALID_HEIGHT;
+        UpdateAllowedPositionZ(movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY(), clampedZ, &groundZ);
+        float height = movementInfo.pos.GetPositionZ() - groundZ;
+        uint32 airborneFor = nowServer - m_anticheatDhAirborneSince;
+        // no map data here (vmap gap): cannot tell the height, so only the time limit applies
+        if (groundZ <= INVALID_HEIGHT)
+            airborneBoost = airborneFor <= LowAltitudeBoostMs;
+        else
+            airborneBoost = height >= AirborneMinHeightYd && (height > LowAltitudeHeightYd || airborneFor <= LowAltitudeBoostMs);
+    }
+    else if (m_anticheatDhAirborneSince)
+    {
+        TC_LOG_DEBUG("movement.anticheat", "Player {} ({}) Demon Hunter airborne episode lasted {}ms.",
+            GetName(), GetGUID().ToString(), nowServer - m_anticheatDhAirborneSince);
+        m_anticheatDhAirborneSince = 0;
+    }
+
+    if (moveType == MOVE_RUN && (airborneBoost || m_anticheatPrevAirborneBoost))
+        maxSpeed *= DemonHunterAirborneSpeedFactor;
+    m_anticheatPrevAirborneBoost = airborneBoost;
+
+    // Rooted or stunned (server state, set by SetControlled): the player may not move on his own. Packets the client
+    // sent before it got the root are still legitimate, so the ceiling drops to zero only after a grace period; a fall
+    // already under way keeps going (the root stops input, not gravity or momentum). Anything the server moves the
+    // player by itself (knockback, pull, charge) is handled above as a server relocation or a knockback ack.
+    constexpr uint32 RootGraceMs = 1000;
+    if (HasUnitState(UNIT_STATE_ROOT | UNIT_STATE_STUNNED) && !movementInfo.HasMovementFlag(MOVEMENTFLAG_FALLING | MOVEMENTFLAG_FALLING_FAR))
+    {
+        if (!m_anticheatRootedSince)
+            m_anticheatRootedSince = nowServer ? nowServer : 1;
+        else if (nowServer - m_anticheatRootedSince > RootGraceMs)
+            maxSpeed = 0.0f;
+    }
+    else
+        m_anticheatRootedSince = 0;
+
     float toleranceMultiplier = sWorld->getFloatConfig(CONFIG_MOVEMENT_ANTICHEAT_TOLERANCE);
     float allowed = maxSpeed * (float(elapsed) / 1000.0f) * toleranceMultiplier + 2.0f; // +2.0f flat slack for short ticks/rounding
 
