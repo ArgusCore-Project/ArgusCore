@@ -1285,6 +1285,15 @@ void Map::InitializeObject(GameObject* obj)
     obj->_moveState = MAP_OBJECT_CELL_MOVE_NONE;
 }
 
+bool Map::IsPendingDeferredAdd(WorldObject const* obj)
+{
+    if (GetShardCount() <= 1)
+        return false;
+
+    std::lock_guard<std::mutex> lock(_pendingDeferredAddsLock);
+    return _pendingDeferredAdds.count(const_cast<WorldObject*>(obj)) != 0;
+}
+
 bool Map::ConsumePendingDeferredAdd(WorldObject* obj)
 {
     if (GetShardCount() <= 1)

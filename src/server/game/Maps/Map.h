@@ -1452,6 +1452,8 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         bool WouldDeferAddToMapAt(float x, float y) const;
         // MP-083: true (and forgets it) if obj's AddToMap was deferred and has not replayed yet.
         bool ConsumePendingDeferredAdd(WorldObject* obj);
+        // MP-019: obj was created on a fan-out worker and its AddToMap waits for the serial barrier
+        bool IsPendingDeferredAdd(WorldObject const* obj);
         // Cell a grid object is registered in (changed only by the serial move lists), or null (players, corpses, not in a grid).
         static Cell const* FanOutRegisteredCell(WorldObject const* object);
 

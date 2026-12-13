@@ -172,10 +172,25 @@ void DynamicObject::Remove()
     if (!IsInWorld())
         return;
 
+    Map* map = GetMap();
+
+    // The dynobj itself sits in a grid another task owns (a long-lived one left far from its caster): its grid and
+    // visibility teardown must not run here, whoever the caster is. Always deferred, never the synchronous fallback
+    // below; the caster's removal loops skip an object that stays listed after Remove().
+    if (map->IsUnsafeForCurrentThreadToTouch(this))
+    {
+        map->AddFarSpellCallback([guid = GetGUID()](Map* map)
+        {
+            if (DynamicObject* dynObj = map->GetDynamicObject(guid); dynObj && dynObj->IsInWorld())
+                dynObj->AddObjectToRemoveList();
+        });
+        return;
+    }
+
     // MP-039: teardown writes into the caster (viewpoint, dynobj list, aura removal); when the caster belongs to
     // another shard the whole removal runs at the serial barrier. A safe caster keeps the synchronous path,
     // which its own removal loops (Unit::RemoveAllDynObjects) rely on.
-    if (Map* map = GetMap(); _caster && map->IsUnsafeForCurrentThreadToTouch(_caster))
+    if (_caster && map->IsUnsafeForCurrentThreadToTouch(_caster))
     {
         // A back-to-back repeat on this thread is one of those loops run for a caster this thread does not own: it
         // already walks that list, so fall through to the synchronous removal rather than spin forever.

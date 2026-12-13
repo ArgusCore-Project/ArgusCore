@@ -1832,6 +1832,20 @@ void GameObject::DespawnForPlayer(Player* seer, Seconds respawnTime)
     PerPlayerState& perPlayerState = GetOrCreatePerPlayerStates()[seer->GetGUID()];
     perPlayerState.ValidUntil = GameTime::GetSystemTime() + respawnTime;
     perPlayerState.Despawned = true;
+
+    // MP-014: UpdateVisibilityOf writes the seer's m_clientGUIDs; a seer another fan-out task owns gets it at the barrier
+    if (Map* map = GetMap(); map->IsUnsafeForCurrentThreadToTouch(seer))
+    {
+        map->AddFarSpellCallback([seerGuid = seer->GetGUID(), guid = GetGUID()](Map* map)
+        {
+            Player* replaySeer = ObjectAccessor::GetPlayer(map, seerGuid);
+            GameObject* gameObject = map->GetGameObject(guid);
+            if (replaySeer && gameObject && gameObject->IsInWorld())
+                replaySeer->UpdateVisibilityOf(gameObject);
+        });
+        return;
+    }
+
     seer->UpdateVisibilityOf(this);
 }
 

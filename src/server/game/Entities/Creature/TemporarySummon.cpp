@@ -492,10 +492,29 @@ void TempSummon::RemoveFromWorld()
         return;
 
     if (m_Properties && m_Properties->Slot != 0)
+    {
         if (Unit* owner = GetSummonerUnit())
-            for (ObjectGuid& summonSlot : owner->m_SummonSlot)
-                if (summonSlot == GetGUID())
-                    summonSlot.Clear();
+        {
+            // MP-004: the summoner may belong to another fan-out task (not linked to this summon, or in another
+            // component); clearing its slot then waits for the serial barrier, by GUID.
+            if (GetMap()->IsUnsafeForCurrentThreadToTouch(owner))
+            {
+                GetMap()->AddFarSpellCallback([ownerGuid = owner->GetGUID(), guid = GetGUID()](Map* map)
+                {
+                    if (Unit* summoner = ObjectAccessor::GetUnit(map, ownerGuid))
+                        for (ObjectGuid& summonSlot : summoner->m_SummonSlot)
+                            if (summonSlot == guid)
+                                summonSlot.Clear();
+                });
+            }
+            else
+            {
+                for (ObjectGuid& summonSlot : owner->m_SummonSlot)
+                    if (summonSlot == GetGUID())
+                        summonSlot.Clear();
+            }
+        }
+    }
 
     //if (GetOwnerGUID())
     //    TC_LOG_ERROR("entities.unit", "Unit {} has owner guid when removed from world", GetEntry());

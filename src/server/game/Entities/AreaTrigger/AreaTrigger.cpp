@@ -391,7 +391,20 @@ void AreaTrigger::Update(uint32 diff)
 void AreaTrigger::Remove()
 {
     if (!IsInWorld())
+    {
+        // MP-019: created on a fan-out worker, its AddToMap waits for the barrier. Removed before that (spell cancelled,
+        // caster died), it would otherwise enter the world afterwards and live its full duration. The barrier runs
+        // callbacks in order, so this one runs right after the add and removes it the normal way.
+        if (Map* map = FindMap(); map && map->IsPendingDeferredAdd(this))
+        {
+            map->AddFarSpellCallback([guid = GetGUID()](Map* map)
+            {
+                if (AreaTrigger* areaTrigger = map->GetAreaTrigger(guid))
+                    areaTrigger->Remove();
+            });
+        }
         return;
+    }
 
     // MP-011/MP-039: teardown writes into the caster and every occupant (unregister, undo actions, AI exit hooks),
     // so when any of them belongs to another shard the whole removal runs at the serial barrier instead.
