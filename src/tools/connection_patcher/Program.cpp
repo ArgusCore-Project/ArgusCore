@@ -72,7 +72,7 @@ namespace Connection_Patcher
             std::cout << "patching Versions\n";
             // sever the connection to blizzard's versions file to stop it from updating and replace with custom version
             // this is good practice with or without the retail version, just to stop the exe from auto-patching randomly
-            // hardcode %s.patch.battle.net:1119/%s/versions to trinity6.github.io/%s/%s/build/versi
+            // hardcode %s.patch.battle.net:1119/%s/versions to argus735.github.io/%s/%s/build/versi
             std::string verPatch(Patches::Common::VersionsFile());
             std::string buildPattern = "build";
 

@@ -50,21 +50,21 @@ namespace Connection_Patcher
                     0xF0, 0xB8, 0x32, 0xCB, 0x5B, 0x66, 0xCE, 0x51, 0x54, 0xB4, 0xC3, 0xD3, 0xD4, 0xDC, 0xB3, 0xEE
                 };
             }
-            static std::string VersionsFile() { return "trinity6.github.io/%s/%s/build/versi"; };
-            static std::vector<unsigned char> CertBundleUrl() { return { 'h', 't', 't', 'p', 's', ':', '/', '/', 't', 'r', 'i', 'n', 'i', 't', 'y', '6', '.', 'g', 'i', 't', 'h', 'u', 'b', '.', 'i', 'o', '/', 'B', 'n', 'e', 't', '/', 'z', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', '/', 'c', 'l', 'i', 'e', 'n', 't', '/', 'b', 'g', 's', '-', 'k', 'e', 'y', '-', 'f', 'i', 'n', 'g', 'e', 'r', 'p', 'r', 'i', 'n', 't' }; }
+            static std::string VersionsFile() { return "argus735.github.io/%s/%s/build/versi"; };
+            static std::vector<unsigned char> CertBundleUrl() { return { 'h', 't', 't', 'p', 's', ':', '/', '/', 'a', 'r', 'g', 'u', 's', '7', '3', '5', '.', 'g', 'i', 't', 'h', 'u', 'b', '.', 'i', 'o', '/', 'B', 'n', 'e', 't', '/', 'z', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', '/', 'c', 'l', 'i', 'e', 'n', 't', '/', 'b', 'g', 's', '-', 'k', 'e', 'y', '-', 'f', 'i', 'n', 'g', 'e', 'r', 'p', 'r', 'i', 'n', 't' }; }
             static std::string CertificateBundle()
             {
                 return
 R"({
-    "Created": 1455065214,
+    "Created": 1796063699,
     "Certificates": [
-        { "Uri": "*.*", "ShaHashPublicKeyInfo": "B1241D831999D4A67B0C6F9A687331C87FBA9B2CDC4CAC3694ADAD622F01952B" }
+        { "Uri": "*.*", "ShaHashPublicKeyInfo": "77F43530BBE96EB021FF44BBEDF229D1389B6021F551DE70A657D1BFD87BAD54" }
     ],
     "PublicKeys": [
-        { "Uri": "*.*", "ShaHashPublicKeyInfo": "B1241D831999D4A67B0C6F9A687331C87FBA9B2CDC4CAC3694ADAD622F01952B" }
+        { "Uri": "*.*", "ShaHashPublicKeyInfo": "77F43530BBE96EB021FF44BBEDF229D1389B6021F551DE70A657D1BFD87BAD54" }
     ],
     "SigningCertificates": [
-        { "RawData": "-----BEGIN CERTIFICATE-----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-----END CERTIFICATE-----" }
+        { "RawData": "-----BEGIN CERTIFICATE-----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-----END CERTIFICATE-----" }
     ]
 })";
             }
@@ -72,31 +72,31 @@ R"({
             {
                 return
 R"(-----BEGIN RSA PRIVATE KEY-----
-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
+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
 -----END RSA PRIVATE KEY-----
 )";
             }
