@@ -73,11 +73,27 @@ BattlenetPort = 1119
 #        Description: Determines how long the login ticket is valid (in seconds)
 #                     When using client -launcherlogin feature it is recommended to set it to a high value (like a week)
 #
+#    LoginREST.TwoFactor
+#        Description: Ask for a second factor at login. After the right password the client shows its code
+#                     prompt; the login ticket is only given out for the right code. Two kinds, chosen per
+#                     Battle.net account (on the website):
+#                     - authenticator app: account.totp_secret on one of its game accounts (".account 2fa
+#                       setup" in the game, or the website). Takes precedence.
+#                     - e-mail: battlenet_accounts.two_factor_email = 1. The code is written to
+#                       battlenet_account_login_codes and sent by the website (it needs SMTP and its mail
+#                       worker running), valid 10 minutes.
+#                     A code works once. Every wrong code counts as a wrong password (WrongPass.*), and 5 wrong
+#                     codes within 15 minutes stop code checks for that account for 15 minutes.
+#                     0 - No second factor at login: e-mail and password are enough.
+#        Default:     1 - (Enabled)
+#                     0 - (Disabled)
+#
 
 LoginREST.Port = 8081
 LoginREST.ExternalAddress=127.0.0.1
 LoginREST.LocalAddress=127.0.0.1
 LoginREST.TicketDuration=3600
+LoginREST.TwoFactor = 1
 
 #
 #

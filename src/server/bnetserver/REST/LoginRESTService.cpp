@@ -16,9 +16,11 @@
  */
 
 #include "LoginRESTService.h"
+#include "AES.h"
 #include "Base64.h"
 #include "Common.h"
 #include "Configuration/Config.h"
+#include "CryptoGenerics.h"
 #include "CryptoHash.h"
 #include "CryptoRandom.h"
 #include "DatabaseEnv.h"
@@ -26,12 +28,23 @@
 #include "IteratorPair.h"
 #include "ProtobufJSON.h"
 #include "Resolver.h"
+#include "SecretMgr.h"
 #include "SslContext.h"
 #include "Timer.h"
+#include "TOTP.h"
 #include "Util.h"
+#include <openssl/crypto.h>
 
 namespace Battlenet
 {
+namespace
+{
+    constexpr time_t AUTHENTICATOR_TIMEOUT = 10 * MINUTE;      // to enter the code after the password was accepted
+    constexpr time_t EMAIL_CODE_LIFETIME = 10 * MINUTE;        // an e-mailed code
+    constexpr uint8 AUTHENTICATOR_MAX_WRONG_CODES = 5;          // per login, per e-mailed code, and per account within the lock time
+    constexpr time_t AUTHENTICATOR_LOCK_TIME = 15 * MINUTE;    // code checks stop for this long after that many wrong codes
+}
+
 LoginRESTService& LoginRESTService::Instance()
 {
     static LoginRESTService instance;
@@ -63,6 +76,12 @@ bool LoginRESTService::StartNetwork(Trinity::Asio::IoContext& ioContext, std::st
     RegisterHandler(boost::beast::http::verb::post, "/bnetserver/login/"sv, [this](std::shared_ptr<LoginHttpSession> session, HttpRequestContext& context)
     {
         return HandlePostLogin(std::move(session), context);
+    }, RequestHandlerFlag::DoNotLogRequestContent);
+
+    RegisterHandler(boost::beast::http::verb::post, "/bnetserver/login/authenticator/"sv,
+        [this](std::shared_ptr<LoginHttpSession> session, HttpRequestContext& context)
+    {
+        return HandlePostLoginAuthenticator(std::move(session), context);
     }, RequestHandlerFlag::DoNotLogRequestContent);
 
     RegisterHandler(boost::beast::http::verb::post, "/bnetserver/login/srp/"sv, [](std::shared_ptr<LoginHttpSession> session, HttpRequestContext& context)
@@ -126,6 +145,7 @@ bool LoginRESTService::StartNetwork(Trinity::Asio::IoContext& ioContext, std::st
     input->set_label("Log In");
 
     _loginTicketDuration = sConfigMgr->GetIntDefault("LoginREST.TicketDuration"sv, 3600);
+    _twoFactor = sConfigMgr->GetBoolDefault("LoginREST.TwoFactor"sv, true);
     _proxyProtocolEnabled = sConfigMgr->GetBoolDefault("Network.EnableProxyProtocol"sv, false);
 
     MigrateLegacyPasswordHashes();
@@ -325,58 +345,97 @@ LoginRESTService::RequestHandlerResult LoginRESTService::HandlePostLogin(std::sh
 
         if (!passwordCorrect)
         {
-            if (!isBanned)
-            {
-                std::string ip_address = session->GetRemoteIpAddress().to_string();
-                uint32 maxWrongPassword = uint32(sConfigMgr->GetIntDefault("WrongPass.MaxCount", 0));
-
-                if (sConfigMgr->GetBoolDefault("WrongPass.Logging", false))
-                    TC_LOG_DEBUG("server.http.login", "[{}, Account {}, Id {}] Attempted to connect with wrong password!", ip_address, login, accountId);
-
-                if (maxWrongPassword)
-                {
-                    LoginDatabaseTransaction trans = LoginDatabase.BeginTransaction();
-                    LoginDatabasePreparedStatement* stmt = LoginDatabase.GetPreparedStatement(LOGIN_UPD_BNET_FAILED_LOGINS);
-                    stmt->setUInt32(0, accountId);
-                    trans->Append(stmt);
-
-                    ++failedLogins;
-
-                    TC_LOG_DEBUG("server.http.login", "MaxWrongPass : {}, failed_login : {}", maxWrongPassword, accountId);
-
-                    if (failedLogins >= maxWrongPassword)
-                    {
-                        BanMode banType = BanMode(sConfigMgr->GetIntDefault("WrongPass.BanType", uint16(BanMode::BAN_IP)));
-                        int32 banTime = sConfigMgr->GetIntDefault("WrongPass.BanTime", 600);
-
-                        if (banType == BanMode::BAN_ACCOUNT)
-                        {
-                            stmt = LoginDatabase.GetPreparedStatement(LOGIN_INS_BNET_ACCOUNT_AUTO_BANNED);
-                            stmt->setUInt32(0, accountId);
-                        }
-                        else
-                        {
-                            stmt = LoginDatabase.GetPreparedStatement(LOGIN_INS_IP_AUTO_BANNED);
-                            stmt->setString(0, ip_address);
-                        }
-
-                        stmt->setUInt32(1, banTime);
-                        trans->Append(stmt);
-
-                        stmt = LoginDatabase.GetPreparedStatement(LOGIN_UPD_BNET_RESET_FAILED_LOGINS);
-                        stmt->setUInt32(0, accountId);
-                        trans->Append(stmt);
-                    }
-
-                    LoginDatabase.CommitTransaction(trans);
-                }
-            }
+            RecordWrongCredentials(session->GetRemoteIpAddress().to_string(), login, accountId, failedLogins, isBanned);
 
             JSON::Login::LoginResult loginResult;
             loginResult.set_authentication_state(JSON::Login::DONE);
 
             context.response.set(boost::beast::http::field::content_type, "application/json;charset=utf-8");
             context.response.body() = ::JSON::Serialize(loginResult);
+            session->SendResponse(context);
+            return;
+        }
+
+        // The account has a second factor: an authenticator app (account.totp_secret, the first game account that has one)
+        // or a code by e-mail (battlenet_accounts.two_factor_email). The password alone gets no ticket: the client is sent
+        // to its code prompt, and the code comes back to /login/authenticator/.
+        bool emailCode = fields[8].IsNull() && fields[9].GetUInt8() != 0;
+        if (_twoFactor && (!fields[8].IsNull() || emailCode))
+        {
+            auto refuse = [&](std::string_view errorCode, std::string_view errorMessage)
+            {
+                JSON::Login::LoginResult loginResult;
+                loginResult.set_authentication_state(JSON::Login::DONE);
+                loginResult.set_error_code(std::string(errorCode));
+                loginResult.set_error_message(std::string(errorMessage));
+
+                context.response.set(boost::beast::http::field::content_type, "application/json;charset=utf-8");
+                context.response.body() = ::JSON::Serialize(loginResult);
+                session->SendResponse(context);
+            };
+
+            if (IsCodeCheckLocked(accountId))
+            {
+                refuse("AUTHENTICATOR_LOCKED", "Too many wrong codes. Please try again in 15 minutes.");
+                return;
+            }
+
+            Optional<std::vector<uint8>> secret;
+            if (!emailCode)
+            {
+                secret = DecryptTotpSecret(fields[8].GetBinary());
+                if (!secret)
+                {
+                    TC_LOG_ERROR("server.http.login", "[{}, Account {}, Id {}] The account's authenticator secret cannot be read "
+                        "(check TOTPMasterSecret), login refused", session->GetRemoteIpAddress().to_string(), login, accountId);
+                    refuse("AUTHENTICATOR_UNAVAILABLE", "Your authenticator cannot be checked right now. Please contact the server team.");
+                    return;
+                }
+            }
+
+            LoginSessionState::PendingAuthenticator& pending = session->GetSessionState()->Authenticator.emplace();
+            pending.AccountId = accountId;
+            pending.Login = login;
+            pending.EmailCode = emailCode;
+            if (secret)
+                pending.Secret = std::move(*secret);
+            pending.LoginTicket = std::move(loginTicket);
+            pending.LoginTicketExpiry = loginTicketExpiry;
+            pending.FailedLogins = failedLogins;
+            pending.IsBanned = isBanned;
+            pending.ServerM2 = std::move(serverM2);
+            pending.Expiry = time(nullptr) + AUTHENTICATOR_TIMEOUT;
+
+            std::string body;
+            if (emailCode)
+            {
+                // The website mails it (sent = 0 -> 1). Uniform over 000000-999999: 2^32 is not a multiple of 10^6,
+                // so the few values above the last full block are drawn again.
+                uint32 code;
+                do
+                {
+                    std::array<uint8, 4> bytes = Trinity::Crypto::GetRandomBytes<4>();
+                    code = uint32(bytes[0]) | (uint32(bytes[1]) << 8) | (uint32(bytes[2]) << 16) | (uint32(bytes[3]) << 24);
+                } while (code >= 4294000000u);
+                code %= 1000000;
+
+                LoginDatabasePreparedStatement* codeStmt = LoginDatabase.GetPreparedStatement(LOGIN_INS_BNET_LOGIN_CODE);
+                codeStmt->setUInt32(0, accountId);
+                codeStmt->setString(1, Trinity::StringFormat("{:06}", code));
+                codeStmt->setUInt32(2, uint32(EMAIL_CODE_LIFETIME));
+                codeStmt->setString(3, session->GetRemoteIpAddress().to_string());
+                LoginDatabase.Execute(codeStmt);
+
+                body = GetAuthenticatorStep(*session, {}, "We have sent a code to your e-mail address. Please enter it.");
+            }
+            else
+                body = GetAuthenticatorStep(*session, {}, {});
+
+            TC_LOG_DEBUG("server.http.login", "[{}, Account {}, Id {}] Password accepted, asking for the {} code",
+                session->GetRemoteIpAddress().to_string(), login, accountId, emailCode ? "e-mail" : "authenticator");
+
+            context.response.set(boost::beast::http::field::content_type, "application/json;charset=utf-8");
+            context.response.body() = std::move(body);
             session->SendResponse(context);
             return;
         }
@@ -390,19 +449,313 @@ LoginRESTService::RequestHandlerResult LoginRESTService::HandlePostLogin(std::sh
         stmt->setUInt32(2, accountId);
         callback.WithPreparedCallback([session, context = std::move(context), loginTicket = std::move(loginTicket), serverM2 = std::move(serverM2)](PreparedQueryResult) mutable
         {
-            JSON::Login::LoginResult loginResult;
-            loginResult.set_authentication_state(JSON::Login::DONE);
-            loginResult.set_login_ticket(loginTicket);
-            if (serverM2)
-                loginResult.set_server_evidence_m2(*serverM2);
-
-            context.response.set(boost::beast::http::field::content_type, "application/json;charset=utf-8");
-            context.response.body() = ::JSON::Serialize(loginResult);
-            session->SendResponse(context);
+            SendLoginTicket(session, context, loginTicket, serverM2);
         }).SetNextQuery(LoginDatabase.AsyncQuery(stmt));
     }));
 
     return RequestHandlerResult::Async;
+}
+
+LoginRESTService::RequestHandlerResult LoginRESTService::HandlePostLoginAuthenticator(std::shared_ptr<LoginHttpSession> session,
+    HttpRequestContext& context) const
+{
+    LoginSessionState* state = session->GetSessionState();
+    context.response.set(boost::beast::http::field::content_type, "application/json;charset=utf-8");
+
+    auto done = [&](std::string_view errorCode, std::string_view errorMessage)
+    {
+        state->Authenticator.reset();
+
+        JSON::Login::LoginResult loginResult;
+        loginResult.set_authentication_state(JSON::Login::DONE);
+        loginResult.set_error_code(std::string(errorCode));
+        loginResult.set_error_message(std::string(errorMessage));
+        context.response.body() = ::JSON::Serialize(loginResult);
+        return RequestHandlerResult::Handled;
+    };
+
+    if (!state->Authenticator || state->Authenticator->Expiry < time(nullptr))
+        return done("AUTHENTICATOR_EXPIRED", "The time to enter the code has run out. Please log in again.");
+
+    if (IsCodeCheckLocked(state->Authenticator->AccountId))
+        return done("AUTHENTICATOR_LOCKED", "Too many wrong codes. Please try again in 15 minutes.");
+
+    std::string code;
+    JSON::Login::LoginForm form;
+    if (::JSON::Deserialize(context.request.body(), &form))
+    {
+        for (int32 i = 0; i < form.inputs_size(); ++i)
+            if (form.inputs(i).input_id() == "authenticator_input")
+                code = form.inputs(i).value();
+    }
+    else
+        TC_LOG_DEBUG("server.http.login", "[{}] Code step: the request is not a login form ({} bytes)",
+            session->GetRemoteIpAddress().to_string(), context.request.body().length());
+
+    // Codes are typed by people: spaces (as apps show them, "123 456") do not count
+    std::erase_if(code, [](char c) { return c == ' '; });
+
+    LoginSessionState::PendingAuthenticator const& pending = *state->Authenticator;
+    if (!pending.EmailCode)
+    {
+        FinishCodeCheck(session, context, CheckAuthenticatorCode(pending.AccountId, pending.Secret, code));
+        return RequestHandlerResult::Async;
+    }
+
+    // E-mail code: the row is the truth, so a code cannot be tried more than AUTHENTICATOR_MAX_WRONG_CODES times
+    // even across several logins
+    uint32 accountId = pending.AccountId;
+    LoginDatabasePreparedStatement* stmt = LoginDatabase.GetPreparedStatement(LOGIN_SEL_BNET_LOGIN_CODE);
+    stmt->setUInt32(0, accountId);
+    session->QueueQuery(LoginDatabase.AsyncQuery(stmt).WithPreparedCallback([this, session, context = std::move(context), code = std::move(code),
+        accountId](PreparedQueryResult result) mutable
+    {
+        bool codeCorrect = false;
+        if (result)
+        {
+            Field* fields = result->Fetch();
+            std::string expected = fields[0].GetString();
+            bool usable = fields[1].GetUInt32() > uint32(time(nullptr)) && fields[2].GetUInt8() < AUTHENTICATOR_MAX_WRONG_CODES;
+            codeCorrect = usable && code.length() == expected.length() && !expected.empty()
+                && CRYPTO_memcmp(code.data(), expected.data(), expected.length()) == 0;
+
+            LoginDatabasePreparedStatement* stmt;
+            if (codeCorrect || !usable || fields[2].GetUInt8() + 1 >= AUTHENTICATOR_MAX_WRONG_CODES)
+                stmt = LoginDatabase.GetPreparedStatement(LOGIN_DEL_BNET_LOGIN_CODE);
+            else
+                stmt = LoginDatabase.GetPreparedStatement(LOGIN_UPD_BNET_LOGIN_CODE_ATTEMPT);
+            stmt->setUInt32(0, accountId);
+            LoginDatabase.Execute(stmt);
+        }
+
+        FinishCodeCheck(session, context, codeCorrect);
+    }));
+
+    return RequestHandlerResult::Async;
+}
+
+void LoginRESTService::FinishCodeCheck(std::shared_ptr<LoginHttpSession> const& session, HttpRequestContext& context, bool codeCorrect) const
+{
+    LoginSessionState* state = session->GetSessionState();
+    context.response.set(boost::beast::http::field::content_type, "application/json;charset=utf-8");
+
+    if (!state->Authenticator)  // another request of the same session finished the step meanwhile
+    {
+        JSON::Login::LoginResult loginResult;
+        loginResult.set_authentication_state(JSON::Login::DONE);
+        loginResult.set_error_code("AUTHENTICATOR_EXPIRED");
+        loginResult.set_error_message("The time to enter the code has run out. Please log in again.");
+        context.response.body() = ::JSON::Serialize(loginResult);
+        session->SendResponse(context);
+        return;
+    }
+
+    LoginSessionState::PendingAuthenticator& pending = *state->Authenticator;
+    std::string ipAddress = session->GetRemoteIpAddress().to_string();
+    if (!codeCorrect)
+    {
+        TC_LOG_DEBUG("server.http.login", "[{}, Account {}, Id {}] Wrong {} code", ipAddress, pending.Login, pending.AccountId,
+            pending.EmailCode ? "e-mail" : "authenticator");
+        pending.FailedLogins = RecordWrongCredentials(ipAddress, pending.Login, pending.AccountId, pending.FailedLogins, pending.IsBanned);
+        RecordWrongCode(pending.AccountId);
+
+        if (++pending.WrongCodes >= AUTHENTICATOR_MAX_WRONG_CODES || IsCodeCheckLocked(pending.AccountId))
+        {
+            state->Authenticator.reset();
+
+            JSON::Login::LoginResult loginResult;
+            loginResult.set_authentication_state(JSON::Login::DONE);
+            loginResult.set_error_code("AUTHENTICATOR_FAILED");
+            loginResult.set_error_message("Too many wrong codes. Please try again in 15 minutes.");
+            context.response.body() = ::JSON::Serialize(loginResult);
+        }
+        else
+            context.response.body() = GetAuthenticatorStep(*session, "INVALID_AUTHENTICATOR_CODE", pending.EmailCode
+                ? "That code is not right. Please enter the code from the latest e-mail."
+                : "That code is not right. Codes change every 30 seconds: enter the one your app shows now.");
+
+        session->SendResponse(context);
+        return;
+    }
+
+    LoginSessionState::PendingAuthenticator done = std::move(pending);
+    state->Authenticator.reset();
+
+    {
+        std::scoped_lock lock(_totpStepsLock);
+        _wrongCodes.erase(done.AccountId);
+    }
+
+    TC_LOG_DEBUG("server.http.login", "[{}, Account {}, Id {}] Code accepted", ipAddress, done.Login, done.AccountId);
+
+    if (done.LoginTicket.empty() || done.LoginTicketExpiry < time(nullptr))
+        done.LoginTicket = "TC-" + ByteArrayToHexStr(Trinity::Crypto::GetRandomBytes<20>());
+
+    LoginDatabasePreparedStatement* stmt = LoginDatabase.GetPreparedStatement(LOGIN_UPD_BNET_AUTHENTICATION);
+    stmt->setString(0, done.LoginTicket);
+    stmt->setUInt32(1, time(nullptr) + _loginTicketDuration);
+    stmt->setUInt32(2, done.AccountId);
+    session->QueueQuery(LoginDatabase.AsyncQuery(stmt).WithPreparedCallback([session, context = std::move(context), loginTicket = std::move(done.LoginTicket),
+        serverM2 = std::move(done.ServerM2)](PreparedQueryResult) mutable
+    {
+        SendLoginTicket(session, context, loginTicket, serverM2);
+    }));
+}
+
+bool LoginRESTService::IsCodeCheckLocked(uint32 accountId) const
+{
+    std::scoped_lock lock(_totpStepsLock);
+    auto itr = _wrongCodes.find(accountId);
+    return itr != _wrongCodes.end() && itr->second.LockedUntil > time(nullptr);
+}
+
+void LoginRESTService::RecordWrongCode(uint32 accountId) const
+{
+    // AUTHENTICATOR_MAX_WRONG_CODES wrong codes within AUTHENTICATOR_LOCK_TIME, over any number of logins, stop code checks
+    // for the account for AUTHENTICATOR_LOCK_TIME. Without it, whoever has the password could start login after login and
+    // guess at codes without end (WrongPass.MaxCount is often 0).
+    time_t now = time(nullptr);
+    std::scoped_lock lock(_totpStepsLock);
+    WrongCodes& wrong = _wrongCodes[accountId];
+    if (wrong.Since + AUTHENTICATOR_LOCK_TIME < now)
+    {
+        wrong.Count = 0;
+        wrong.Since = now;
+    }
+    if (++wrong.Count >= AUTHENTICATOR_MAX_WRONG_CODES)
+    {
+        wrong.LockedUntil = now + AUTHENTICATOR_LOCK_TIME;
+        wrong.Count = 0;
+        wrong.Since = now;
+        TC_LOG_INFO("server.http.login", "[Id {}] {} wrong login codes: code checks locked for {} minutes", accountId,
+            uint32(AUTHENTICATOR_MAX_WRONG_CODES), uint32(AUTHENTICATOR_LOCK_TIME / MINUTE));
+    }
+}
+
+uint32 LoginRESTService::RecordWrongCredentials(std::string const& ipAddress, std::string const& login, uint32 accountId, uint32 failedLogins, bool isBanned)
+{
+    if (isBanned)
+        return failedLogins;
+
+    uint32 maxWrongPassword = uint32(sConfigMgr->GetIntDefault("WrongPass.MaxCount", 0));
+
+    if (sConfigMgr->GetBoolDefault("WrongPass.Logging", false))
+        TC_LOG_DEBUG("server.http.login", "[{}, Account {}, Id {}] Attempted to connect with wrong password!", ipAddress, login, accountId);
+
+    if (!maxWrongPassword)
+        return failedLogins;
+
+    LoginDatabaseTransaction trans = LoginDatabase.BeginTransaction();
+    LoginDatabasePreparedStatement* stmt = LoginDatabase.GetPreparedStatement(LOGIN_UPD_BNET_FAILED_LOGINS);
+    stmt->setUInt32(0, accountId);
+    trans->Append(stmt);
+
+    ++failedLogins;
+
+    TC_LOG_DEBUG("server.http.login", "MaxWrongPass : {}, failed_login : {}", maxWrongPassword, accountId);
+
+    if (failedLogins >= maxWrongPassword)
+    {
+        BanMode banType = BanMode(sConfigMgr->GetIntDefault("WrongPass.BanType", uint16(BanMode::BAN_IP)));
+        int32 banTime = sConfigMgr->GetIntDefault("WrongPass.BanTime", 600);
+
+        if (banType == BanMode::BAN_ACCOUNT)
+        {
+            stmt = LoginDatabase.GetPreparedStatement(LOGIN_INS_BNET_ACCOUNT_AUTO_BANNED);
+            stmt->setUInt32(0, accountId);
+        }
+        else
+        {
+            stmt = LoginDatabase.GetPreparedStatement(LOGIN_INS_IP_AUTO_BANNED);
+            stmt->setString(0, ipAddress);
+        }
+
+        stmt->setUInt32(1, banTime);
+        trans->Append(stmt);
+
+        stmt = LoginDatabase.GetPreparedStatement(LOGIN_UPD_BNET_RESET_FAILED_LOGINS);
+        stmt->setUInt32(0, accountId);
+        trans->Append(stmt);
+
+        failedLogins = 0;
+    }
+
+    LoginDatabase.CommitTransaction(trans);
+    return failedLogins;
+}
+
+void LoginRESTService::SendLoginTicket(std::shared_ptr<LoginHttpSession> const& session, HttpRequestContext& context, std::string const& loginTicket,
+    Optional<std::string> const& serverM2)
+{
+    JSON::Login::LoginResult loginResult;
+    loginResult.set_authentication_state(JSON::Login::DONE);
+    loginResult.set_login_ticket(loginTicket);
+    if (serverM2)
+        loginResult.set_server_evidence_m2(*serverM2);
+
+    context.response.set(boost::beast::http::field::content_type, "application/json;charset=utf-8");
+    context.response.body() = ::JSON::Serialize(loginResult);
+    session->SendResponse(context);
+}
+
+Optional<std::vector<uint8>> LoginRESTService::DecryptTotpSecret(std::vector<uint8> secret)
+{
+    // Same rule as the worldserver's ".account 2fa": stored encrypted with TOTPMasterSecret when one is set, else plain
+    auto const& masterKey = sSecretMgr->GetSecret(SECRET_TOTP_MASTER_KEY);
+    if (!masterKey.IsAvailable())
+        return {};
+    if (masterKey && !Trinity::Crypto::AEDecrypt<Trinity::Crypto::AES>(secret, *masterKey))
+        return {};
+    if (secret.empty())
+        return {};
+    return secret;
+}
+
+bool LoginRESTService::CheckAuthenticatorCode(uint32 accountId, std::vector<uint8> const& secret, std::string_view code) const
+{
+    static constexpr time_t TOTP_INTERVAL = 30;
+
+    if (code.length() != 6)
+        return false;
+
+    uint32 token = 0;
+    for (char c : code)
+    {
+        if (c < '0' || c > '9')
+            return false;
+        token = token * 10 + uint32(c - '0');
+    }
+
+    // The current 30-second step and one on either side for clock drift, as TOTP::ValidateToken allows
+    time_t now = time(nullptr);
+    for (time_t offset : { time_t(0), -TOTP_INTERVAL, TOTP_INTERVAL })
+    {
+        if (Trinity::Crypto::TOTP::GenerateToken(secret, now + offset) != token)
+            continue;
+
+        // A code that was already used (seen on the wire, or typed twice) does not log in again
+        int64 step = int64((now + offset) / TOTP_INTERVAL);
+        std::scoped_lock lock(_totpStepsLock);
+        int64& lastStep = _lastTotpStep[accountId];
+        if (step <= lastStep)
+            return false;
+        lastStep = step;
+        return true;
+    }
+
+    return false;
+}
+
+std::string LoginRESTService::GetAuthenticatorStep(LoginHttpSession const& session, std::string_view errorCode, std::string_view errorMessage) const
+{
+    // Built by hand: the client reads "next_url" in this state, which the LoginResult message does not have.
+    // errorCode and errorMessage are fixed texts from this file (no characters that need escaping).
+    std::string json = Trinity::StringFormat(R"({{"authentication_state":"AUTHENTICATOR","next_url":"http{}://{}:{}/bnetserver/login/authenticator/")",
+        !SslContext::UsesDevWildcardCertificate() ? "s" : "", GetHostnameForClient(session.GetRemoteIpAddress()), _port);
+    if (!errorCode.empty())
+        json += Trinity::StringFormat(R"(,"error_code":"{}","error_message":"{}")", errorCode, errorMessage);
+    json += '}';
+    return json;
 }
 
 LoginRESTService::RequestHandlerResult LoginRESTService::HandlePostLoginSrpChallenge(std::shared_ptr<LoginHttpSession> session, HttpRequestContext& context)

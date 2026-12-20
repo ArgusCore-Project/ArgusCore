@@ -21,13 +21,36 @@
 #include "AsyncCallbackProcessor.h"
 #include "BaseHttpSocket.h"
 #include "DatabaseEnvFwd.h"
+#include "Optional.h"
 #include "SRP6.h"
+#include <ctime>
+#include <string>
+#include <vector>
 
 namespace Battlenet
 {
 struct LoginSessionState : public Trinity::Net::Http::SessionState
 {
     std::unique_ptr<Trinity::Crypto::SRP::BnetSRP6Base> Srp;
+
+    // A login whose password was right and that still owes its second factor (LoginREST.TwoFactor): the code of the
+    // account's authenticator app, or the one sent to its e-mail address
+    struct PendingAuthenticator
+    {
+        uint32 AccountId = 0;
+        std::string Login;
+        bool EmailCode = false;                 // the code is in battlenet_account_login_codes, not from an app
+        std::vector<uint8> Secret;              // TOTP secret, decrypted (authenticator app only)
+        std::string LoginTicket;                // the account's ticket when the password was checked, reused while valid
+        uint32 LoginTicketExpiry = 0;
+        uint32 FailedLogins = 0;
+        bool IsBanned = false;
+        Optional<std::string> ServerM2;         // SRP server evidence, sent with the ticket
+        time_t Expiry = 0;
+        uint8 WrongCodes = 0;
+    };
+
+    Optional<PendingAuthenticator> Authenticator;
 };
 
 class LoginHttpSession : public Trinity::Net::Http::AbstractSocket, public std::enable_shared_from_this<LoginHttpSession>

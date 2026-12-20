@@ -21,6 +21,8 @@
 #include "HttpService.h"
 #include "Login.pb.h"
 #include "LoginHttpSession.h"
+#include <mutex>
+#include <unordered_map>
 
 namespace Battlenet
 {
@@ -51,7 +53,7 @@ public:
     using HttpRequestContext = Trinity::Net::Http::RequestContext;
     using HttpSessionState = Trinity::Net::Http::SessionState;
 
-    LoginRESTService() : HttpService("login"), _port(0), _firstLocalAddressIndex(0), _loginTicketDuration(0) { }
+    LoginRESTService() : HttpService("login"), _port(0), _firstLocalAddressIndex(0), _loginTicketDuration(0), _twoFactor(true) { }
 
     static LoginRESTService& Instance();
 
@@ -71,6 +73,7 @@ private:
     RequestHandlerResult HandleGetPortal(std::shared_ptr<LoginHttpSession> session, HttpRequestContext& context) const;
 
     RequestHandlerResult HandlePostLogin(std::shared_ptr<LoginHttpSession> session, HttpRequestContext& context) const;
+    RequestHandlerResult HandlePostLoginAuthenticator(std::shared_ptr<LoginHttpSession> session, HttpRequestContext& context) const;
     static RequestHandlerResult HandlePostLoginSrpChallenge(std::shared_ptr<LoginHttpSession> session, HttpRequestContext& context);
     RequestHandlerResult HandlePostRefreshLoginTicket(std::shared_ptr<LoginHttpSession> session, HttpRequestContext& context) const;
 
@@ -78,6 +81,18 @@ private:
         std::string const& username, Trinity::Crypto::SRP::Salt const& salt, Trinity::Crypto::SRP::Verifier const& verifier);
 
     void MigrateLegacyPasswordHashes() const;
+
+    static uint32 RecordWrongCredentials(std::string const& ipAddress, std::string const& login, uint32 accountId, uint32 failedLogins, bool isBanned);
+    static void SendLoginTicket(std::shared_ptr<LoginHttpSession> const& session, HttpRequestContext& context, std::string const& loginTicket,
+        Optional<std::string> const& serverM2);
+
+    // Second-factor step of the login (authenticator app or e-mail code), LoginREST.TwoFactor
+    static Optional<std::vector<uint8>> DecryptTotpSecret(std::vector<uint8> secret);
+    bool CheckAuthenticatorCode(uint32 accountId, std::vector<uint8> const& secret, std::string_view code) const;
+    void FinishCodeCheck(std::shared_ptr<LoginHttpSession> const& session, HttpRequestContext& context, bool codeCorrect) const;
+    std::string GetAuthenticatorStep(LoginHttpSession const& session, std::string_view errorCode, std::string_view errorMessage) const;
+    bool IsCodeCheckLocked(uint32 accountId) const;
+    void RecordWrongCode(uint32 accountId) const;
 
     JSON::Login::FormInputs _formInputs;
     std::string _bindIP;
@@ -87,6 +102,11 @@ private:
     std::vector<boost::asio::ip::address> _addresses;
     std::size_t _firstLocalAddressIndex; // index inside _addresses where the first local address can be found
     uint32 _loginTicketDuration;
+    bool _twoFactor;                                        // LoginREST.TwoFactor
+    mutable std::mutex _totpStepsLock;
+    mutable std::unordered_map<uint32, int64> _lastTotpStep;   // per Battle.net account: a code is accepted only once
+    struct WrongCodes { uint8 Count = 0; time_t Since = 0; time_t LockedUntil = 0; };
+    mutable std::unordered_map<uint32, WrongCodes> _wrongCodes;  // per Battle.net account, across logins; same lock
     bool _proxyProtocolEnabled = false;
 };
 }

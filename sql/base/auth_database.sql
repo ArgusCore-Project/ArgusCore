@@ -387,6 +387,35 @@ LOCK TABLES `battlenet_account_toys` WRITE;
 UNLOCK TABLES;
 
 --
+-- Table structure for table `battlenet_account_login_codes`
+--
+
+DROP TABLE IF EXISTS `battlenet_account_login_codes`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `battlenet_account_login_codes` (
+  `id` int unsigned NOT NULL COMMENT 'battlenet_accounts.id',
+  `code` char(6) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created` int unsigned NOT NULL,
+  `expiry` int unsigned NOT NULL,
+  `attempts` tinyint unsigned NOT NULL DEFAULT '0' COMMENT 'wrong codes entered for this code',
+  `sent` tinyint unsigned NOT NULL DEFAULT '0' COMMENT '0 waiting for the mailer, 1 sent, 2 could not be sent',
+  `ip` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '' COMMENT 'where the login came from, named in the mail',
+  PRIMARY KEY (`id`),
+  KEY `idx_sent` (`sent`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Login codes sent by e-mail (two-factor login)';
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `battlenet_account_login_codes`
+--
+
+LOCK TABLES `battlenet_account_login_codes` WRITE;
+/*!40000 ALTER TABLE `battlenet_account_login_codes` DISABLE KEYS */;
+/*!40000 ALTER TABLE `battlenet_account_login_codes` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `battlenet_accounts`
 --
 
@@ -411,6 +440,7 @@ CREATE TABLE `battlenet_accounts` (
   `LastCharacterUndelete` int unsigned NOT NULL DEFAULT '0',
   `LoginTicket` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `LoginTicketExpiry` int unsigned DEFAULT NULL,
+  `two_factor_email` tinyint unsigned NOT NULL DEFAULT '0' COMMENT '1 = login asks for a code sent by e-mail',
   PRIMARY KEY (`id`),
   KEY `idx_email` (`email`),
   KEY `idx_login_ticket` (`LoginTicket`)
@@ -2530,7 +2560,8 @@ INSERT INTO `updates` VALUES
 ('2024_11_11_00_auth.sql','F47CDFB857DB4105306739AF4FBBB3C92CA43363','RELEASED','2024-11-11 13:34:09',0),
 ('2024_11_12_00_auth.sql','5A236A557291758C0F2C46FDEC02692E7C53F751','RELEASED','2024-11-12 11:42:13',0),
 ('2025_06_05_02_auth.sql','C2B67F688AC54CF6994F4709D0ECE692C968F346','RELEASED','2025-06-05 16:22:53',0),
-('2026_12_09_00_auth.sql','618FA0A0102FD1BC2B96EB4649D8C72DE4CE8D91','RELEASED','2026-12-10 18:11:34',0);
+('2026_12_09_00_auth.sql','618FA0A0102FD1BC2B96EB4649D8C72DE4CE8D91','RELEASED','2026-12-10 18:11:34',0),
+('2026_12_17_00_auth.sql','58E941B7B48DFE064E51CDB930FDD4A941C7EFC2','RELEASED','2026-12-17 23:30:00',0);
 /*!40000 ALTER TABLE `updates` ENABLE KEYS */;
 UNLOCK TABLES;
 

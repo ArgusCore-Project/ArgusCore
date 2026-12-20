@@ -140,6 +140,10 @@ public:
                 stmt->setBinary(0, pair.first->second);
                 stmt->setUInt32(1, accountId);
                 LoginDatabase.Execute(stmt);
+                // A login ticket from before (password alone) must not keep working
+                stmt = LoginDatabase.GetPreparedStatement(LOGIN_UPD_BNET_CLEAR_LOGIN_TICKET);
+                stmt->setUInt32(0, accountId);
+                LoginDatabase.Execute(stmt);
                 suggestions.erase(pair.first);
                 handler->GetSession()->SetAccountSecured(true);     // the backpack follows at the next login
                 handler->SendSysMessage(LANG_2FA_SETUP_COMPLETE);
@@ -905,6 +909,10 @@ public:
         LoginDatabasePreparedStatement* stmt = LoginDatabase.GetPreparedStatement(LOGIN_UPD_ACCOUNT_TOTP_SECRET);
         stmt->setBinary(0, std::move(*decoded));
         stmt->setUInt32(1, targetAccountId);
+        LoginDatabase.Execute(stmt);
+        // A login ticket from before (password alone) must not keep working
+        stmt = LoginDatabase.GetPreparedStatement(LOGIN_UPD_BNET_CLEAR_LOGIN_TICKET);
+        stmt->setUInt32(0, targetAccountId);
         LoginDatabase.Execute(stmt);
         handler->PSendSysMessage(LANG_2FA_SECRET_SET_COMPLETE, accountName.c_str());
         return true;

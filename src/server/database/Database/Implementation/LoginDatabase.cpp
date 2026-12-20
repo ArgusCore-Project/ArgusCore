@@ -121,7 +121,26 @@ void LoginDatabaseConnection::DoPrepareStatements()
 #define BnetAccountInfo "ba.id AS bnet_account_id, UPPER(ba.email), ba.locked, ba.lock_country, ba.last_ip, ba.LoginTicketExpiry, bab.unbandate > UNIX_TIMESTAMP() OR bab.unbandate = bab.bandate AS is_bnet_banned, bab.unbandate = bab.bandate AS is_bnet_permanently_banned"
 #define BnetGameAccountInfo "a.id AS account_id, a.username, ab.unbandate AS account_unbandate, ab.unbandate = ab.bandate AS is_banned, aa.SecurityLevel"
 
-    PrepareStatement(LOGIN_SEL_BNET_AUTHENTICATION, "SELECT ba.id, ba.srp_version, COALESCE(ba.salt, 0x0000000000000000000000000000000000000000000000000000000000000000), ba.verifier, ba.failed_logins, ba.LoginTicket, ba.LoginTicketExpiry, bab.unbandate > UNIX_TIMESTAMP() OR bab.unbandate = bab.bandate FROM battlenet_accounts ba LEFT JOIN battlenet_account_bans bab ON ba.id = bab.id WHERE email = ?", CONNECTION_ASYNC);
+    PrepareStatement(LOGIN_SEL_BNET_AUTHENTICATION, "SELECT ba.id, ba.srp_version, "
+        "COALESCE(ba.salt, 0x0000000000000000000000000000000000000000000000000000000000000000), ba.verifier, ba.failed_logins, "
+        "ba.LoginTicket, ba.LoginTicketExpiry, bab.unbandate > UNIX_TIMESTAMP() OR bab.unbandate = bab.bandate, "
+        "(SELECT a.totp_secret FROM account a WHERE a.battlenet_account = ba.id AND a.totp_secret IS NOT NULL ORDER BY a.battlenet_index LIMIT 1), "
+        "ba.two_factor_email FROM battlenet_accounts ba LEFT JOIN battlenet_account_bans bab ON ba.id = bab.id WHERE email = ?", CONNECTION_ASYNC);
+    // E-mail login code: a login within a minute of the last code (still valid) keeps that code and does not mail again
+    PrepareStatement(LOGIN_INS_BNET_LOGIN_CODE, "INSERT INTO battlenet_account_login_codes (id, code, created, expiry, attempts, sent, ip) "
+        "VALUES (?, ?, UNIX_TIMESTAMP(), UNIX_TIMESTAMP() + ?, 0, 0, ?) ON DUPLICATE KEY UPDATE "
+        "code = IF(created + 60 > UNIX_TIMESTAMP() AND expiry > UNIX_TIMESTAMP(), code, VALUES(code)), "
+        "sent = IF(created + 60 > UNIX_TIMESTAMP() AND expiry > UNIX_TIMESTAMP(), sent, 0), "
+        "attempts = IF(created + 60 > UNIX_TIMESTAMP() AND expiry > UNIX_TIMESTAMP(), attempts, 0), "
+        "ip = IF(created + 60 > UNIX_TIMESTAMP() AND expiry > UNIX_TIMESTAMP(), ip, VALUES(ip)), "
+        "created = IF(created + 60 > UNIX_TIMESTAMP() AND expiry > UNIX_TIMESTAMP(), created, VALUES(created)), "
+        "expiry = IF(created = VALUES(created), VALUES(expiry), expiry)", CONNECTION_ASYNC);
+    PrepareStatement(LOGIN_SEL_BNET_LOGIN_CODE, "SELECT code, expiry, attempts FROM battlenet_account_login_codes WHERE id = ?", CONNECTION_ASYNC);
+    PrepareStatement(LOGIN_UPD_BNET_LOGIN_CODE_ATTEMPT, "UPDATE battlenet_account_login_codes SET attempts = attempts + 1 WHERE id = ?", CONNECTION_ASYNC);
+    PrepareStatement(LOGIN_DEL_BNET_LOGIN_CODE, "DELETE FROM battlenet_account_login_codes WHERE id = ?", CONNECTION_ASYNC);
+    // By game account id: every login ticket of its Battle.net account stops working (second factor or password changed)
+    PrepareStatement(LOGIN_UPD_BNET_CLEAR_LOGIN_TICKET, "UPDATE battlenet_accounts ba JOIN account a ON a.battlenet_account = ba.id "
+        "SET ba.LoginTicket = NULL, ba.LoginTicketExpiry = NULL WHERE a.id = ?", CONNECTION_ASYNC);
     PrepareStatement(LOGIN_UPD_BNET_AUTHENTICATION, "UPDATE battlenet_accounts SET LoginTicket = ?, LoginTicketExpiry = ? WHERE id = ?", CONNECTION_ASYNC);
     PrepareStatement(LOGIN_SEL_BNET_EXISTING_AUTHENTICATION, "SELECT LoginTicketExpiry FROM battlenet_accounts WHERE LoginTicket = ?", CONNECTION_ASYNC);
     PrepareStatement(LOGIN_SEL_BNET_EXISTING_AUTHENTICATION_BY_ID, "SELECT LoginTicket FROM battlenet_accounts WHERE id = ?", CONNECTION_ASYNC);
