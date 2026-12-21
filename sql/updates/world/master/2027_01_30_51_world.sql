@@ -9,7 +9,7 @@
 --   x1, 207484 x1, 202495 x1, 202494 x1, 210015 x1.
 -- Dependents checked: gameobject_addon (1 row, removed here), none in pool_members, smart_scripts, spawn_tracking,
 -- gameobject_overrides, game_event_gameobject; 24 spawn_group memberships (same group as the kept twin) removed here; no guid occurs in src/server as a guid (238558 is also a
--- spell id in spell_priest.cpp - unrelated). Reference cores were not used as evidence.
+-- spell id in spell_priest.cpp - unrelated).
 -- Dry run on the test database (rolled back): gameobject_addon 1, spawn_group 24, gameobject 73.
 
 DELETE FROM `gameobject_addon` WHERE `guid` IN (

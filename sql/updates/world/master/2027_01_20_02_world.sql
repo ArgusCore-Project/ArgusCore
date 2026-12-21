@@ -2,7 +2,7 @@
 
 -- Crashing Storm: 210797 EFFECT_0 is SPELL_EFFECT_CREATE_AREATRIGGER with MiscValue 6826.
 -- Voodoo Totem:   196935 EFFECT_0 is SPELL_AURA_AREA_TRIGGER with MiscValue 7108.
--- Rows of the DestinyCore and AshamaneCore world dumps (identical in both):
+-- 7.3.5 sniffed rows:
 --   spell_areatrigger    (SpellMiscId 6826, AreaTriggerId 11353, no curves, TimeToTarget 0, TimeToTargetScale 0, VerifiedBuild 26365)
 --   areatrigger_template (Id 11353, Type 4 = cylinder, Flags 0, Data 8 / 8 / 4 / 4 / 0.3 / 0.3, VerifiedBuild 26365)
 --   spell_areatrigger    (SpellMiscId 7108, AreaTriggerId 11577, no curves, TimeToTarget 0, TimeToTargetScale 0, VerifiedBuild 26365)
@@ -20,8 +20,8 @@ INSERT IGNORE INTO `areatrigger_create_properties` (`Id`, `IsCustom`, `AreaTrigg
 UPDATE `areatrigger_create_properties` SET `ScriptName` = 'areatrigger_sha_crashing_storm' WHERE `Id` = 6826 AND `IsCustom` = 0 AND `ScriptName` = '';
 UPDATE `areatrigger_create_properties` SET `ScriptName` = 'areatrigger_sha_voodoo_totem' WHERE `Id` = 7108 AND `IsCustom` = 0 AND `ScriptName` = '';
 
--- Totems that had no AI and therefore never cast anything (pet_shaman.cpp). Both reference dumps bind an AI to each of
--- these creature entries (all but the Storm Totem, whose aura they left out).
+-- Totems that had no AI and therefore never cast anything (pet_shaman.cpp). Each of these creature
+-- entries is bound to its AI.
 UPDATE `creature_template` SET `ScriptName` = 'npc_pet_shaman_healing_tide_totem' WHERE `entry` = 59764;          -- Healing Tide Totem
 UPDATE `creature_template` SET `ScriptName` = 'npc_pet_shaman_earthgrab_totem' WHERE `entry` = 60561;             -- Earthgrab Totem
 UPDATE `creature_template` SET `ScriptName` = 'npc_pet_shaman_lightning_surge_totem' WHERE `entry` = 61245;       -- Lightning Surge Totem

@@ -14,7 +14,7 @@ DROP PROCEDURE IF EXISTS gameobject_addon_flags_2026_11_30_15;
 
 -- Dalaran over Deadwind Pass (246854, map 0) is map-wide: a player on In the Blink of an Eye (44663) already has the
 -- city at their client in Stormwind, so they land on it after the Portal to Dalaran instead of falling through while
--- it is sent from 533 yd. The spawn is taken from the gameobject table (20405464 in the reference dumps).
+-- it is sent from 533 yd. The spawn is taken from the gameobject table.
 INSERT INTO `gameobject_addon` (`guid`, `Flags`)
 SELECT `guid`, 1 FROM `gameobject` WHERE `id` = 246854 AND `map` = 0
 ON DUPLICATE KEY UPDATE `Flags` = 1;

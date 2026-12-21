@@ -101,7 +101,7 @@ enum Misc
 
 float const SEED_TRIGGER_DISTANCE = 7.0f;
 
-// Chaos Portal spawns of the 4.3.4 TDB (map 644). Only used when the world database has no Chaos Portal near Setesh.
+// 4.3.4 Chaos Portal spawns (map 644). Only used when the world database has no Chaos Portal near Setesh.
 Position const ChaosPortalPositions[MAX_CHAOS_PORTALS] =
 {
     { -469.127f,  -8.63021f, 343.984f, 2.40855f  },

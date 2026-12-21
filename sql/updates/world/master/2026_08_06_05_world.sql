@@ -1,4 +1,4 @@
--- creature_loot_template had ~180 "unused"/"does not exist" errors. Checking against AshamaneCore
+-- creature_loot_template had ~180 "unused"/"does not exist" errors. Checking them
 -- revealed several distinct causes:
 --
 -- 1. Most of the flagged raid bosses (Onyxia, Kel'Thuzad, The Lich King, Sindragosa, Sartharion,
@@ -11,12 +11,12 @@
 --    Stormpike faction guards, etc.) had NO creature_template_difficulty row at all in ArgusCore
 --    for ANY difficulty. This isn't just a loot bug - Creature::SelectLevel() reads
 --    CreatureDifficulty::MinLevel/MaxLevel as the *only* source of a creature's level, so these
---    were very likely spawning at level 0. Restored from AshamaneCore's data (which keeps
+--    were very likely spawning at level 0. Restored from older data (which keeps
 --    minlevel/maxlevel/lootid merged directly on creature_template, an older pre-split schema).
---    AshamaneCore's minlevel/maxlevel are frequently negative or zero (an old "relative to player
+--    Its minlevel/maxlevel are frequently negative or zero (an old "relative to player
 --    level" convention with no direct equivalent in ArgusCore's LevelScaling* fields) - translated
 --    using the exact precedent already established elsewhere in this same DB (e.g. entry 13440
---    "Frostwolf Wolf Rider": AshamaneCore minlevel=-2 -> ArgusCore's own already-correct
+--    "Frostwolf Wolf Rider": old minlevel=-2 -> ArgusCore's own already-correct
 --    MinLevel=1, MaxLevel=1, LevelScaling*=0): any non-positive minlevel/maxlevel pair becomes
 --    MinLevel=1, MaxLevel=1 here too. HealthModifier/ManaModifier/ArmorModifier/DamageModifier/
 --    LootID/PickPocketLootID/SkinLootID/GoldMin/GoldMax are carried over directly since those are
@@ -25,8 +25,8 @@
 --    IMPORTANT: 17 of the originally-flagged entries (74351, 74353, 74363, 74380, 74382, 74980,
 --    74983, 75058, 75135, 75285, 75286, 76036, 76037, 76038, 76039, 77232, 100003 - "Twilight
 --    Highlands"-flavor trash) already have a correct, Legion-native creature_template_difficulty
---    row in ArgusCore (real LevelScalingMin/Max, VerifiedBuild=26365) that AshamaneCore's older
---    schema has no equivalent for - those are NOT touched here (AshamaneCore also shows lootid=0
+--    row in ArgusCore (real LevelScalingMin/Max, VerifiedBuild=26365) that the older
+--    schema has no equivalent for - those are NOT touched here (the older data also shows lootid=0
 --    for all of them, so there is nothing to fix for those specifically anyway).
 INSERT INTO `creature_template_difficulty` (Entry, DifficultyID, MinLevel, MaxLevel, HealthModifier, ManaModifier, ArmorModifier, DamageModifier, LootID, PickPocketLootID, SkinLootID, GoldMin, GoldMax) VALUES (10981,0,1,1,1.02,1,1,1,10981,0,10981,122,122);
 INSERT INTO `creature_template_difficulty` (Entry, DifficultyID, MinLevel, MaxLevel, HealthModifier, ManaModifier, ArmorModifier, DamageModifier, LootID, PickPocketLootID, SkinLootID, GoldMin, GoldMax) VALUES (10986,0,1,1,1.3,1,1,1,10986,0,0,0,0);
@@ -106,9 +106,9 @@ UPDATE `creature_template_difficulty` SET LootID = 47146 WHERE Entry = 47146 AND
 UPDATE `creature_template_difficulty` SET LootID = 61408 WHERE Entry = 61408 AND DifficultyID IN (0) AND LootID = 0;
 
 -- Creatures 39363 ("Chip Endale") and 43325 ("Rockjaw Fungus-Flinger") reference a loot table at
--- their own entry (the standard convention, confirmed via AshamaneCore) that had zero rows in
--- ArgusCore - not a linkage bug, the actual loot content was missing entirely. Restored from
--- AshamaneCore's real data (132 rows for 39363, 13 for 43325).
+-- their own entry (the standard convention) that had zero rows in
+-- ArgusCore - not a linkage bug, the actual loot content was missing entirely. Restored
+-- (132 rows for 39363, 13 for 43325).
 INSERT INTO `creature_loot_template` (Entry, ItemType, Item, Chance, QuestRequired, LootMode, GroupId, MinCount, MaxCount) VALUES (39363,0,414,21.5686,0,1,0,1,1);
 INSERT INTO `creature_loot_template` (Entry, ItemType, Item, Chance, QuestRequired, LootMode, GroupId, MinCount, MaxCount) VALUES (39363,0,727,0.1,0,1,0,1,1);
 INSERT INTO `creature_loot_template` (Entry, ItemType, Item, Chance, QuestRequired, LootMode, GroupId, MinCount, MaxCount) VALUES (39363,0,818,0.5697,0,1,0,1,1);

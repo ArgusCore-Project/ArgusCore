@@ -442,7 +442,7 @@ struct boss_anshal : public boss_conclave_of_wind_councillor
         {
             case EVENT_SOOTHING_BREEZE:
             {
-                // Forget the creepers that are gone (the reference erased from the set while iterating it)
+                // Forget the creepers that are gone (without erasing from the set while iterating it)
                 for (auto itr = _ravenousCreeperGUIDs.begin(); itr != _ravenousCreeperGUIDs.end();)
                 {
                     if (!ObjectAccessor::GetCreature(*me, *itr))

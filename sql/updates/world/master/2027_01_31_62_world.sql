@@ -2,16 +2,15 @@
 --
 -- What was wrong: these vendor templates have no `npc_vendor` row at all (Dalaran, the class halls, the Broken Isles,
 -- Argus), so their vendor window is empty.
--- Source: AshamaneCore ADB_world_735.02 `npc_vendor`; DestinyCore DB_world_735.02 has the identical rows for every one of
--- these entries (0 disagreements).
+-- Source: 7.3.5 `npc_vendor` data, cross-checked between two sources (0 disagreements).
 -- Column mapping: entry, slot, item, maxcount, incrtime, ExtendedCost, type, BonusListIDs, PlayerConditionID,
--- IgnoreFiltering, VerifiedBuild are taken 1:1; the references' OverrideGoldCost has no column here and is dropped
+-- IgnoreFiltering, VerifiedBuild are taken 1:1; the source's OverrideGoldCost has no column here and is dropped
 -- (4 imported rows had a value other than -1).
--- Evidence independent of the two cores, per row (6024 rows):
+-- Evidence independent of the source, per row (6024 rows):
 --   * 296 rows carry a sniffed 7.x VerifiedBuild (22000-26972);
---   * 5728 rows have VerifiedBuild 0 in the references (hand-entered there) and are taken because the item (by its
+--   * 5728 rows have VerifiedBuild 0 in the source (hand-entered there) and are taken because the item (by its
 --     7.3.5 ItemSparse / CurrencyTypes name) is listed on that NPC's page on warcraft.wiki.gg.
--- Left out: 1552 reference rows with neither kind of evidence (54 vendors get no stock at all for that reason: listed in
+-- Left out: 1552 source rows with neither kind of evidence (54 vendors get no stock at all for that reason: listed in
 -- the import report); vendors that already have rows here are not touched.
 -- Validated: every item is in 7.3.5 ItemSparse (type 1) or CurrencyTypes (type 2), every ExtendedCost in ItemExtendedCost,
 -- every PlayerConditionID in PlayerCondition, every creature template exists here; rolled-back dry run on the test database.

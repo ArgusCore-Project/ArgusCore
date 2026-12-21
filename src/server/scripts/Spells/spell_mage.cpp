@@ -1010,9 +1010,8 @@ class spell_mage_cauterize_AuraScript : public AuraScript
 // NOTE: ArgusCore previously used spell 278310 for "Chain Reaction", cast explicitly from
 // spell_mage_ice_lance on a frozen-target hit gated behind a separate "dummy" marker aura
 // (278309) - that ID and structure match modern retail's redesigned version of this talent, not
-// Legion 7.3.5's. Corrected to the Legion-era spell id (195419, confirmed against an
-// independent Legion 7.3.5 reference) and the self-sufficient aura structure it actually uses
-// there; the explicit
+// Legion 7.3.5's. Corrected to the Legion-era spell id (195419) and the self-sufficient aura structure it actually
+// uses there; the explicit
 // cast-from-Ice-Lance code and the now-unused dummy marker were removed accordingly.
 class spell_mage_chain_reaction : public AuraScript
 {
@@ -1029,9 +1028,8 @@ class spell_mage_chain_reaction : public AuraScript
 };
 
 // 195345 - Frozen Veins (Frost artifact trait): Frostbolt casts reduce Icy Veins' cooldown.
-// Confirmed via two independent reference sources. `SpellHistory::ModifyCooldown` needs a
-// `Milliseconds` argument (documented gotcha in this project's own CLAUDE.md) - the
-// reference's raw `aurEff->GetAmount()` int would fail to compile without the wrap.
+// `SpellHistory::ModifyCooldown` needs a `Milliseconds` argument (documented gotcha in this
+// project's own CLAUDE.md) - a raw `aurEff->GetAmount()` int would fail to compile without the wrap.
 class spell_mage_frozen_veins : public AuraScript
 {
     bool Validate(SpellInfo const* /*spellInfo*/) override
@@ -1621,8 +1619,8 @@ class spell_mage_frostbolt : public SpellScript
 // AreaTrigger Create Properties - 8661
 // The orb itself: travels up to $s1 yards forward and pulses its damage spell (84721) twice a second ("up to
 // ${20*$84721s2} damage" over its 10 sec). "Grants 1 charge of Fingers of Frost when it first damages an enemy",
-// after which it slows down. The travel times (40 yards in 4 sec, 8 sec once it has found a target) are those
-// both reference cores use.
+// after which it slows down. The travel times are 40 yards in 4 sec, 8 sec once it has
+// found a target.
 struct at_mage_frozen_orb : AreaTriggerAI
 {
     at_mage_frozen_orb(AreaTrigger* areatrigger) : AreaTriggerAI(areatrigger), _tickTimer(TICK_PERIOD), _firstDamageDone(false) { }
@@ -1820,9 +1818,8 @@ struct at_mage_meteor_burn : AreaTriggerAI
 
 // 45438 - Ice Block: applies Hypothermia on activation (long-standing anti-spam debuff,
 // relevant since Cold Snap above can reset Ice Block's cooldown), and converts into Ice
-// Barrier on removal if the Glacial Insulation talent is active. Confirmed via two independent
-// reference sources (identical implementations). Neither reference implements any explicit
-// cast-blocking check for Hypothermia itself - relies on the debuff's own DB2 data, matching
+// Barrier on removal if the Glacial Insulation talent is active. There is no explicit
+// cast-blocking check for Hypothermia itself - it relies on the debuff's own DB2 data, matching
 // this project's established pattern of data-driven mechanics needing no script at all.
 class spell_mage_ice_block : public AuraScript
 {
@@ -2000,7 +1997,7 @@ static int32 TakeIcicle(Unit* mage, uint32 slot)
 }
 
 // Black Ice (Frost artifact trait, 195615): "Ebonchill has a chance to empower Icicles, increasing damage done by
-// $s1%." The chance is not in the client data; 20% is what both reference cores use.
+// $s1%." The chance is not in the client data; 20% is used.
 static void LaunchIcicle(Unit* mage, Unit* target, uint32 slot)
 {
     int32 damage = TakeIcicle(mage, slot);
@@ -2036,7 +2033,7 @@ static void StoreIcicle(Unit* mage, Unit* target, int32 damage)
 
 // 76613 - Mastery: Icicles
 // Ice Nine (Frost artifact trait, 214664): "Frostbolt has a chance to generate $s1 Icicles." As for Black Ice, the
-// chance is not in the client data and 20% is what both reference cores use.
+// chance is not in the client data and 20% is used.
 class spell_mage_mastery_icicles : public AuraScript
 {
     bool Validate(SpellInfo const* /*spellInfo*/) override
@@ -2339,10 +2336,7 @@ class spell_mage_ice_lance : public SpellScript
 };
 
 // 113092 - Frost Bomb (damage): explicit target takes more damage than the splash targets.
-// The exact 1.84275/1.15128 spell-power ratios are ported verbatim from the reference -
-// unlike most hardcoded-formula cases this project is cautious about, these match to 5
-// decimal places across two independently-written reference cores, which is corroboration
-// for genuine data rather than a shared guess.
+// The exact 1.84275/1.15128 spell-power ratios are hardcoded.
 class spell_mage_frost_bomb_damage : public SpellScript
 {
     void HandleDamage(SpellEffIndex /*effIndex*/)

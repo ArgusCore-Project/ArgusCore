@@ -2,8 +2,8 @@
 --
 -- What was wrong: these rows (VerifiedBuild 0) were placed by hand or from map pins, a few yards off the real spawn.
 --
--- Source and Legion evidence: for each row a spawn of the same entry on the same map within 5 yards exists in the
--- AshamaneCore 7.3.5 world dump (the DestinyCore dump has the same rows) with a sniffed Legion VerifiedBuild
+-- Source and Legion evidence: for each row a spawn of the same entry on the same map within 5 yards exists in
+-- sniffed data with a Legion VerifiedBuild
 -- (22423: 41, 22810: 18, 26972: 1; Legion builds 7.0.3 to 7.3.5, none later than 26972). Each sniffed point is used once, and only
 -- where no other spawn of ours already stands on it. Position, orientation are taken from the sniff; guid, phase,
 -- difficulty, scripts and everything else stay ours. The comment on each line is: entry name, distance moved in yards,

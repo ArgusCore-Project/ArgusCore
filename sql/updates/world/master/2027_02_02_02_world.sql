@@ -11,7 +11,7 @@
 --   41541 A Beastly Expedition - 107317 and 107973 Emmarel Shadewarden (102478 was already there)
 --   41734 Taran Zhu 104984, 41735 The Monkey King 102902, 41736 Angus Ironfist 105046, 41737 Hiro 105058,
 --   41738 Sylara Steelsong 105056, 41748 Ritssyn Flamescowl 104795, 41750 Calydus 101097 (the "Champion:" quests)
---   41739 Champion: Aegira - 105226 Aegira (the reference dumps name the other copy, 102855, which is only a turn-in)
+--   41739 Champion: Aegira - 105226 Aegira (not the other copy, 102855, which is only a turn-in)
 DELETE FROM `creature_queststarter` WHERE (`id`, `quest`) IN
 ((100812, 40623), (100812, 40838), (100812, 40934), (100812, 40986), (100812, 41155), (98013, 40650), (101004, 40661), (101927, 40815),
  (102196, 40876), (107317, 40957), (102574, 40958), (102940, 40958), (100873, 40982), (101513, 40996), (102594, 40996),

@@ -1904,7 +1904,7 @@ class spell_soo_klaxxi_toxic_injection : public SpellScript
         return ValidateSpellInfo({ SPELL_TOXIN_BLUE, SPELL_TOXIN_RED, SPELL_TOXIN_YELLOW });
     }
 
-    // every player gets a toxin, red, yellow and blue in a 5:3:2 ratio (the reference's 10 and 25 player counts)
+    // every player gets a toxin, red, yellow and blue in a 5:3:2 ratio (the 10 and 25 player counts)
     void FilterTargets(std::list<WorldObject*>& targets)
     {
         targets.remove_if([](WorldObject const* object) { return !object->IsPlayer(); });

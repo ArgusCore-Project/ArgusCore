@@ -27,7 +27,7 @@ UPDATE `creature_template` SET `ScriptName`='npc_hour_of_twilight_water_shell' W
 -- Trash
 UPDATE `creature_template` SET `ScriptName`='npc_hour_of_twilight_trash' WHERE `entry` IN (54555, 55559, 55106, 55107, 55109, 55111, 55112, 54632, 54633, 54686);
 
--- Spell scripts (also drop the names the 7.3.5 reference core used for these spells)
+-- Spell scripts (also drop older script names for these spells)
 DELETE FROM `spell_script_names` WHERE (`spell_id`, `ScriptName`) IN (
 (102480, 'spell_icy_boulder'),
 (102726, 'spell_mark_of_silence'),

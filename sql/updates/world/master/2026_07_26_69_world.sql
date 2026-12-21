@@ -1,12 +1,11 @@
 -- Implement Warrior's Ravager (Fury/Protection talent, 152277) - was previously only tracked as
 -- a cooldown id inside Anger Management's spec arrays, never actually implemented as a castable
 -- ability. No existing spell_script_names row for this ScriptName anywhere in this repo's SQL or
--- the base TDB dump.
+-- the base world database.
 --
--- creature_template entry 76168 ("Ravager") already exists in the base TDB dump with an empty
+-- creature_template entry 76168 ("Ravager") already exists in the base world database with an empty
 -- ScriptName - same "row exists, never bound" shape as the Priest AreaTriggers fixed earlier this
--- pass, confirmed by cross-referencing DestinyCore's own creature_template dump (which has the
--- identical entry already bound to 'npc_warr_ravager').
+-- pass.
 --
 -- Also corrected two related bugs found while implementing this: Anger Management's Fury array
 -- was reducing the cooldown of Arms' Ravager (228920) instead of Fury's own Ravager (152277) -

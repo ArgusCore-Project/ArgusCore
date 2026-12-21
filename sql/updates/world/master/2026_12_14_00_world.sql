@@ -36,13 +36,13 @@ INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry
 (26, 185, 4720, 0, 0, 47, 0, 25251, 66, 0, 0, 0, 0, '', 'Lost Isles phase 185 - quest 25251 complete or rewarded');
 
 -- Sassy Hardwrench at the Horde camp in phase 183 (gives Mine Disposal, the Goblin Way and The Pride of Kezan, takes them
--- back and gives The Warchief Wants You): missing from the 7.3.5 spawns, position from the SkyFire 5.4.8 world dump
+-- back and gives The Warchief Wants You): missing from the 7.3.5 spawns, position from 5.4.8 data
 DELETE FROM `creature` WHERE `guid`=26121401;
 INSERT INTO `creature` (`guid`, `id`, `map`, `zoneId`, `areaId`, `spawnDifficulties`, `phaseUseFlags`, `PhaseId`, `PhaseGroup`, `terrainSwapMap`, `modelid`, `equipment_id`, `position_x`, `position_y`, `position_z`, `orientation`, `spawntimesecs`, `wander_distance`, `currentwaypoint`, `curHealthPct`, `MovementType`, `VerifiedBuild`) VALUES
 (26121401, 38387, 648, 4720, 4912, '0', 0, 183, 0, -1, 0, 1, 1619.51, 2697.07, 88.2944, 0.942478, 120, 0, 0, 100, 0, 0);
 
--- Vehicle ids (Vehicle.db2) and vehicle spells, missing from the 7.3.5 world data (values from the AshamaneCore and
--- DestinyCore dumps): Mechashark X-Steam (A Goblin in Shark's Clothing), Super Booster Rocket Boots, and the
+-- Vehicle ids (Vehicle.db2) and vehicle spells, missing from the 7.3.5 world data:
+-- Mechashark X-Steam (A Goblin in Shark's Clothing), Super Booster Rocket Boots, and the
 -- B.C. Eliminator's Fire Cannon (its vehicle id is already set)
 UPDATE `creature_template` SET `VehicleId`=628 WHERE `entry`=38318;
 UPDATE `creature_template` SET `VehicleId`=653 WHERE `entry`=38802;

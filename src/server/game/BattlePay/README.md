@@ -51,8 +51,8 @@ A tile with a model shows the model, one without shows the icon.
 The client draws a tile from the display info of the **shop entry** (`battlepay_shop_entry.DisplayInfoID`) and falls
 back, field by field, to the product's. Point both at the same row.
 
-History, so nobody repeats it: the reference cores put the icon into the second optional of the display info
-("VisualsId"), which is the scene override - tiles then ask for a scene with the id of an icon file and stay empty
+History, so nobody repeats it: putting the icon into the second optional of the display info
+("VisualsId") does not work: that is the scene override - tiles then ask for a scene with the id of an icon file and stay empty
 while the preview works. And a shop entry that carried a display info used to crash the client ("Not enough
 memory") because its presence bit was written into the wrong byte; fixed in `ProductListResponse::Write`.
 
@@ -144,7 +144,7 @@ buying anything - via `BattlePayMgr::ApplyCharacterBoost`. **Important limitatio
   already uses for character-creation starting items at `Purpose == 9`), a talent reset, the 4 flying-
   mount spells + Pathfinder (if `CustomValue >= 110`), and a flat starting gold amount (currently a
   placeholder 1000g in `ApplyCharacterBoost` - tune freely, it's a product decision).
-- Professions are **not** granted - no mechanism exists anywhere (local or reference) that grants actual
+- Professions are **not** granted - no mechanism exists anywhere (local or elsewhere) that grants actual
   profession recipes automatically, only raw skill values, which wouldn't be very useful on its own.
 
 ## Character-select Character Boost (create/redeem a boosted character)

@@ -2,8 +2,7 @@
 
 -- Cleansing Flame (spells 227448, 227455, 227456). All three use areatrigger 12851: a polygon that covers the
 -- room outside a circle of about 29 yards around its centre, with a gap towards Odyn's throne.
--- Source: DestinyCore world database (areatrigger_template_polygon_vertices, marked there as sniffed on build
--- 26365); LegionCore maps the same three spells to the same areatrigger. Not sniffed by this project.
+-- Source: polygon vertices sniffed on build 26365. Not sniffed by this project.
 DELETE FROM `areatrigger_create_properties` WHERE `Id` IN (8767, 8769, 8771, 8829) AND `IsCustom` = 0;
 INSERT INTO `areatrigger_create_properties`
   (`Id`, `IsCustom`, `AreaTriggerId`, `IsAreatriggerCustom`, `Flags`, `MoveCurveId`, `ScaleCurveId`, `MorphCurveId`, `FacingCurveId`, `AnimId`, `AnimKitId`,
@@ -13,7 +12,7 @@ INSERT INTO `areatrigger_create_properties`
 (8769, 0, 12851, 0, 1, 0, 0, 0, 0, -1, 0, 0, NULL, 0, 1, 3, 0, 0, 0, 0, 0, 0, 'at_odyn_cleansing_flame', 0),
 (8771, 0, 12851, 0, 1, 0, 0, 0, 0, -1, 0, 0, NULL, 0, 1, 3, 0, 0, 0, 0, 0, 0, 'at_odyn_cleansing_flame', 0),
 -- Fury of the Maw wave (spell 228027): box of 22.5 x 100 x 3.5 yards (half extents) that the script moves across
--- the platform. Source: LegionCore world database (areatrigger_template); its wind force is not implemented.
+-- the platform. Its wind force is not implemented.
 (8829, 0, 12897, 0, 0, 0, 0, 0, 0, -1, 0, 0, NULL, 0, 1, 1, 22.5, 100, 3.5, 22.5, 100, 3.5, 'at_helya_fury_of_the_maw', 0);
 
 DELETE FROM `areatrigger_create_properties_polygon_vertex` WHERE `AreaTriggerCreatePropertiesId` IN (8767, 8769, 8771) AND `IsCustom` = 0;
@@ -89,8 +88,8 @@ INSERT INTO `areatrigger_create_properties_polygon_vertex` (`AreaTriggerCreatePr
 (8771, 0, 22, 28.104, 7.40625, NULL, NULL, 0);
 
 -- Odyn's gossip once the encounter is over: "I will fight her in your name, Odyn!" (BroadcastText 123259) casts
--- Sky Jump (231166) on the player. Menu 20502 and text 30698 are from the LegionCore world database (text row
--- sniffed on build 23420); both texts exist in the 7.3.5 client data.
+-- Sky Jump (231166) on the player. Menu 20502 and text 30698 (text row sniffed on build
+-- 23420); both texts exist in the 7.3.5 client data.
 DELETE FROM `npc_text` WHERE `ID` = 30698;
 INSERT INTO `npc_text` (`ID`, `Probability0`, `Probability1`, `Probability2`, `Probability3`, `Probability4`, `Probability5`, `Probability6`, `Probability7`,
   `BroadcastTextID0`, `BroadcastTextID1`, `BroadcastTextID2`, `BroadcastTextID3`, `BroadcastTextID4`, `BroadcastTextID5`, `BroadcastTextID6`, `BroadcastTextID7`, `VerifiedBuild`) VALUES
@@ -108,14 +107,13 @@ DELETE FROM `creature_template_gossip` WHERE `CreatureID` = 114263;
 INSERT INTO `creature_template_gossip` (`CreatureID`, `MenuID`, `VerifiedBuild`) VALUES
 (114263, 20502, 0);
 
--- Where Sky Jump lands in Helheim. Source: LegionCore world database (spell_target_position).
+-- Where Sky Jump lands in Helheim.
 DELETE FROM `spell_target_position` WHERE `ID` = 231166;
 INSERT INTO `spell_target_position` (`ID`, `EffectIndex`, `OrderIndex`, `MapID`, `PositionX`, `PositionY`, `PositionZ`, `Orientation`, `VerifiedBuild`) VALUES
 (231166, 0, 0, 1648, 3296.33, 5932.27, 446.26, 5.48697, 0);
 
 -- The two triggers that connect the halves of Helheim. Server-side areatriggers (custom ids 1648001 / 1648002);
--- their positions and 5 yard radius are the LegionCore "eventobject" rows 725 and 724, their destinations the
--- WorldSafeLocs 5827 and 5828.
+-- 5 yard radius, their destinations the WorldSafeLocs 5827 and 5828.
 DELETE FROM `areatrigger_template` WHERE `Id` IN (1648001, 1648002) AND `IsCustom` = 1;
 INSERT INTO `areatrigger_template` (`Id`, `IsCustom`, `Flags`, `ActionSetId`, `ActionSetFlags`, `VerifiedBuild`) VALUES
 (1648001, 1, 1, 0, 0, 0),

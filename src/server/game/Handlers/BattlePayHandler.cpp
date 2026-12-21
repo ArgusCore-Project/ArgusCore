@@ -39,7 +39,7 @@ void WorldSession::HandleBattlePayGetPurchaseList(WorldPackets::BattlePay::GetPu
 
 // Third query the Shop UI fires on open, found via live opcode-trace logging after the other two
 // still left the loading screen stuck - doesn't match the CMSG_BATTLE_PAY_* name pattern, which is
-// why it was missed initially. 2/2 reference cores treat it as a pure ack, no response needed.
+// why it was missed initially. It is a pure ack, no response needed.
 void WorldSession::HandleUpdateVasPurchaseStates(WorldPackets::BattlePay::UpdateVasPurchaseStates& /*updateVasPurchaseStates*/)
 {
 }
@@ -70,9 +70,8 @@ void WorldSession::HandleBattlePayStartPurchase(WorldPackets::BattlePay::StartPu
 // Second CMSG opcode the real client actually sends for a purchase (client's
 // C_StoreSecure.PurchaseProduct) - CMSG_BATTLE_PAY_START_PURCHASE had been assigned this opcode's
 // numeric value (0x36F2) by mistake, and the real CMSG_BATTLE_PAY_START_PURCHASE value (0x36C8) was
-// missing entirely, so purchases never reached the server at all. Fixed in Opcodes.h; both reference
-// cores (DestinyCore/AshamaneCore) wire both CMSG opcodes to identical purchase-start logic, so this
-// is wired the same way here. See ARGUSCORE_FIXES.md.
+// missing entirely, so purchases never reached the server at all. Fixed in Opcodes.h; both CMSG
+// opcodes are wired to identical purchase-start logic. See ARGUSCORE_FIXES.md.
 void WorldSession::HandleBattlePayPurchaseProduct(WorldPackets::BattlePay::PurchaseProduct& purchaseProduct)
 {
     sBattlePayMgr->StartPurchase(this, purchaseProduct.TargetCharacter, purchaseProduct.ClientToken, purchaseProduct.ProductID);

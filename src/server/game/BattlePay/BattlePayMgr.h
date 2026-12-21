@@ -15,11 +15,9 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-// BattlePay (in-game Shop) manager. Business logic ported from DestinyCore/AshamaneCore's
-// BattlePayDataStoreMgr + BattlepayManager (both real, working reference implementations) and
-// consolidated into a single global singleton, matching ArgusCore's own manager idiom
-// (LFGListMgr::instance() pattern) rather than the reference's two-manager,
-// per-WorldSession design. See ARGUSCORE_FIXES.md for the full port writeup and deviations.
+// BattlePay (in-game Shop) manager: a single global singleton, matching ArgusCore's own manager idiom
+// (LFGListMgr::instance() pattern) rather than a two-manager, per-WorldSession design.
+// See ARGUSCORE_FIXES.md for the full writeup.
 // Phase 1: read-only product catalog + product list display. Phase 2: purchase flow (single
 // account-wide "Shop Points" currency, deliver-then-deduct with a crash-safe outbox). Balances are
 // credited by writing directly to battlepay_account_balance (an external site with DB access can do
@@ -84,9 +82,8 @@ public:
     // rather than on WorldSession).
     //
     // Takes the common fields directly (not a specific packet type) because the client can start a
-    // purchase via either of two CMSG opcodes (StartPurchase or PurchaseProduct - 2/2 reference cores
-    // wire both to identical purchase-start logic) - matches the reference's own SendMakePurchase
-    // helper shape. See ARGUSCORE_FIXES.md.
+    // purchase via either of two CMSG opcodes (StartPurchase or PurchaseProduct - both
+    // lead to identical purchase-start logic). See ARGUSCORE_FIXES.md.
     void StartPurchase(WorldSession* session, ObjectGuid targetCharacter, uint32 clientToken, uint32 productID);
     void ConfirmPurchase(WorldSession* session, WorldPackets::BattlePay::ConfirmPurchaseResponse const& confirmPurchase);
 
@@ -138,7 +135,7 @@ private:
 
     // Phase 2: in-flight purchase state, keyed by BattlenetAccountId - global here (not a
     // WorldSession member) to match LFGListMgr's own precedent for per-player transient state, and
-    // Phase 1's explicit choice of one global manager over the reference's per-session design.
+    // Phase 1's explicit choice of one global manager over a per-session design.
     std::map<uint32, Battlepay::Purchase> _purchases;
     std::atomic<uint64> _purchaseIdCounter { 1 };
     std::atomic<uint64> _distributionIdCounter { 1 };

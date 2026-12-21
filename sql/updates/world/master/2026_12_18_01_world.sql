@@ -1,5 +1,5 @@
 -- Siege of Orgrimmar, Gates of Retribution (Galakras to General Nazgrim): creature and gameobject spawns
--- No 7.3.5 dump spawns any creature on map 1136. These are the 5.4.8 (SkyFire) spawns of the second wing (above z -150 and
+-- No 7.3.5 data spawns any creature on map 1136. These are the 5.4.8 spawns of the second wing (above z -150 and
 -- outside the Vale), restricted to entries present in the 7.3.5 templates, exact duplicates dropped, with the 5.4.8
 -- all-difficulty mask mapped to 14,15,16,17, as in 2026_12_15_01 (the Vale wing).
 -- Left out: creatures the scripts summon themselves (Spike Mine 72656, Orgrimmar Faithful 71715, Anti-Air Turret 72408, the

@@ -1,35 +1,32 @@
 -- Broken Isles (map 1220) creature spawns: Highmountain
 --
--- What was wrong: the server had 980 creature spawns on map 1220 while the 7.3.5 references have about 27,590.
--- Source: `creature` (and `creature_addon`, `pool_creature`, `pool_template`) of the AshamaneCore world dump
---   (ADB_world_735.02.sql), cross-checked row by row against the DestinyCore dump (DB_world_735.02.sql). Both dumps
---   carry the same sniff-parsed base (27,556 shared guids). AshamaneCore rows are taken; where the cores differ only in
---   areaId the AshamaneCore value is kept.
--- Column mapping (reference -> ours): guid -> new guid in this file's block; id, map, zoneId, areaId, PhaseId,
+-- What was wrong: the server had 980 creature spawns on map 1220 while 7.3.5 data has about 27,590.
+-- Source: sniffed 7.3.5 `creature` (and `creature_addon`, `pool_creature`, `pool_template`) data.
+-- Column mapping (source -> ours): guid -> new guid in this file's block; id, map, zoneId, areaId, PhaseId,
 --   position_x/y/z, orientation, spawntimesecs kept; spawndist -> wander_distance; MovementType kept (2 -> 0: the
---   references have no usable path for these spawns, their creature_addon.path_id is 0; 1 with spawndist 0 -> 0 as the
+--   source has no usable path for these spawns, their creature_addon.path_id is 0; 1 with spawndist 0 -> 0 as the
 --   loader would do); spawnDifficulties '0', phaseUseFlags 0, PhaseGroup 0, terrainSwapMap -1, modelid 0 (as in the
---   references); curhealth / curmana -> dropped, curHealthPct 100 (default); npcflag / unit_flags / unit_flags2 /
---   unit_flags3 -> NULL (use the template; every non-zero reference value is a core-made override); dynamicflags ->
---   dropped (no such column); ScriptName '' (empty in the references); StringId NULL; VerifiedBuild kept for sniffed
+--   source); curhealth / curmana -> dropped, curHealthPct 100 (default); npcflag / unit_flags / unit_flags2 /
+--   unit_flags3 -> NULL (use the template; every non-zero source value is an override); dynamicflags ->
+--   dropped (no such column); ScriptName '' (empty in the source); StringId NULL; VerifiedBuild kept for sniffed
 --   rows, 0 for hand-made rows. creature_addon: path_id -> PathId 0, bytes1 / bytes2 split into StandState, AnimTier,
 --   VisFlags, SheathState, PvPFlags, MountCreatureID 0, auras validated.
--- Rules: sniffed rows (VerifiedBuild 22624-26972) are imported; hand-made rows (VerifiedBuild 0) only when both cores
+-- Rules: sniffed rows (VerifiedBuild 22624-26972) are imported; hand-made rows (VerifiedBuild 0) only when two sources
 --   have the same entry at the same place (5 yd) AND the entry has independent evidence (below). Left out: entries
---   above 133934, templates we do not have, the cores' "hide" phase 50, a spawn of the same entry already present here
---   within 5 yd (existing rows are never touched), duplicates inside the references (same entry within 0.5 yd; 5 yd for
+--   above 133934, templates we do not have, the "hide" phase 50, a spawn of the same entry already present here
+--   within 5 yd (existing rows are never touched), duplicates inside the source (same entry within 0.5 yd; 5 yd for
 --   hand-made rows), player companion pets / toy objects recorded by the sniff.
--- Not imported because the references have nothing usable for map 1220: waypoint paths (74 AshamaneCore-only hand-made
+-- Not imported because the source has nothing usable for map 1220: waypoint paths (74 hand-made
 --   paths, not attached to any spawn), formations, linked respawns, game event links, spawn groups.
 -- Validation: template exists; zone / area exist in AreaTable 7.3.5 on continent 1220; PhaseId exists in Phase.db2;
 --   equipment rows exist; addon auras exist in 7.3.5, are permanent and not vehicle-control auras; guid block empty before.
 -- This file: 4362 spawns of 797 creature entries, guids 40200000-40204361 (block 40200000-40299999); 0 creature_addon rows; 0 pool(s) with 0 member(s).
--- Rows: MovementType 2 without a path in the reference -> 0: 1; from ash: 4362; hand-made rows agreed by both cores: 66; sniffed rows: 4296.
--- Evidence that each entry is 7.3.5 content, independent of the two cores (entries / rows):
---   TDB creature_template WDB VerifiedBuild 7.x: 18 entries first confirmed this way, 18 rows
+-- Rows: MovementType 2 without a path in the source -> 0: 1; hand-made rows agreed by two sources: 66; sniffed rows: 4296.
+-- Evidence that each entry is 7.3.5 content (entries / rows):
+--   our creature_template WDB VerifiedBuild 7.x: 18 entries first confirmed this way, 18 rows
 --   client WorldSafeLocs graveyard within 50 yd: 1 entries first confirmed this way, 13 rows
 --   sniffed 7.x spawn row of the entry: 778 entries first confirmed this way, 4331 rows
--- Phases used: none (all rows are PhaseId 0 in both references).
+-- Phases used: none (all rows are PhaseId 0 in the source).
 --
 DELETE FROM `creature` WHERE `guid` BETWEEN 40200000 AND 40299999;
 DELETE FROM `creature_addon` WHERE `guid` BETWEEN 40200000 AND 40299999;

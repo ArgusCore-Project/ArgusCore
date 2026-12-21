@@ -55,7 +55,6 @@ struct TransitDestination
 };
 
 // Echo of Baine fights in the Obsidian Dragonshrine and Echo of Tyrande in the Emerald one
-// (the reference core had these two swapped)
 TransitDestination const TransitDestinations[] =
 {
     { BOSS_ECHO_OF_SYLVANAS,    GOSSIP_OPTION_RUBY_DRAGONSHRINE,        SPELL_TELEPORT_TO_RUBY_DRAGONSHRINE     },

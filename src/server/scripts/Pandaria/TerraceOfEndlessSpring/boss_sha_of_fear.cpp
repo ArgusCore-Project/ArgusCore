@@ -18,7 +18,7 @@
 /*
  * Sha of Fear, terrace phase (normal mode). The heroic second phase (Dread Expanse: Submerge/Emerge, Waterspout,
  * Huddle in Terror, Naked and Afraid, Implacable Strike, Dread Spawns, Transfer Light) is not scripted: it was
- * disabled and incomplete in the reference, so heroic plays the terrace phase until the Sha dies.
+ * not implemented, so heroic plays the terrace phase until the Sha dies.
  */
 
 #include "ScriptMgr.h"

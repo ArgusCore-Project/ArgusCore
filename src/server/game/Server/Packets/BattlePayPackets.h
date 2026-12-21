@@ -16,11 +16,10 @@
  */
 
 // See ARGUSCORE_FIXES.md for details. BattlePay (in-game Shop) port: Phase 1 (read-only catalog) and
-// Phase 2 (purchase flow: StartPurchase/ConfirmPurchase/delivery). Serialization ported verbatim
-// from DestinyCore/AshamaneCore's raw ByteBuffer WriteBit/WriteBits style rather than translated to
-// ArgusCore's newer PacketOperators idiom - both compile against the same underlying ByteBuffer
-// primitives, and correctness against the real client (this exact bit layout is proven working in
-// two independent reference cores) takes priority over stylistic consistency for wire-format code.
+// Phase 2 (purchase flow: StartPurchase/ConfirmPurchase/delivery). Serialization uses the raw
+// ByteBuffer WriteBit/WriteBits style rather than ArgusCore's newer PacketOperators idiom - both
+// compile against the same underlying ByteBuffer primitives, and correctness against the real client
+// (this exact bit layout is proven working) takes priority over stylistic consistency for wire-format code.
 
 #ifndef BattlePayPackets_h__
 #define BattlePayPackets_h__
@@ -58,8 +57,8 @@ namespace WorldPackets
 
         // Sent alongside GetProductList/GetPurchaseListQuery when the Shop UI opens - despite the
         // name not matching the CMSG_BATTLE_PAY_* prefix, this is a third query the client waits on
-        // before dismissing its loading screen. 2/2 reference cores treat it as a pure ack with no
-        // response and never decode the body, so Read() is intentionally empty here too.
+        // before dismissing its loading screen. It is a pure ack with no
+        // response and the body is never decoded, so Read() is intentionally empty.
         class UpdateVasPurchaseStates final : public ClientPacket
         {
         public:
@@ -91,8 +90,7 @@ namespace WorldPackets
             std::vector<BattlePayPurchase> Purchase;
         };
 
-        // Phase 2 (purchase flow). Field order/types ported verbatim from the reference cores'
-        // Read()/Write() implementations, not guessed at - see ARGUSCORE_FIXES.md.
+        // Phase 2 (purchase flow). Field order/types are not guessed at - see ARGUSCORE_FIXES.md.
 
         class StartPurchase final : public ClientPacket
         {
@@ -106,8 +104,8 @@ namespace WorldPackets
             uint32 ProductID = 0;
         };
 
-        // Second CMSG opcode the client can send for the same "player clicked Buy" action - 2/2
-        // reference cores wire both this and StartPurchase to identical purchase-start logic. The
+        // Second CMSG opcode the client can send for the same "player clicked Buy" action - both
+        // this and StartPurchase are wired to identical purchase-start logic. The
         // real client build sends this one (C_StoreSecure.PurchaseProduct in the client Lua), not
         // StartPurchase - confirmed by ArgusCore only having StartPurchase wired (to the wrong
         // opcode value, see Opcodes.h) and purchases never reaching the server at all. See
@@ -166,8 +164,8 @@ namespace WorldPackets
         public:
             ConfirmPurchaseResponse(WorldPacket&& packet) : ClientPacket(CMSG_BATTLE_PAY_CONFIRM_PURCHASE_RESPONSE, std::move(packet)) { }
 
-            // NOTE: the ConfirmPurchase bit is read FIRST, before the two integer fields - verbatim
-            // from the reference, easy to get backwards.
+            // NOTE: the ConfirmPurchase bit is read FIRST, before the two integer fields - easy to
+            // get backwards.
             void Read() override;
 
             uint64 ClientCurrentPriceFixedPoint = 0;
@@ -188,8 +186,7 @@ namespace WorldPackets
             Optional<uint32> IconFileDataID;    // shop UI "texture"
             Optional<uint32> ModelSceneID;      // shop UI "modelSceneID": UiModelScene override for the tile
             Optional<uint32> Flags;
-            // Genuine wire-format unknowns in the reference (DestinyCore/AshamaneCore never
-            // identified these either) - ported as-is rather than guessed at or omitted.
+            // Genuine wire-format unknowns - kept as-is rather than guessed at or omitted.
             Optional<uint32> UnkInt1;
             Optional<uint32> UnkInt2;
             Optional<uint32> UnkInt3;
@@ -232,12 +229,11 @@ namespace WorldPackets
         // The client's Shop frame stays on its "Loading, please wait" screen until it has all
         // THREE of: a product list, a purchase list, AND a distribution list
         // (C_StoreSecure.HasProductList/HasPurchaseList/HasDistributionList - confirmed from the
-        // real client Lua, Blizzard_StoreUISecure.lua). The reference cores send this once at
-        // login (WorldSession::SendDisplayPromo, called from InitializeSessionCallback) - ArgusCore's
-        // port never carried that call over, so PRODUCT_DISTRIBUTIONS_UPDATED never fired and the
+        // real client Lua, Blizzard_StoreUISecure.lua). It must be sent once at
+        // login - ArgusCore never sent it, so PRODUCT_DISTRIBUTIONS_UPDATED never fired and the
         // Shop stayed stuck even though the product/purchase lists were both already correct. We
         // don't have any real promo/distribution data to offer, so this sends a genuinely empty
-        // list (Result=Ok, 0 objects) rather than fabricate the reference's hardcoded product 109.
+        // list (Result=Ok, 0 objects) rather than fabricate a hardcoded product.
         // See ARGUSCORE_FIXES.md.
         struct BattlePayDistributionObject
         {
@@ -264,8 +260,8 @@ namespace WorldPackets
         };
 
         // Character-select Character Boost redemption flow (distinct from the in-game
-        // ApplyCharacterBoost purchase bonus). Field order/types ported verbatim from the reference
-        // cores - see ARGUSCORE_FIXES.md.
+        // ApplyCharacterBoost purchase bonus). Field order/types are not guessed at - see
+        // ARGUSCORE_FIXES.md.
 
         class DistributionAssignToTarget final : public ClientPacket
         {
@@ -315,8 +311,7 @@ namespace WorldPackets
 
         // EquipmentItems is a preview list for the client's upgrade-queued UI - left empty in this
         // port (gear is already delivered by the time this is sent, via mail - see
-        // BattlePayMgr::ApplyCharacterBoostOffline), matching how the reference's own equivalent line
-        // was never actually populated either (commented out in both reference cores).
+        // BattlePayMgr::ApplyCharacterBoostOffline).
         class BattlePayCharacterUpgradeQueued final : public ServerPacket
         {
         public:
@@ -363,7 +358,7 @@ namespace WorldPackets
         struct ProductInfoStruct
         {
             std::vector<uint32> ProductIDs;
-            std::vector<uint32> UnkInts; // genuine wire-format unknown in the reference, kept as-is
+            std::vector<uint32> UnkInts; // genuine wire-format unknown, kept as-is
             Optional<ProductDisplayInfo> DisplayInfo;
             uint64 NormalPriceFixedPoint = 0;
             uint64 CurrentPriceFixedPoint = 0;

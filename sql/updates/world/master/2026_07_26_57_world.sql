@@ -2,9 +2,7 @@
 -- being confirmed post-Legion forward drift (Shadowlands/Dragonflight/War Within covenant
 -- abilities, tier-set bonuses, and talents that never existed in Legion 7.3.5). Priest predates
 -- Legion, so this file mixes real backward-drift risk too, but every one of these was
--- independently verified against two Legion-era reference codebases (DestinyCore and
--- LegionCore-7.3.5-merged) and found in neither under any name, plus confirmed via spell-id
--- magnitude (all well beyond Legion's ~270000 ceiling) and, in several cases, explicit patch
+-- confirmed via spell-id magnitude (all well beyond Legion's ~270000 ceiling) and, in several cases, explicit patch
 -- version numbers or covenant/hero-talent names in the code's own comments (e.g.
 -- "Patch 10.1.0", "Voidwrath" - a War Within hero talent). See ARGUSCORE_FIXES.md for the full
 -- writeup, including several classes that were investigated and confirmed *not* to be forward

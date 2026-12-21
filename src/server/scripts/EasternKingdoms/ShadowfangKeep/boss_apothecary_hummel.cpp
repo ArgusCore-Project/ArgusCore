@@ -454,7 +454,7 @@ class spell_apothecary_throw_perfume : public SpellScript
 // applies the periodic-damage debuff (68927, already a real SPELL_AURA_PERIODIC_DAMAGE aura) on
 // entry and clears it on exit; the 1.5s tick cadence comes from that aura's own EffectAuraPeriod,
 // not from anything driven here. The trigger's own hit-radius (areatrigger_create_properties,
-// Shape/ShapeData) has no confirmed source in any reference core or client export - approximated
+// Shape/ShapeData) has no confirmed source in any sniff or client export - approximated
 // at 8yd (matching Consecration's real, confirmed radius for a similarly-scoped ground hazard) in
 // the accompanying SQL migration.
 struct areatrigger_apothecary_perfume_spill : AreaTriggerAI

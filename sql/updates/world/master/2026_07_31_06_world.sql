@@ -1,7 +1,6 @@
 -- Death Knight: Glacial Advance (194913) - Frost's level-100 AOE talent, entirely missing
--- from ArgusCore. Previously logged as blocked (both DestinyCore and AshamaneCore schedule
--- its staggered line-of-ice-spikes casts via Unit::GetScheduler(), which does not exist in
--- ArgusCore) - unblocked using the same Unit::m_Events/AddEventAtOffset lambda idiom already
+-- from ArgusCore. Previously logged as blocked (the staggered line-of-ice-spikes casts
+-- needed a Unit::GetScheduler(), which does not exist in ArgusCore) - unblocked using the same Unit::m_Events/AddEventAtOffset lambda idiom already
 -- established for Hunter's Throwing Axes and spell_mage_flurry. See in-code comment on
 -- spell_dk_glacial_advance for the GetFirstCollisionPosition/MovePosition angle-argument and
 -- CalcRadius translation details.

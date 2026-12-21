@@ -567,7 +567,7 @@ Creature* GetGarrosh(WorldObject const* searcher)
     return nullptr;
 }
 
-// The reference's heroic-only mechanics (the Stormwind stage among them): heroic and mythic, as in the other Siege of Orgrimmar
+// Heroic-only mechanics (the Stormwind stage among them): heroic and mythic, as in the other Siege of Orgrimmar
 // bosses (the 7.3.5 data for them sits on the mythic rows)
 bool IsHeroicMode(WorldObject const* obj)
 {
@@ -1359,7 +1359,7 @@ private:
 
     void SpawnFarseerWolfRider()
     {
-        // The reference's waypoint paths (719830, 719831) are in no dump: the rider goes to the center like the warbringers
+        // No waypoint path data exists for the rider: it goes to the center like the warbringers
         Position const& pos = FarseerWolfRiderSpawnPos[urand(0, 1)];
         if (Creature* farseer = me->SummonCreature(NPC_FARSEER_WOLF_RIDER, pos))
             farseer->GetMotionMaster()->MovePoint(POINT_ORC_CENTER, CenterOfRoomPos);

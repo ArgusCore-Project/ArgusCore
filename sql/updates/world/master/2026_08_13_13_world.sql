@@ -39,11 +39,10 @@ CREATE TABLE IF NOT EXISTS `battlepay_product` (
   `ScriptName` VARCHAR(64) NOT NULL DEFAULT '',
   `ClassMask` INT UNSIGNED NOT NULL DEFAULT 0,
   `WebsiteType` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-  -- Fix vs. reference: reference's CustomValue is declared but never populated from any DB
-  -- column, silently breaking Gold/Level delivery. Here it's a real, loaded column.
+  -- CustomValue is a real, loaded column (an unpopulated one would silently break Gold/Level delivery).
   `CustomValue` INT UNSIGNED NOT NULL DEFAULT 0,
-  -- Deviation from reference: three independent prices (0 = not offered via that currency)
-  -- replace the reference's single NormalPriceFixedPoint/CurrentPriceFixedPoint, so a player can
+  -- Three independent prices (0 = not offered via that currency) instead of a single
+  -- NormalPriceFixedPoint/CurrentPriceFixedPoint, so a player can
   -- pay with Gold, Vote Points, or Donate Points.
   `GoldPrice` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   `VotePointsPrice` INT UNSIGNED NOT NULL DEFAULT 0,

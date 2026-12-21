@@ -532,7 +532,7 @@ private:
         return me->FindNearestCreature(NPC_SHEKZEER_SHA_OF_FEAR, SHEKZEER_ROOM_RANGE);
     }
 
-    // The chamber is not spawned in any reference dump: every use is optional
+    // The chamber may not be spawned: every use is optional
     void SetChamberState(GOState state)
     {
         if (GameObject* chamber = instance->instance->GetGameObject(instance->GetGuidData(GOB_EMPRESS_CHAMBER)))
@@ -1263,7 +1263,7 @@ struct npc_shekzeer_sha_of_fear : public ScriptedAI
                 me->GetMotionMaster()->MovePoint(POINT_SHA_HIGH, ShaHighPos, false);
                 break;
             case POINT_SHA_HIGH:
-                // The ceiling is not spawned in any reference dump
+                // The ceiling may not be spawned
                 if (GameObject* ceiling = _instance->instance->GetGameObject(_instance->GetGuidData(GOB_MANTID_QUEEN_CEIL)))
                     ceiling->SetGoState(GO_STATE_ACTIVE);
                 me->DespawnOrUnsummon(1s);

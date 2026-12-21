@@ -26,7 +26,7 @@ INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry
 UPDATE `creature_template` SET `ScriptName`='npc_calydus_caer_darrow', `npcflag`=`npcflag`|1 WHERE `entry`=109698;
 UPDATE `creature_template` SET `ScriptName`='npc_jergosh_the_invoker' WHERE `entry`=109608;
 
--- The Book of Medivh is his quest loot. The reference DBs have it at 31% (a sniffed drop rate); he is its only source,
+-- The Book of Medivh is his quest loot. Its sniffed drop rate is 31%; he is its only source,
 -- so it always drops for a warlock on Finding the Scepter
 UPDATE `creature_template_difficulty` SET `LootID`=109608 WHERE `Entry`=109608 AND `DifficultyID`=0;
 DELETE FROM `creature_loot_template` WHERE `Entry`=109608 AND `Item`=139035;

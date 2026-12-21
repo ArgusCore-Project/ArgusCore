@@ -4,10 +4,7 @@
 -- pet ability's cooldown onto the player's own command spell. These match an already-established
 -- pattern in this file (the existing spell_warl_devour_magic/spell_warl_seduction scripts cover
 -- the same "player command -> pet acts" shape for Felhunter/Succubus's other abilities), so they
--- were low-risk to port. Confirmed via logs/DestinyCore/sql/DB_world_735.02.sql's own
--- spell_script_names dump. The reference's own pet-entry-type checks are commented out consistently
--- across all three scripts (not just one) - read as a deliberate simplification rather than a bug,
--- and followed as-is rather than reintroduced.
+-- were low-risk to implement. The scripts do not check the pet's entry type.
 --
 -- Investigated and deferred this pass (increasingly interdependent/uncertain territory, not worth
 -- rushing): Immolate Dot/Immolate proc (157736/193541) - the shard-generation-on-tick and
@@ -19,9 +16,8 @@
 -- previous pass since Demonwrath also references Demonic Calling. Demonic Empowerment - depends on
 -- the separately-missing Shadowy Inspiration talent. Demonskin/Soul Leech (applier + aura) - a
 -- tightly-coupled three-piece Demonology defensive kit; deferred as a unit rather than partially
--- implemented. Demonic Gateway - the reference's own HandleSummon only casts one end of what should
--- be a linked two-way portal pair, suggesting the reference itself is incomplete; not safe to port
--- as-is. Dark Regeneration, Cauterize Master, Grimoire of Service/Synergy, Soul Conduit/Harvest,
+-- implemented. Demonic Gateway - casting only one end of what should be a linked two-way portal
+-- pair is incomplete; needs the full pair. Dark Regeneration, Cauterize Master, Grimoire of Service/Synergy, Soul Conduit/Harvest,
 -- Eradication, Eye Laser, Felstorm, Void Ray, Whiplash, Meteor Strike, Molten Core, Twilight Ward,
 -- Sindorei Spite, Create Healthstone (Soulwell)/Glyph of Soulwell (likely glyph-dead) - not yet
 -- investigated.

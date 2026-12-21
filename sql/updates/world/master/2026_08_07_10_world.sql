@@ -30,7 +30,7 @@ DELETE FROM `spell_script_names` WHERE `spell_id` = 374277 AND `ScriptName` = 's
 DELETE FROM `spell_script_names` WHERE `spell_id` = 195292 AND `ScriptName` = 'spell_dk_deaths_caress_apply_bone_shield';
 
 -- Runic Empowerment (81229) and Runic Corruption (51460): neither id has any proc-eligibility
--- data anywhere (this build's own SpellAuraOptions.db2, or either reference core's spell_proc
+-- data anywhere (this build's own SpellAuraOptions.db2 or any spell_proc
 -- table), so the AuraScript-proc versions of these classes could never fire regardless of
 -- binding or hook correctness. Rewritten as a single PlayerScript::OnSpellCast handler instead
 -- (playerScript_dk_runic_power_procs), which needs no spell_script_names row at all - no SQL

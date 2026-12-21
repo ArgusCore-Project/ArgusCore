@@ -299,8 +299,6 @@ private:
  * block re-pairing with a freshly respawned attacker; AttackStop + reschedule is
  * used instead.  Each worg targets an unpaired infantry (no active victim) to
  * prevent stacking.  Player attacks are not protected.
- *
- * References: SkyFire 5.4.8, TrinityCore-Cata zone_elwynn_forest.cpp
  */
 
 enum Northshire
@@ -357,7 +355,7 @@ struct npc_stormwind_infantry_northshire : public ScriptedAI
         }
     }
 
-    // No UpdateVictim() -- intentional (TC Cata pattern).
+    // No UpdateVictim() -- intentional.
     // m_attacking is set when the worg calls AttackStart on us; DoMeleeAttackIfReady
     // uses GetVictim() == m_attacking internally and is a no-op if null.
     void UpdateAI(uint32 diff) override
@@ -485,7 +483,7 @@ struct npc_blackrock_battle_worg : public ScriptedAI
             }
         }
 
-        // TC Cata pattern: when _isAttackingInfantry is true the short-circuit prevents
+        // When _isAttackingInfantry is true the short-circuit prevents
         // UpdateVictim() from running, so SelectVictim() never triggers an evade on our
         // non-hostile faction pair. When not paired, UpdateVictim() handles player targets.
         if (!_isAttackingInfantry && !UpdateVictim())

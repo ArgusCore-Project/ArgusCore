@@ -1,11 +1,9 @@
 -- Warlock: Demonic Gateway (111771) - core party-teleport utility, entirely missing from
--- ArgusCore. Confirmed via DestinyCore and AshamaneCore (identical implementations), but
--- substantially redesigned around ArgusCore's actual engine idioms - see in-code comments on
--- spell_warl_demonic_gateway_interact in spell_warlock.cpp for the full explanation (the
--- references drive interaction through a legacy UNIT_FIELD_INTERACT_SPELLID field and a
--- manual CreatureAI::OnSpellClick override; ArgusCore's version uses the DB-driven
--- npc_spellclick_spells system instead, including its built-in SPELL_CLICK_USER_PARTY
--- group-membership check, which replaces the reference's manual Group comparison entirely).
+-- ArgusCore. Built around ArgusCore's actual engine idioms - see in-code comments on
+-- spell_warl_demonic_gateway_interact in spell_warlock.cpp for the full explanation (instead of
+-- a legacy UNIT_FIELD_INTERACT_SPELLID field and a manual CreatureAI::OnSpellClick override,
+-- ArgusCore's version uses the DB-driven npc_spellclick_spells system, including its built-in
+-- SPELL_CLICK_USER_PARTY group-membership check, so no manual Group comparison is needed).
 --
 -- npcflag/unit_flags updated via bitwise OR to avoid clobbering any other flags already set on
 -- these rows.

@@ -10,7 +10,7 @@ INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 (198109, 'spell_ursoc_barreling_impact'),
 (197969, 'spell_ursoc_roaring_cacophony');
 
--- Texts and sounds: 7.3.5 client data (BroadcastText); which line belongs to which moment: LegionCore creature_text.
+-- Texts and sounds: 7.3.5 client data (BroadcastText).
 DELETE FROM `creature_text` WHERE `CreatureID` = 100497;
 INSERT INTO `creature_text` (`CreatureID`, `GroupID`, `ID`, `Text`, `Type`, `Language`, `Probability`, `Emote`, `Duration`, `Sound`, `SoundPlayType`, `BroadcastTextId`, `TextRange`, `comment`) VALUES
 (100497, 0, 0, 'You should have fled! Now I''ll feed your bones to the storm crows!', 14, 0, 100, 0, 0, 58379, 0, 106101, 0, 'Ursoc - Aggro'),
@@ -27,7 +27,7 @@ INSERT INTO `creature_text` (`CreatureID`, `GroupID`, `ID`, `Text`, `Type`, `Lan
 (100497, 6, 0, 'Should have fled. SHOULD HAVE LISTENED!', 14, 0, 100, 0, 0, 58389, 0, 106105, 0, 'Ursoc - Killed a player');
 
 -- Miasma around a Nightmare Image (spell 197960): sphere of 20 yards attached to the image.
--- Source: LegionCore world database (areatrigger_template 6134 -> 10813).
+-- Areatrigger 6134 -> 10813.
 DELETE FROM `areatrigger_create_properties` WHERE `Id` = 6134 AND `IsCustom` = 0;
 INSERT INTO `areatrigger_create_properties`
   (`Id`, `IsCustom`, `AreaTriggerId`, `IsAreatriggerCustom`, `Flags`, `MoveCurveId`, `ScaleCurveId`, `MorphCurveId`, `FacingCurveId`, `AnimId`, `AnimKitId`,

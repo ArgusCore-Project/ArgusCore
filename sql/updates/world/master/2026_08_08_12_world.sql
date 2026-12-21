@@ -51,9 +51,9 @@ INSERT IGNORE INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 -- Demonic Circle: Summon (spell_warl_demonic_circle_summon, real id 48018, already correctly
 -- bound to its real cast spell) internally uses SPELL_WARLOCK_DEMONIC_CIRCLE_ALLOW_CAST (62388,
 -- confirmed absent) as a self-cast marker aura gating whether Demonic Circle: Teleport can be
--- cast (a "are you in range of your circle" check). Both DestinyCore and AshamaneCore solve this
--- with SendFakeAuraUpdate (a client-only fake aura display needing no real spell definition) -
+-- cast (a "are you in range of your circle" check). One way to solve this is
+-- SendFakeAuraUpdate (a client-only fake aura display needing no real spell definition) -
 -- but that API doesn't exist anywhere in ArgusCore's engine, so it isn't a straightforward
--- reference-to-idiom translation. Needs either a genuine real spell id or a considered
+-- translation. Needs either a genuine real spell id or a considered
 -- engine-level decision (e.g. a custom serverside marker id, matching the existing precedent for
 -- Paladin's SPELL_PALADIN_IMMUNE_SHIELD_MARKER), not a guessed id swap.

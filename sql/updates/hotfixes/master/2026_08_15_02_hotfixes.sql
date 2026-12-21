@@ -10,9 +10,8 @@
 -- necessarily LearnDefaultSkills, see the aside in ARGUSCORE_FIXES.md) to be flagged
 -- "forbidden skill ... for his race/class combination" and dropped on every login.
 --
--- Unlike most fixes in this file, this row is NOT a recovered real Blizzard value - none of
--- DestinyCore/AshamaneCore/WowPacketParser carry SkillRaceClassInfo data, and this table isn't the
--- kind of thing exposed in packet captures. It's constructed to mirror the shape of the existing
+-- Unlike most fixes in this file, this row is NOT a recovered real Blizzard value - WowPacketParser
+-- carries no SkillRaceClassInfo data, and this table isn't the kind of thing exposed in packet captures. It's constructed to mirror the shape of the existing
 -- Hunter+Rogue row (RaceMask -1/all races, Flags 146, SkillTierID 0, Availability 1, MinLevel 1),
 -- swapping ClassMask to Monk only (512 = 1 << 9), on the strength of the SkillLineAbility corroboration
 -- above plus the direct gameplay confirmation. ID deliberately far outside any real SkillRaceClassInfo

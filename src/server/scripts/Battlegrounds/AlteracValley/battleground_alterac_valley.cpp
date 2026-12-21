@@ -29,8 +29,7 @@
 #include "Player.h"
 #include "ScriptMgr.h"
 
-// 600, not 700 - confirmed via unanimous agreement across 3 reference sources (all three
-// independently define BG_AV_SCORE_INITIAL_POINTS as 600).
+// 600, not 700.
 // See ARGUSCORE_FIXES.md for the corroboration writeup.
 constexpr uint32 BG_AV_SCORE_INITIAL_POINTS = 600;
 constexpr uint32 BG_AV_EVENT_START_BATTLE = 9166; // Achievement: The Alterac Blitz
@@ -93,7 +92,7 @@ enum BG_AV_CreatureIds
 
 enum BG_AV_ObjectIds
 {
-    //cause the mangos-system is a bit different, we don't use the right go-ids for every node.. if we want to be 100% like another big server, we must take one object for every node
+    //cause the system is a bit different, we don't use the right go-ids for every node.. if we want to be 100% like another big server, we must take one object for every node
     //snowfall 4flags as eyecandy 179424 (alliance neutral)
     //Banners - stolen from battleground_AB.h ;-)
     BG_AV_OBJECTID_BANNER_A             = 178925, // can only be used by horde
@@ -578,8 +577,8 @@ struct battleground_alterac_valley : BattlegroundScript
             for (uint8 j = 0; j < 9; j++)
                 _teamQuestStatus[i][j] = 0;
 
-            // *60000, not *60 - unit-conversion bug inherited verbatim from upstream TrinityCore
-            // (present identically across the reference sources). The periodic
+            // *60000, not *60 - unit-conversion bug inherited verbatim from upstream TrinityCore.
+            // The periodic
             // re-seed further down in OnUpdate() already uses the correct *60000; this initial
             // seed didn't, making the first captain buff fire at a fixed ~2:00 instead of
             // randomized 2:00-6:00 like every subsequent one.

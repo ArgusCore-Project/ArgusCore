@@ -750,9 +750,8 @@ void WorldSession::HandleReportPvPAFK(WorldPackets::Battleground::ReportPvPPlaye
 
 void WorldSession::HandleRequestRatedPvpInfo(WorldPackets::Battleground::RequestRatedPvpInfo& /*packet*/)
 {
-    // Wired to real per-player data (was an always-zero stub) - see ARGUSCORE_FIXES.md. No reference-
-    // core equivalent exists for this specific opcode (neither DestinyCore nor AshamaneCore has it),
-    // so this is new code, not a port - purely additive/read-only.
+    // Wired to real per-player data (was an always-zero stub) - see ARGUSCORE_FIXES.md.
+    // Purely additive/read-only.
     WorldPackets::Battleground::RatedPvpInfo ratedPvpInfo;
 
     for (uint8 slot = 0; slot < MAX_PVP_SLOT; ++slot)
@@ -768,7 +767,7 @@ void WorldSession::HandleRequestRatedPvpInfo(WorldPackets::Battleground::Request
         // Ranking / SeasonFactionPlayed / SeasonFactionWon / PvpTierID / SeasonPvpTier / Disqualified /
         // LastWeeksBestRating stay at their zero/false defaults - no ladder-ranking system exists, and
         // Player::FinishWeek() resets BestRatingOfWeek to 0 without ever rolling it into a "previous
-        // week's best" field (confirmed neither reference core tracks that either).
+        // week's best" field.
     }
 
     SendPacket(ratedPvpInfo.Write());

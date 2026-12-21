@@ -3,16 +3,16 @@
 --
 -- What was wrong: 499 Legion templates have no service flag here (npcflag is 0 on most Legion templates of the base
 -- dump), so the client shows no vendor / repair / taxi / bind / bank / auction / stable interaction for them.
--- Source: creature_template.npcflag of AshamaneCore ADB_world_735.02 and DestinyCore DB_world_735.02; a bit is only taken
--- where BOTH carry it. Bits are OR-ed in; nothing is cleared.
--- Evidence independent of the two cores, per (template, bit) - 649 bits:
+-- Source: 7.3.5 creature_template.npcflag data; a bit is only taken
+-- where two independent copies of it BOTH carry it. Bits are OR-ed in; nothing is cleared.
+-- Evidence independent of the source, per (template, bit) - 649 bits:
 --   * 453: has confirmed vendor stock
 --   * 96: own sniffed subname
 --   * 83: NPC wiki page names the service
---   * 17: TrinityCore master sniffed template has the flag
+--   * 17: a later-build sniffed template has the flag
 --   ("vendor stock" = the template has npc_vendor rows here or gets wiki- / sniff-confirmed rows in 2027_01_31_62;
 --   "subname" = the sniffed creature_template.subname, e.g. Innkeeper, Flight Master, Stable Master, Banker; the
---   TrinityCore master dump is a later-build sniff and is used only for templates that are 7.3.5 templates here.)
+--   later-build sniff is used only for templates that are 7.3.5 templates here.)
 -- Left out for lack of such evidence: 68 (template, bit) pairs (listed in the import report).
 -- A vendor bit is only set on a template that has stock (a vendor flag with an empty list is a loader error).
 -- Not handled here: trainer flags (set with the trainer data), gossip, spellclick, mailbox, transmogrifier.

@@ -2,7 +2,7 @@
 --
 -- 1. Twelve spirit guides: Alliance Spirit Guide 13116 and Horde Spirit Guide 13117 at each of the five node graveyards, 13116 at
 --    the Alliance base graveyard and 13117 at the Horde base graveyard. Positions and facings are BG_AB_SpiritGuidePos of
---    BattlegroundAB.h (identical in AshamaneCore and DestinyCore). Each stands 2 - 9 yards from the graveyard it serves in
+--    BattlegroundAB.h. Each stands 2 - 9 yards from the graveyard it serves in
 --    WorldSafeLocs.db2 26972 (893 Farm, 894 Blacksmith, 895 Stables, 896 Gold Mine, 897 Lumber Mill, 898 Alliance base, 899
 --    Horde base; positions read from the client file). Both templates are in 7.3.5 and get their auras from creature_template_addon.
 -- 2. The ten node guides are in spawn groups with SPAWNGROUP_FLAG_DESPAWN_ON_CONDITION_FAILURE (32) and a world state condition,

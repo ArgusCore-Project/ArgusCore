@@ -1,6 +1,6 @@
 -- Monk - Gift of the Ox healing sphere (spells 124503 / 124506, SPELL_EFFECT_CREATE_AREATRIGGER misc 373).
 -- Neither the create properties nor the area trigger existed, so the spheres were never created and
--- at_monk_gift_of_the_ox_sphere was never bound. Values are the reference 7.3.5 data for this spell misc
+-- at_monk_gift_of_the_ox_sphere was never bound. Values are the 7.3.5 data for this spell misc
 -- (area trigger 3282, a sphere of radius 1, scale time 30000), moved to the current table layout.
 DELETE FROM `areatrigger_template` WHERE `Id` = 3282 AND `IsCustom` = 0;
 INSERT INTO `areatrigger_template` (`Id`, `IsCustom`, `Flags`, `ActionSetId`, `ActionSetFlags`, `VerifiedBuild`) VALUES

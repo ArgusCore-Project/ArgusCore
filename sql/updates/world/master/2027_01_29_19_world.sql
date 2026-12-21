@@ -1,11 +1,11 @@
 -- gameobject_loot_template: loot for 20 loot ids used by spawned ore veins, herbs, a fishing school and chests that had no
 -- rows at all ("Entry N does not exist but it is used by Gameobject N"): Small Thorium, Silver, Titanium, Obsidium,
 -- Elementium veins, Mana Thistle, the Cataclysm herbs, Cache of Storms (Ulduar) and several quest / treasure chests.
--- Their templates carry Blizzard's sniffed loot id, the base dump has no loot under it, so the nodes were empty.
--- Source: AshamaneCore 7.3.5 world database (DestinyCore has identical rows), which keeps the same loot under the
+-- Their templates carry Blizzard's sniffed loot id, the base world database has no loot under it, so the nodes were empty.
+-- The 7.3.5 loot is kept under the
 -- object's own entry; the rows are written here under the loot id our template uses (Entry = Data1 chestLoot, or
 -- Data30 chestPersonalLoot for the three Legion / Draenor chests); 241664 is the chest template added by
--- 2027_01_29_10_world.sql, which uses its own entry as loot id as the reference does. 102 rows. Layout converted from
+-- 2027_01_29_10_world.sql, which uses its own entry as loot id. 102 rows. Layout converted from
 -- (Entry, Item, Reference, ...) to (Entry, ItemType, Item, ...): ItemType 1 = reference.
 -- 8 reference_loot_template ids those rows point to do not exist here and are imported with them (54 rows, same source).
 -- Validation: every item exists in the 7.3.5.26972 Item.db2; every other reference id used already exists in

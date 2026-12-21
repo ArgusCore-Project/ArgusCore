@@ -19,8 +19,7 @@ INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 (228012, 'spell_hymdall_horn_of_valor'),
 (228029, 'spell_hyrja_expel_light');
 
--- Areatrigger shapes: taken from the DestinyCore 7.3.5 world database (spell_areatrigger and
--- areatrigger_template rows marked there as sniffed on build 26365). Not sniffed by this project.
+-- Areatrigger shapes: spell_areatrigger and areatrigger_template rows sniffed on build 26365 (not by this project).
 --   8810 Glowing Fragment (spell 227782): cylinder, radius 1, height 5
 --   8825 Dancing Blade (spell 228006):    sphere, radius 6, attached to the blade
 --   8813 Raging Tempest (spell 227804):   cylinder, radius 2, height 6, attached to the tempest

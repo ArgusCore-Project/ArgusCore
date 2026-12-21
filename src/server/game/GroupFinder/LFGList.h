@@ -15,11 +15,9 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-// Group Finder ("LFG List" / premade groups) data model. Ported from the shape confirmed by
-// 3/4 reference sources (one reference core lacks this feature entirely), translated to
-// ArgusCore's own idioms rather than copied verbatim:
+// Group Finder ("LFG List" / premade groups) data model, written in ArgusCore's own idioms:
 //  - Application ticket ids are a plain incrementing uint32 (LFGListMgr::GenerateApplicationId),
-//    not the reference's ObjectGuid::Create<HighGuid::LFGObject> - ArgusCore's own
+//    not an ObjectGuid::Create<HighGuid::LFGObject> - ArgusCore's own
 //    WorldPackets::LFG::RideTicket::Id is already just a uint32 (LFGPacketsCommon.h), so the
 //    heavier structured-GUID machinery isn't needed here.
 // See ARGUSCORE_FIXES.md for the full investigation (DB2 data layer verification, RideType
@@ -71,7 +69,7 @@ enum LFGListActivityCategory
 };
 
 // Status codes sent to the client to explain why a join/apply/invite request did or didn't
-// succeed. 2/4-corroborated (the sources checked agree on the values verified).
+// succeed.
 enum class LFGListStatus : uint8
 {
     None = 0,
@@ -131,8 +129,7 @@ struct LFGListEntry
     void BroadcastApplicantUpdate(LFGListApplicationEntry const* applicant);
 
     // Keyed by the application's own generated ticket id (LFGListApplicationEntry::ID, matches
-    // WorldPackets::LFG::RideTicket::Id sent to the client) - confirmed via the reference's own
-    // insertion call (ApplicationsContainer.insert({application.ID, application})), not by
+    // WorldPackets::LFG::RideTicket::Id sent to the client), not by
     // player GUID. GetApplicantByPlayerGUID does a linear scan for the player-guid lookup case.
     LFGListApplicationEntry* GetApplicant(uint32 applicationId);
     LFGListApplicationEntry* GetApplicantByPlayerGUID(ObjectGuid::LowType guid);

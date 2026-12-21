@@ -39,7 +39,7 @@ INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry
 (15, 1220530, 0, 0, 0, 9, 0, 37530, 0, 0, 0, 'Farondis: the account, while Save Yourself is in the log'),
 (15, 1220530, 0, 0, 0, 48, 0, 276735, 0, 0, 0, 'and Speak with Prince Farondis is at 0');
 
--- the vehicle Farondis: no vehicle id in any data (TDB 735, retail TC TDB 1210); 5565 is the one client vehicle with a
+-- the vehicle Farondis: no vehicle id in any data; 5565 is the one client vehicle with a
 -- single seat that hides its passenger and lets them steer, turn, cast and attack, with no vehicle UI or power bar.
 -- Bar: fireball (222305, an instant level-scaled one: the guide's first button, missing from the data), Meteor Storm,
 -- Blink, in the guide's order

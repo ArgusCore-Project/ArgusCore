@@ -17,7 +17,7 @@
 --     the ancient, stable Mend Pet (136) spell id; the low id belongs to Mend Pet, not to this
 --     talent's own era
 -- All of these had a live spell_script_names (or, for Implosive Trap, areatrigger_create_properties)
--- row in the base TDB dump despite being confirmed non-Legion content - cleaning up the dangling
+-- row in the base world database despite being confirmed non-Legion content - cleaning up the dangling
 -- bindings alongside the C++ removal, same pattern as the earlier spell_dh_calcified_spikes and
 -- Death Knight forward-drift cleanups this pass.
 

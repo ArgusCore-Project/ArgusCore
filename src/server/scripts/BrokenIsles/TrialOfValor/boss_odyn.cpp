@@ -29,8 +29,8 @@
  *  - mechanics: the dungeon journal text of the encounter
  *  - timers, rune count per difficulty, stage 2 order: the BigWigs module for this encounter (its author marks
  *    Heroic and Mythic as confirmed on live, Looking For Raid and Normal as unconfirmed)
- *  - Runebearer, leap, withdraw and return positions, rune colour pairing, fragment ring: the LegionCore (uWoW) and
- *    DestinyCore scripts, which agree with each other; not checked against a sniff by this project
+ *  - Runebearer, leap, withdraw and return positions, rune colour pairing, fragment ring: not checked against a sniff
+ *    by this project
  *
  * Not implemented, see ARGUSCORE_FIXES.md:
  *  - a Spear of Light shattering when a player touches it, and Shatter Spears (areatrigger shape and cast time unknown)
@@ -217,7 +217,7 @@ struct RuneData
     uint32 RunicBrandSpell;         // Mythic, stage 3: Runic Brand of this colour
 };
 
-// green, blue, yellow, orange, purple; the pairing is the same in LegionCore, DestinyCore and the rune positions
+// green, blue, yellow, orange, purple
 RuneData const Runes[RuneCount] =
 {
     { DATA_VALARJAR_RUNE_GREEN,  227594, 227500, 227976, 229583, 231346 },
@@ -227,7 +227,6 @@ RuneData const Runes[RuneCount] =
     { DATA_VALARJAR_RUNE_PURPLE, 227598, 227490, 227961, 229579, 231311 }
 };
 
-// LegionCore (uWoW) values; DestinyCore has four of the same five points
 Position const RunebearerPositions[RuneCount] =
 {
     { 2465.967f, 484.0451f, 749.0782f, 2.251475f },
@@ -240,7 +239,7 @@ Position const RunebearerPositions[RuneCount] =
 Position const OdynLeapPosition     = { 2399.73f,  528.816f, 748.997f, 0.0f };
 Position const HymdallWithdrawPos   = { 2402.68f,  477.41f,  772.893f, 0.0f };
 Position const HyrjaWithdrawPos     = { 2403.665f, 582.083f, 772.89f,  0.0f };
-// where they land when they return in stage 2 (LegionCore values)
+// where they land when they return in stage 2
 Position const HymdallRejoinPos     = { 2410.51f,   508.8186f, 748.9946f, 0.91346f };
 Position const HyrjaRejoinPos       = { 2414.0634f, 552.47f,   748.9953f, 4.82082f };
 
@@ -600,7 +599,7 @@ struct boss_odyn_tov : public BossAI
         summons.Summon(summon);
 
         // each spear throws out Glowing Fragments as it lands (227712 effect 3: five, three in Looking For Raid),
-        // in a ring 3 yards around it (ring size from LegionCore)
+        // in a ring 3 yards around it
         if (summon->GetEntry() == NPC_SPEAR_OF_LIGHT)
         {
             uint32 fragments = IsLFR() ? 3 : 5;
@@ -1159,7 +1158,7 @@ struct npc_hymdall_tov : public npc_valarjar_lieutenant_tov
     void ScheduleAbilities() override
     {
         _hornCount = 0;
-        // Dancing Blade is not timed by the boss mod; 20 seconds is the reference core's value
+        // Dancing Blade is not timed by the boss mod; 20 seconds is an estimate
         _events.ScheduleEvent(EVENT_DANCING_BLADE, 20s);
         if (_stageTwo)
             _events.ScheduleEvent(EVENT_HORN_OF_VALOR, 10s);

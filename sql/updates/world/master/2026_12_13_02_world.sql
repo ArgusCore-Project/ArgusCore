@@ -2,7 +2,7 @@
 INSERT INTO `instance_template` (`map`, `parent`, `script`) VALUES (996, 870, 'instance_terrace_of_endless_spring') ON DUPLICATE KEY UPDATE `script`=VALUES(`script`);
 
 -- ---- spawns ----
--- Spawns: neither 7.3.5 base dump spawns the Terrace; these are the reference core's 7.3.5 spawns (one duplicated
+-- Spawns: the base world database does not spawn the Terrace; these are 7.3.5 spawns (one duplicated
 -- Reflection of Lei Shi dropped, difficulties limited to the map's 3-7). They are only added when the map has no other
 -- spawns, so a world DB that already spawns the Terrace is left alone.
 SET @TOES_CGUID := 26132000;
@@ -76,7 +76,7 @@ INSERT INTO `creature` (`guid`, `id`, `map`, `zoneId`, `areaId`, `spawnDifficult
 (@TOES_CGUID+61, 64368, 996, 6067, 6515, '3,4,5,6,7', 0, 0, 0, -1, 0, 0, -982.193, -3032.26, 12.6524, 3.54567, 7200, 0, 0, 100, 0, NULL, NULL, NULL, NULL, '', NULL, 0),
 (@TOES_CGUID+62, 60583, 996, 6067, 6515, '3,4,5,6,7', 0, 0, 0, -1, 0, 0, -1017.87, -3058.73, 12.9069, 1.50103, 7200, 0, 0, 100, 0, NULL, NULL, NULL, NULL, '', NULL, 0),
 (@TOES_CGUID+63, 36737, 996, 6067, 6515, '3,4,5,6,7', 0, 0, 0, -1, 0, 0, -1012.14, -3137.47, 27.1847, 4.66795, 7200, 0, 0, 100, 0, NULL, NULL, NULL, NULL, '', NULL, 0),
--- Return to the Terrace on Cheng Kang's platform: missing from the reference core, taken from the SkyFire 5.4.8 spawn
+-- Return to the Terrace on Cheng Kang's platform: taken from the 5.4.8 spawn
 (@TOES_CGUID+64, 65736, 996, 6067, 6515, '3,4,5,6,7', 0, 0, 0, -1, 0, 0, -1075.2, -2577.82, 15.8518, 1.6765, 7200, 0, 0, 100, 0, NULL, NULL, NULL, NULL, '', NULL, 0);
 -- Keep them only on a world DB that has no other spawns on the map
 DELETE FROM `creature` WHERE `guid` BETWEEN @TOES_CGUID AND @TOES_CGUID+64 AND @TOES_HAS_CREATURES > 0;

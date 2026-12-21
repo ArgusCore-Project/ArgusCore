@@ -160,7 +160,7 @@ enum TsulongMisc
 };
 
 // The Sha of Fear's pavilion, where the first leg of the flight starts (5.4.8 spawn of 62442), the middle of the
-// flight and Tsulong's place on the terrace (the reference core's waypoints).
+// flight and Tsulong's place on the terrace.
 Position const TsulongFlightStartPos  = { -1018.35f, -2786.42f, 55.442f, 4.712f };
 Position const TsulongFlightMiddlePos = { -1018.10f, -2947.431f, 50.12f };
 Position const TsulongHomePos         = { -1017.841f, -3049.621f, 12.823f, 4.72f };

@@ -8,7 +8,7 @@
 --   * areatrigger_scripts 10500-10505 (at_battleground_buffs): "AreaTrigger (ID: N) does not exist in `AreaTrigger.dbc`."
 --     (6 lines). The highest id in the 7.3.5 client is 10392, so these six belong to a later build.
 -- Source: logs/db2csv/AreaTrigger.csv (client AreaTrigger.db2, 3717 rows): none of the 26 ids is present, while their
---   neighbours (4916, 4960, ...) are. The AshamaneCore and DestinyCore dumps do not carry the 19 arena rows either.
+--   neighbours (4916, 4960, ...) are.
 -- The client cannot fire a trigger it does not have, so the rows can never be used; no row whose trigger exists is touched.
 -- Rows: 19 + 1 + 6 = 26 deleted. Idempotent (plain keyed DELETEs).
 -- Not replaced: no 7.3.5 trigger id could be identified for the Valiance Keep inn (the local AreaTrigger export has no

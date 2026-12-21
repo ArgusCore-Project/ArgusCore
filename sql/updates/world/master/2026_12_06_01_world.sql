@@ -49,7 +49,7 @@ INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 (120202, 'spell_mantid_bombard'),
 (120552, 'spell_kiptilak_munitions_explosion');
 
--- Spell clicks of the two kinds of artillery and of the flak cannons (values of the 7.3.5 reference dumps)
+-- Spell clicks of the two kinds of artillery and of the flak cannons
 DELETE FROM `npc_spellclick_spells` WHERE (`npc_entry`, `spell_id`) IN ((59819, 46598), (66904, 46598), (60415, 116554));
 INSERT INTO `npc_spellclick_spells` (`npc_entry`, `spell_id`, `cast_flags`, `user_type`) VALUES
 (59819, 46598, 0, 0),

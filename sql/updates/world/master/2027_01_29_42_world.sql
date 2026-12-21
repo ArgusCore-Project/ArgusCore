@@ -9,8 +9,8 @@
 --
 -- Checks:
 --  1. All 243 RewardSpell values are absent from Spell.db2, SpellMisc.db2 and SpellEffect.db2 of 7.3.5.26972 and from
---     `serverside_spell`. AshamaneCore and DestinyCore have RewardSpell = 0 for all 502 quests. The quests are kept.
---  2. Both references have ItemDropN = 0 and ItemDropQuantityN = 0 for all 106 quest / slot pairs.
+--     `serverside_spell`. The quests are kept.
+--  2. ItemDropN = 0 and ItemDropQuantityN = 0 for all 106 quest / slot pairs.
 --  3-5. See the comments on the statements.
 -- The loader already ignores every one of these values, so nothing changes in game; the columns now say what the
 -- server does.
@@ -56,12 +56,12 @@ UPDATE `quest_template` SET `ItemDropQuantity4`=0 WHERE `ItemDrop4`=0 AND `ItemD
 );
 
 -- 3. RewardCurrencyID1 390 (Conquest Points) / 392 (Honor Points): both currencies were removed in 7.0 and are not in
---    CurrencyTypes.db2 7.3.5; both references have 0 / 0 for these seven quests
+--    CurrencyTypes.db2 7.3.5; 0 / 0 for these seven quests
 UPDATE `quest_template` SET `RewardCurrencyID1`=0, `RewardCurrencyQty1`=0 WHERE `RewardCurrencyID1` IN (390, 392)
     AND `ID` IN (35866, 37933, 39292, 39293, 39294, 39295, 39521);
 
--- 4. RewardCurrencyQty1 = 0 for currency 738 (Lesser Charm of Good Fortune): both references have 1
+-- 4. RewardCurrencyQty1 = 0 for currency 738 (Lesser Charm of Good Fortune): set to 1
 UPDATE `quest_template` SET `RewardCurrencyQty1`=1 WHERE `RewardCurrencyID1`=738 AND `RewardCurrencyQty1`=0 AND `ID` IN (33749, 33750);
 
--- 5. RewardNextQuest 33169 is not in QuestV2.db2 7.3.5 (both references have 0)
+-- 5. RewardNextQuest 33169 is not in QuestV2.db2 7.3.5 (set to 0)
 UPDATE `quest_template` SET `RewardNextQuest`=0 WHERE `ID`=33424 AND `RewardNextQuest`=33169;

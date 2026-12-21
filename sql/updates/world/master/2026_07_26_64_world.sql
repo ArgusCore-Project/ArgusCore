@@ -1,7 +1,7 @@
 -- Bind five newly-implemented Death Knight C++ scripts to their spell ids: Cadaverous Pallor,
 -- Chill Streak (+ its damage sub-effect), and Zombie Explosion (three PvP Honor Talents), plus
 -- Cold Heart (a Frostmourne artifact trait). None of these ScriptNames have an existing
--- spell_script_names row anywhere in this repo's SQL or the base TDB dump.
+-- spell_script_names row anywhere in this repo's SQL or the base world dump.
 
 DELETE FROM `spell_script_names` WHERE `ScriptName` IN (
     'spell_dk_cadaverous_pallor', 'spell_dk_chill_streak', 'spell_dk_chill_streak_damage',

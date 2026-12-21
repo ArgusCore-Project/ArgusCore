@@ -1,4 +1,4 @@
--- npc_spellclick_spells: click spells of ten creatures, from the reference cores.
+-- npc_spellclick_spells: click spells of ten creatures.
 --
 -- Startup errors removed (24 lines):
 --   "npc_spellclick_spells: Creature template N has UNIT_NPC_FLAG_SPELLCLICK but no data in spellclick table! Removing
@@ -6,17 +6,14 @@
 --   "Table `vehicle_template_accessory`: creature template entry N has no data in npc_spellclick_spells" for 35231 and
 --    37676 (2 lines) and for 47034 / 48852 (16 lines) - 18 of 24
 --
--- Source: AshamaneCore and DestinyCore npc_spellclick_spells have the same row for each of the first six creatures.
--- For the two accessory vehicles (35231 Crowley's Horse, 37676 Hot Rod) the row is AshamaneCore's: 46598 "Ride Vehicle
--- Hardcoded" with cast_flags 1, the spell 182 other accessory vehicles in this table already use (DestinyCore has
--- 63151 for 35231 and nothing for 37676). The table layout is the same in the references and here.
--- 47034 / 48852 (Squall Line Vehicle SW / SE, Throne of the Four Winds; eight accessories each) are in neither 7.3.5
--- dump; their row (46598, cast_flags 1, user_type 1) is the one of the TrinityCore 4.3.4 reference, where the encounter
--- is scripted.
+-- For the two accessory vehicles (35231 Crowley's Horse, 37676 Hot Rod) the row is 46598 "Ride Vehicle
+-- Hardcoded" with cast_flags 1, the spell 182 other accessory vehicles in this table already use.
+-- 47034 / 48852 (Squall Line Vehicle SW / SE, Throne of the Four Winds; eight accessories each): their row
+-- (46598, cast_flags 1, user_type 1) is the 4.3.4 one, where the encounter is scripted.
 -- Validated: the ten creature templates exist, none had a row, and all six spells are in Spell.db2 7.3.5.26972.
 --
 -- Still without data (listed in the report): 88797, 89289, 89290, 100543, 100548, 101696, 106689 (spell click flag, no
--- row in either reference) and the accessory vehicles 36514, 101638, 101640, 114323 (6 lines).
+-- data) and the accessory vehicles 36514, 101638, 101640, 114323 (6 lines).
 --
 -- In game: the six creatures keep their click flag and become clickable; Crowley's Horse and the Hot Rod get their
 -- passenger installed at spawn, the two squall line vehicles their eight squall lines. Needs an in-game test.

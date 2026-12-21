@@ -7,7 +7,7 @@
 -- target survives.
 --
 -- Deletes any binding for the old, no-longer-existing class name (in case the
--- external TDB has one this repo's own SQL doesn't show), and adds fresh
+-- base world dump has one this repo's own SQL doesn't show), and adds fresh
 -- bindings for the new class under both spell ids.
 
 DELETE FROM `spell_script_names` WHERE `ScriptName` IN ('spell_warr_execute_damage', 'spell_warr_execute');

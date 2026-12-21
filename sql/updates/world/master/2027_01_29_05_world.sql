@@ -7,7 +7,6 @@
 -- The old materials are in neither Item.db2 nor ItemSparse.db2 of 7.3.5.26972; Legion merged them into Strange Dust,
 -- Light Illusion Dust, Lesser / Greater Eternal Essence and Small / Large Brilliant Shard.
 --
--- Source: disenchant_loot_template of the AshamaneCore and DestinyCore 7.3.5 world dumps (identical for all 81 entries).
 -- Replaced as a whole: every entry that has at least one row with a removed item (the group would no longer add up) and
 -- every entry of ItemDisenchantLoot.db2 that had no row. Entries whose rows are all valid are not touched.
 --

@@ -3,16 +3,16 @@
 -- Startup errors removed (7 lines):
 --   "Quest N objective N has non existing creature entry N, quest can't be done." for 123564 / 124365 (quests 47221,
 --    47835, 48506, 48507 - the Argus "portal taken" kill credits) and 68782 / 68783 (quest 32317) - 6 of the 7 lines;
---    68780 of quest 32317 is in neither reference and stays.
+--    68780 of quest 32317 has no 7.3.5 data and stays.
 --   "Creature template (CreatureID: N) does not exist but has a record in `creature_equip_template`" for 56234, 70810,
 --    70811 - 3 of the 25 lines.
 --
--- Source: AshamaneCore and DestinyCore creature_template (the two dumps have identical rows for all seven), converted
--- to this core's layout: modelid1-4 -> creature_template_model (Probability 1), minlevel / maxlevel / expansion /
+-- Source: 7.3.5 creature_template data, converted to this core's layout:
+-- modelid1-4 -> creature_template_model (Probability 1), minlevel / maxlevel / expansion /
 -- modifiers / type_flags -> creature_template_difficulty (DifficultyID 0), rank -> Classification. Columns that have no
--- counterpart in the reference keep their defaults (CreatureDifficultyID, ContentTuningID, StringId).
+-- counterpart in the source keep their defaults (CreatureDifficultyID, ContentTuningID, StringId).
 -- Validated: every display id is in CreatureDisplayInfo.db2 7.3.5, every faction in FactionTemplate.db2; all flag,
--- loot, gossip, vehicle and script columns of the seven reference rows are 0 / empty, so nothing else is referenced.
+-- loot, gossip, vehicle and script columns of the seven source rows are 0 / empty, so nothing else is referenced.
 -- InhabitType is 3 (ground + water, the default), so no creature_template_movement row is needed.
 --
 -- These are invisible triggers / kill credits and three unspawned props; none of them is spawned by this file.

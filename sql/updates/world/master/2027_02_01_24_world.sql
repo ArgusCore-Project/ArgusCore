@@ -5,7 +5,7 @@
 -- battleground_template 3 (HordeStartLoc 889, AllianceStartLoc 890), inside the two start halls, 43 and 55 yards from the base
 -- graveyards 899 / 898 where the spirit guides stand. A player who dies closer to his start hall than to his base graveyard
 -- was sent to the start position, out of reach of a spirit guide.
--- The 7.3.5 references resurrect only at the node graveyards and at 898 / 899 (BattlegroundAB.h, BG_AB_GraveyardIds = 895, 894,
+-- In 7.3.5 a player is resurrected only at the node graveyards and at 898 / 899 (graveyards 895, 894,
 -- 893, 897, 896, 898, 899). The two links and their team conditions are removed; the WorldSafeLocs entries themselves and the
 -- battleground_template start positions are untouched.
 -- NOTE for the reviewer: this is a correction of two wrong links, not a delete of later-expansion content. It stands in its own

@@ -2,23 +2,22 @@
 --
 -- What was wrong: the raid had 9 creatures and 7 gameobjects, all hand-placed by this project for the three scripted
 --   encounters (Nythendra, Il'gynoth, Elerethe Renferal). The rest of the raid was empty.
--- Source: AshamaneCore world dump, rows with VerifiedBuild 26124 (a 7.3.0 retail sniff). DestinyCore holds 400 of the
---   403 creature rows under the same guids, plus 24 hand-made rows (VerifiedBuild 0) that are NOT taken.
--- Evidence that this is 7.3.5 content, independent of the two cores: every imported row carries the sniffed 7.x build
+-- Source: rows with VerifiedBuild 26124 (a 7.3.0 retail sniff); hand-made rows (VerifiedBuild 0) are NOT taken.
+-- Evidence that this is 7.3.5 content: every imported row carries the sniffed 7.x build
 --   26124, and every template already exists here.
 -- Left alone on purpose: every entry this project already spawns on the map (its encounter work decides where those
 --   stand), every door object (type 0: the instance script of this project owns the doors, a sniffed closed door would
---   block its tested path), the creatures the reference scripts or this project's scripts summon (105304 Dominator Tentacle, 105591 Nightmare Horror,
+--   block its tested path), the creatures the boss scripts summon (105304 Dominator Tentacle, 105591 Nightmare Horror,
 --   105906 Eye of Il'gynoth), and the
 --   trigger of the shaman spell Healing Rain (73400, a player's spell).
--- Known limit: the reference is a raw sniff and can contain encounter-time creatures next to the static population;
+-- Known limit: the source is a raw sniff and can contain encounter-time creatures next to the static population;
 --   what cannot be told apart from data alone stays in and has to be reviewed when the boss scripts are ported.
 -- Doors not imported (entries): 248848, 248849, 248850, 251533, 251534, 251535, 251536, 251555, 252042, 252043, 255000, 260550, 260551, 260552.
--- Column mapping (reference `creature` -> ours): guid -> new guid; id, map, zoneId, areaId, spawnDifficulties,
+-- Column mapping (source `creature` -> ours): guid -> new guid; id, map, zoneId, areaId, spawnDifficulties,
 --   phaseUseFlags, PhaseId, PhaseGroup, terrainSwapMap, modelid, equipment_id, position_*, orientation, spawntimesecs,
 --   MovementType, VerifiedBuild as they are; spawndist -> wander_distance; curhealth / curmana -> dropped (curHealthPct
 --   keeps its default 100); npcflag / unit_flags / unit_flags2 / unit_flags3 0 -> NULL (use the template); dynamicflags
---   -> dropped; ScriptName '' ; StringId NULL (the reference has no such column).
+--   -> dropped; ScriptName '' ; StringId NULL (the source has no such column).
 --   `gameobject`: the same, plus rotation0..3, animprogress, state as they are; isActive -> dropped.
 --   `creature_addon`: path_id -> PathId (0 on every row), MountCreatureID 0 (new column), bytes and auras as they are;
 --   an aura that is not a 7.3.5 spell is dropped; rows that hold only default values are not written.
@@ -30,12 +29,12 @@
 
 -- ---------------------------------------------------------------------------------------------------------
 -- The Emerald Nightmare (map 1520)
--- Creatures: 403 reference rows (AshamaneCore) -> 337 imported. Not imported: 36 entry already hand-placed here by this project (Emerald Nightmare
---   encounter work), left alone; 18 duplicate inside the reference (same entry within 0.5 yd); 8 not instance content: trigger of the shaman spell
---   Healing Rain; 4 entry is summoned by the reference boss scripts: encounter-time spawn.
--- Gameobjects: 36 reference rows -> 18 imported. Not imported: 14 door (type 0) in an instance whose doors this project scripts by hand: left to the
+-- Creatures: 403 source rows -> 337 imported. Not imported: 36 entry already hand-placed here by this project (Emerald Nightmare
+--   encounter work), left alone; 18 duplicate inside the source (same entry within 0.5 yd); 8 not instance content: trigger of the shaman spell
+--   Healing Rain; 4 entry is summoned by the boss scripts: encounter-time spawn.
+-- Gameobjects: 36 source rows -> 18 imported. Not imported: 14 door (type 0) in an instance whose doors this project scripts by hand: left to the
 --   encounter work; 4 entry already hand-placed here by this project (Emerald Nightmare encounter work), left alone.
--- Dependent rows: creature_addon 188, gameobject_addon 6. The reference has no waypoint path, formation, pool, linked respawn or game event row for
+-- Dependent rows: creature_addon 188, gameobject_addon 6. The source has no waypoint path, formation, pool, linked respawn or game event row for
 --   these spawns.
 -- Guids: creature 43010000..43010336, gameobject 43510000..43510017.
 

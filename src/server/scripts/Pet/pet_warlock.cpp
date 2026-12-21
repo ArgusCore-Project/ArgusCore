@@ -44,16 +44,15 @@ enum WarlockPetMisc
 // enemy affected by Doom - the actual damage/refresh targeting is entirely handled by
 // spell_warl_eye_laser's own area-target-select override in spell_warlock.cpp (clears the
 // default target list and refills it with every Doom-afflicted enemy within range), so this
-// AI only needs to find one valid Doom target to start the cast. Confirmed via two
-// independent reference sources (identical implementations). Deliberately does not call PetAI::UpdateAI() -
-// Darkglare has no melee/movement behavior in either reference, it only ever casts.
+// AI only needs to find one valid Doom target to start the cast. Deliberately does not call PetAI::UpdateAI() -
+// Darkglare has no melee/movement behavior, it only ever casts.
 // Translated Unit::GetAttackableUnitListInRange (doesn't exist in ArgusCore) to the
 // established Trinity::AnyUnfriendlyUnitInObjectRangeCheck/UnitListSearcher idiom already used
 // elsewhere this session (e.g. Monk's Expel Harm), and the old
 // CastSpell(target, id, triggered, item, aura, originalCasterGuid) overload (doesn't exist) to
 // CastSpellExtraArgs::SetOriginalCaster.
 // Pacing: Eye Laser has a 2 s cast time in the client data (SpellMisc CastingTimeIndex 5) and no
-// cooldown, and both references cast it as a normal, non-triggered spell. The cast time is the
+// cooldown, and it is cast as a normal, non-triggered spell. The cast time is the
 // pacing: one laser per 2 s, about six over the 12 s the Darkglare lives. Nothing is done while
 // a cast is running, and the grid search only runs every DARKGLARE_SEARCH_INTERVAL otherwise.
 struct npc_pet_warlock_darkglare : public PetAI
@@ -100,9 +99,8 @@ private:
 // 99737 - Wild Imp (Improved Dreadstalkers 196273 / 196274)
 // Casts Fel Firebolt (104318: 2 s cast time, 40 yd, no power cost in SpellPower) at its owner's
 // target for as long as it lives; the lifetime is the duration of the summon spell, nothing here
-// counts casts. Both references have this AI (same code), and like them it does not call
-// PetAI::UpdateAI(): the imp only casts. The owner is the original caster, as in the references
-// and as for the Darkglare, so the bolt uses the owner's spell power (the imp has none of its own
+// counts casts. It does not call PetAI::UpdateAI(): the imp only casts. The owner is the original
+// caster, as for the Darkglare, so the bolt uses the owner's spell power (the imp has none of its own
 // here). The imp is a guardian of a player and may live on a partitioned map: the AI only reads
 // its owner's target and casts from itself, it never calls into the owner or the target.
 struct npc_pet_warlock_wild_imp : public PetAI

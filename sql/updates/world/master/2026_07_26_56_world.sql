@@ -2,7 +2,7 @@
 -- Apparitions, Void Eruption, Voidform (buffs/periodic driver), Void Bolt, and Void Tendrils.
 -- This is Shadow's entire Legion-defining Voidform system - none of it existed in ArgusCore at
 -- all before this fix, and none of these ScriptNames have an existing spell_script_names row
--- anywhere in this repo's SQL or the base TDB dump.
+-- anywhere in this repo's SQL or the base world dump.
 
 DELETE FROM `spell_script_names` WHERE `ScriptName` IN (
     'spell_pri_shadowy_apparitions', 'spell_pri_void_eruption', 'spell_pri_voidform',

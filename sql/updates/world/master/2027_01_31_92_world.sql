@@ -3,8 +3,7 @@
 -- What was wrong: DungeonEncounter.db2 7.3.5.26972 has 103 encounters on the 18 Legion instance maps; the table had 21
 --   of them. ObjectMgr::LoadInstanceEncounters uses a row to mark the credit creature as a dungeon boss
 --   (CREATURE_FLAG_EXTRA_DUNGEON_BOSS: no respawn inside an instance, boss immunities to charm / some effects).
--- The references do not help: AshamaneCore and DestinyCore have rows only for encounters we already have (and three
---   Nighthold rows we also have). The missing ones are derived from 7.3.5 client data instead:
+-- The missing ones are derived from 7.3.5 client data:
 --   `entry`       DungeonEncounter.db2 ID (all on the right map).
 --   `creditType`  0 (kill creature) - the only type the existing Legion rows use.
 --   `creditEntry` the creature_template entry whose name is the DungeonEncounter name, chosen by

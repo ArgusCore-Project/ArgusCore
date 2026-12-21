@@ -607,7 +607,7 @@ struct boss_ragnaros_firelands : public firelands_bossAI
                     events.Repeat(23s, 29s);
                     break;
                 case EVENT_MAGMA_BLAST:
-                    // Nobody in melee range: the tank gets blasted. The reference checked a 1 yard range.
+                    // Nobody in melee range: the tank gets blasted.
                     if (Unit* victim = me->GetVictim())
                         if (!me->IsWithinMeleeRange(victim))
                             DoCast(victim, SPELL_MAGMA_BLAST);

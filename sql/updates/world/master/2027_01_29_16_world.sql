@@ -1,15 +1,15 @@
 -- gameobject_template: 12 existing templates whose spawns were refused or reported for their displayId
 -- ("has an invalid displayId (N), not loaded" / "doesn't have a displayId (0), not loaded").
 --  * 7 placeholder rows of the base dump (type 0, displayId 0, no data, VerifiedBuild 0) for objects of Return to Karazhan
---    and Trueshot Lodge are replaced by the sniffed row of the TrinityCore master TDB 1210.26091 (same checks as in
+--    and Trueshot Lodge are replaced by the later-build sniffed row (same checks as in
 --    2027_01_29_11_world.sql: displayId in the 7.3.5 GameObjectDisplayInfo.db2, no field past the 7.3.5 structure), with
 --    their gameobject_template_addon rows (faction in FactionTemplate.db2, WorldEffectID in WorldEffect.db2, AIAnimKitID
 --    in AnimKit.db2).
---  * 195254 (Brewfest decoration, 16 spawns) had the later remodel 57059, which the 7.3.5 client does not have; both 7.3.5
---    reference databases use 8988.
---  * 176573 Alliance Bell had displayId 0; both reference databases and TrinityCore master have 3972.
+--  * 195254 (Brewfest decoration, 16 spawns) had the later remodel 57059, which the 7.3.5 client does not have; 7.3.5
+--    uses 8988.
+--  * 176573 Alliance Bell had displayId 0; the correct value is 3972.
 --  * 182522 / 182523 Zangarmarsh Banner and 185324 Chessboard (Karazhan chess event aura generator) had 1287, which is
---    not in the 7.3.5 GameObjectDisplayInfo.db2, so their spawns were not loaded; both reference databases use 299.
+--    not in the 7.3.5 GameObjectDisplayInfo.db2, so their spawns were not loaded; 7.3.5 uses 299.
 -- Only the listed columns change; names, ScriptName and StringId stay.
 UPDATE `gameobject_template` SET `type`=10, `displayId`=39070, `IconName`='', `castBarCaption`='', `size`=1, `Data13`=1, `VerifiedBuild`=64877 WHERE `entry`=266295 AND `type`=0 AND `displayId`=0;
 UPDATE `gameobject_template` SET `type`=10, `displayId`=39195, `IconName`='', `castBarCaption`='', `size`=1, `Data3`=10000, `VerifiedBuild`=64877 WHERE `entry`=266576 AND `type`=0 AND `displayId`=0;

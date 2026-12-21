@@ -1,10 +1,10 @@
--- gameobject_template: 370 more templates missing from the base dump, for entries that neither 7.3.5 reference database has
+-- gameobject_template: 370 more templates missing from the base dump, for entries that no 7.3.5 data has
 -- (or has only as an unverified placeholder). Most are the chairs, doors and decoration of Return to Karazhan (map 1651),
 -- Cathedral of Eternal Night (1677), The Nighthold and the revamped Blackfathom Deeps whose spawns came in with the
 -- upstream 2025_06 / 2025_07 update files without their templates; the rest are quest objects of Draenor / Legion quests.
--- Source: TrinityCore master TDB_full_world_1210.26091_2026_09_09 (rows sniffed on later client builds, VerifiedBuild kept).
+-- Source: rows sniffed on later client builds, VerifiedBuild kept.
 -- Why later-build rows are usable here: the Data layout per type was compared on the 26,000 templates this database shares
--- with that dump - the columns are the same, later builds only appended fields, and no imported row uses a field past
+-- with that data - the columns are the same, later builds only appended fields, and no imported row uses a field past
 -- the 7.3.5 structure of its type. Each row was then checked against 7.3.5.26972 client data: displayId exists in
 -- GameObjectDisplayInfo.db2, type <= 51, lock / spell focus / spell / linked-trap references exist. Entries whose
 -- displayId does not exist in 7.3.5 (later remodels or later objects) and entries with an id above 277000 that are not

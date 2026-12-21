@@ -557,8 +557,7 @@ class spell_rog_shadow_dance_aura : public AuraScript
 
 // 196912 - Shadow Techniques
 // "Your auto attacks have a chance to generate a combo point". The client data holds no chance at all (the
-// dummy effect is 0 and the aura's proc chance is 100), so the 40% on main hand swings of the reference
-// implementation is used.
+// dummy effect is 0 and the aura's proc chance is 100), so a 40% chance on main hand swings is used.
 class spell_rog_shadow_techniques : public AuraScript
 {
     bool Validate(SpellInfo const* /*spellInfo*/) override
@@ -1493,9 +1492,8 @@ class spell_rog_shuriken_storm : public SpellScript
 
 // 51723 - Fan of Knives
 // Assassination's AoE builder - generates 1 combo point per cast (not per target hit).
-// The reference source also clears old Killing Spree debuffs by hardcoded id on this cast,
-// which looks like stale drift from a much older Killing Spree shape - dropped rather than
-// ported.
+// Old Killing Spree debuffs are not cleared by hardcoded id on this cast; that is stale drift
+// from a much older Killing Spree shape.
 class spell_rog_fan_of_knives : public SpellScript
 {
     void HandleOnCast()
@@ -1526,8 +1524,7 @@ class spell_rog_fan_of_knives : public SpellScript
 // 193315 - Saber Slash (Outlaw's basic builder)
 // Was previously mislabeled in this file as "Sinister Strike" and carried a Burning Crusade
 // Tier 5 2-piece set bonus check (37169) that has no place in Legion at all - same dead-content
-// pattern found and removed from Envenom/Eviscerate above. Confirmed via three independent
-// reference lineages that 193315 is actually Saber Slash: a chance to strike again for free,
+// pattern found and removed from Envenom/Eviscerate above. 193315 is actually Saber Slash: a chance to strike again for free,
 // granting the Opportunity buff (which lets the next Pistol Shot be cast free) and an extra
 // combo point, with the chance boosted by the Skull and Crossbones buff (one of Roll the Bones'
 // possible rolls, already implemented elsewhere in this file).

@@ -3,11 +3,9 @@
 -- id (469180) is the modern War Within Hero Talent tree's "Reaper of Souls" ability, confirmed
 -- forward drift (same family as spell_dk_reaper_of_souls, already removed).
 --
--- Soul Reaper itself is real Legion content (both DestinyCore and AshamaneCore implement it;
--- self-marked "/// 6.x" by DestinyCore's own convention for old code needing review, and its
--- health-threshold logic references a Mists of Pandaria tier-set bonus that has no place in
--- Legion, but the ability and its spell ids predate and outlive that specific WoD-era wrapper).
--- The reference's own header comment lists three ids sharing one script -
+-- Soul Reaper itself is real Legion content (its spell ids predate and outlive the WoD-era
+-- wrapper with a Mists of Pandaria tier-set bonus in its health-threshold logic).
+-- Three ids share one script -
 -- "114866 - Soul Reaper, 130735 - Soul Reaper, 130736 - Soul Reaper" - almost certainly
 -- per-spec copies of the same baseline ability. ArgusCore already independently uses 130736
 -- elsewhere in this file (Dark Infusion's "does the target have Soul Reaper's debuff" check,

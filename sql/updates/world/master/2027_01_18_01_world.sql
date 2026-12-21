@@ -1,7 +1,7 @@
 -- Monk, second spell pass: area triggers and guardian scripts.
 
 -- Area triggers created by Monk spells (SPELL_EFFECT_CREATE_AREATRIGGER misc value -> area trigger), all spheres.
--- Values are the reference 7.3.5 data for each spell misc, moved to the current table layout:
+-- Values are the 7.3.5 data for each spell misc, moved to the current table layout:
 --   718 -> 3983  Ring of Peace (116844), radius 8
 --   383 -> 3319  Afterlife Healing Sphere (117032), radius 3
 --  2442 -> 7020  Afterlife Chi Sphere (163271), radius 3, scale time 120000

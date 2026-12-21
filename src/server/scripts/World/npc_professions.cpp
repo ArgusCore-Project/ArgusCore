@@ -174,7 +174,7 @@ public:
 /*###
 # alchemy specializations
 #
-# Only the three alchemy masteries are ported from the reference npc_professions.cpp. They are the only specializations
+# Only the three alchemy masteries are implemented. They are the only specializations
 # of the four npc_prof_* scripts that 7.3.5 still attaches to a profession: SkillLineAbility lists 28672 / 28675 / 28677
 # under Alchemy (171) and the client can drop exactly them (plus the two engineering ones) with CMSG_UNLEARN_SPECIALIZATION.
 # The blacksmithing, leatherworking and tailoring specializations have no SkillLineAbility row, no item requires them
@@ -263,7 +263,7 @@ public:
                 || player->HasSpell(SPELL_ALCHEMY_POTION_MASTER);
         }
 
-        // Skill, level and "has finished one of the three mastery quests" - the gate the reference puts in front of both options.
+        // Skill, level and "has finished one of the three mastery quests" - the gate in front of both options.
         static bool MeetsRequirements(Player const* player)
         {
             if (!player->HasSkill(SKILL_ALCHEMY) || player->GetBaseSkillValue(SKILL_ALCHEMY) < ALCHEMY_SPECIALIZATION_SKILL)
@@ -366,7 +366,7 @@ public:
                     return true;
                 }
 
-                // no recipe depends on an alchemy mastery, so only the mastery itself is removed (as in the reference)
+                // no recipe depends on an alchemy mastery, so only the mastery itself is removed
                 player->ModifyMoney(-int64(ALCHEMY_SPECIALIZATION_UNLEARN_COST));
                 player->RemoveSpell(info->SpellId);
             }

@@ -1,8 +1,8 @@
 -- npc_vendor: stock of 19 Legion vendors that sold nothing, confirmed by the owner on 2026-12-01.
--- These were left out of 2027_01_31_62 for lack of evidence outside the reference cores. The owner compared the reference
--- stock list of each vendor with the vendor's page on warcraft.wiki.gg: every item shown from the reference list is on
+-- These were left out of 2027_01_31_62 for lack of independent evidence. The owner compared the
+-- stock list of each vendor with the vendor's page on warcraft.wiki.gg: every item shown from the list is on
 -- the wiki's Sells list (for a few vendors the wiki lists more items, some of them added after Legion - not imported).
--- Source of the rows: AshamaneCore `npc_vendor` (DestinyCore identical), same column mapping as 2027_01_31_62.
+-- Same column mapping as 2027_01_31_62.
 -- Validated: every item in 7.3.5 ItemSparse, every ExtendedCost in ItemExtendedCost, every PlayerConditionID in
 -- PlayerCondition. 293 rows.
 DELETE FROM `npc_vendor` WHERE `entry` IN (88482, 88493, 92805, 96014, 96305, 96304, 98690, 99867, 105974, 105975, 106901, 107379, 108055, 108056, 113075, 115264, 121752, 127120, 127151);

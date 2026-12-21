@@ -97,7 +97,7 @@ enum class AuctionHouseSortOrder : uint8
     Unknown2         = 2,
     TimeRemaining    = 3,
     Unknown4         = 4,
-    Name_Unconfirmed = 5, // AUCTION_SORT_ITEM in azerothcore
+    Name_Unconfirmed = 5, // probably AUCTION_SORT_ITEM
     Unknown6         = 6,
     Seller           = 7,
     Unknown8         = 8,

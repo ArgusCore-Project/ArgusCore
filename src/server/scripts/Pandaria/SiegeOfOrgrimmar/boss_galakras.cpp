@@ -232,7 +232,7 @@ enum GalakrasMisc
     // AreaTriggerCreateProperties id from the SPELL_EFFECT_CREATE_AREATRIGGER effect of 146991
     AT_FLAMES_OF_GALAKROND      = 1265,
 
-    // The reference lowers the explosion by fixed 5.4 amounts (100000, 200000 on heroic, per player the fireball passed
+    // The explosion is lowered by fixed 5.4 amounts (100000, 200000 on heroic, per player the fireball passed
     // through; below 100000 it rolls 50000-100000). Those amounts are kept as fractions of the 5.4 base damage of 146992
     // (the difficulty-0 value in SpellEffect.csv) so they scale with the 7.3.5 per-difficulty values.
     FLAMES_REFERENCE_BASE_DAMAGE = 584999,
@@ -1468,7 +1468,7 @@ struct npc_galakras_anti_air_turret : public ScriptedAI
     }
 
     // The 5.4 turret is a vehicle aimed by the player (Anti-Air Cannon 146488 is a trajectory missile), but no 7.3.5 source
-    // has its spell click or vehicle spells. As in the reference, a click fires the cannon at Galakras.
+    // has its spell click or vehicle spells, so a click fires the cannon at Galakras.
     bool OnGossipHello(Player* player) override
     {
         CloseGossipMenuFor(player);
@@ -1558,7 +1558,7 @@ struct npc_galakras_tower : public npc_galakras_tower_defender
     }
 
 private:
-    // "In the tower" is a 15-yard column around the tower base (2D distance), as in the reference
+    // "In the tower" is a 15-yard column around the tower base (2D distance)
     void UpdatePlayersInTower()
     {
         for (MapReference const& ref : me->GetMap()->GetPlayers())

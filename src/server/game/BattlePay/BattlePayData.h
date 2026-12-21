@@ -28,7 +28,7 @@ namespace Battlepay
 {
     constexpr float g_CurrencyPrecision = 10000.0f;
 
-    // Ported from DestinyCore/AshamaneCore's Battlepay::WebsiteType. Only a subset is meaningfully
+    // Battlepay::WebsiteType. Only a subset is meaningfully
     // implemented in ArgusCore's delivery logic (see BattlePayMgr::ProcessDelivery) - the rest are
     // kept so battlepay_product.WebsiteType values match the real client-visible enum 1:1, in case a
     // future phase implements more of them.
@@ -89,7 +89,7 @@ namespace Battlepay
         MaxWebsiteType
     };
 
-    // Ported from the reference cores' Battlepay::Error - real wire-protocol result codes the client
+    // Battlepay::Error - real wire-protocol result codes the client
     // recognizes, not invented. Only the subset ArgusCore's purchase flow actually sends is used.
     enum Error : uint32
     {
@@ -100,7 +100,7 @@ namespace Battlepay
         InsufficientBalance = 28,
     };
 
-    // Ported from the reference cores' Battlepay::UpdateStatus - real values sent in
+    // Battlepay::UpdateStatus - real values sent in
     // BattlePayPurchase::Status, recognized by the client's purchase-progress UI.
     namespace UpdateStatus
     {
@@ -112,8 +112,8 @@ namespace Battlepay
         };
     }
 
-    // Ported from the reference cores' Battlepay::DistributionStatus - real values sent in
-    // BattlePayDistributionObject::Status. Corroborated identically in DestinyCore and AshamaneCore.
+    // Battlepay::DistributionStatus - real values sent in
+    // BattlePayDistributionObject::Status.
     namespace DistributionStatus
     {
         enum : uint32
@@ -222,8 +222,8 @@ namespace Battlepay
         uint8 ChoiceType = 0;
         uint8 TeamRestriction = 0;  // battlepay_product.Team: 0 = both factions, 1 = Alliance only, 2 = Horde only
 
-        // Fix vs. reference: reference's CustomValue is declared but never populated from any DB
-        // column, silently breaking Gold/Level delivery. Here it's a real, loaded column - meaning
+        // CustomValue is a real, loaded DB column (an unpopulated one would silently break
+        // Gold/Level delivery) - meaning
         // depends on WebsiteType (Gold -> copper amount, CharacterBoost -> target level).
         uint32 CustomValue = 0;
 
@@ -232,8 +232,7 @@ namespace Battlepay
         // (matches the comment above). See BattlePayMgr::ApplyCharacterBoost.
         bool GrantsBoost = false;
 
-        // Deviation from reference: the reference prices in real-money fixed-point; this port has
-        // no real-money concept, so every product has a single Shop Points price instead. (An
+        // No real-money fixed-point prices: this implementation has no real-money concept, so every product has a single Shop Points price instead. (An
         // earlier design had three independent currencies with player choice at purchase time, but
         // the real 7.3.5 client purchase flow - C_StoreSecure.PurchaseProduct/PurchaseProductConfirm
         // - has no currency-selector field at all, so that was never actually implementable through
@@ -244,11 +243,11 @@ namespace Battlepay
     // In-flight purchase state for one Battle.net account, keyed by BattlenetAccountId in
     // BattlePayMgr::_purchases (global map, not per-WorldSession - matches LFGListMgr's own
     // precedent for per-player transient state, and Phase 1's explicit choice of one global manager
-    // over the reference's per-session design). ServerToken is a replay-prevention nonce, not a
+    // over a per-session design). ServerToken is a replay-prevention nonce, not a
     // secret. Lock is set once ConfirmPurchase begins processing and only cleared after delivery
     // fully completes (success or failure), so a second StartPurchase can't reset an in-flight
-    // delivery out from under itself - checked at both StartPurchase and ConfirmPurchase, unlike the
-    // reference (which only checks at confirm time).
+    // delivery out from under itself - checked at both StartPurchase and ConfirmPurchase, not only
+    // at confirm time.
     struct Purchase
     {
         ObjectGuid TargetCharacter;

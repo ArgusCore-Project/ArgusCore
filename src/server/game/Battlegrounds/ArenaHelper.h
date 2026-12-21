@@ -40,9 +40,8 @@ enum ArenaSlots
     SLOT_RBG_5V5   = 3,
     SLOT_RBG_10V10 = 4,
 
-    // Deliberately NOT aliased to SLOT_ARENA_5V5 (as both DestinyCore and AshamaneCore do) - that
-    // aliasing makes every "< MAX_ARENA_SLOT" loop silently skip the 5v5 bracket, confirmed
-    // identical in both reference cores (e.g. their CRITERIA_TYPE_HIGHEST_PERSONAL_RATING login-
+    // Deliberately NOT aliased to SLOT_ARENA_5V5 - that aliasing makes every "< MAX_ARENA_SLOT"
+    // loop silently skip the 5v5 bracket (e.g. a CRITERIA_TYPE_HIGHEST_PERSONAL_RATING login-
     // backfill loop). Kept as a plain count (3) instead, matching ArgusCore's own pre-existing
     // #define MAX_ARENA_SLOT 3 semantics, which every existing loop in this codebase already
     // assumes. See ARGUSCORE_FIXES.md.
@@ -78,8 +77,8 @@ namespace ArenaHelper
         return 0;
     }
 
-    // Ported from ArgusCore's own (now-deleted) ArenaTeam.cpp - config-driven, not the reference
-    // cores' hardcoded constants. Reuse over reinvention, per this project's own convention.
+    // Ported from ArgusCore's own (now-deleted) ArenaTeam.cpp - config-driven, not hardcoded
+    // constants. Reuse over reinvention, per this project's own convention.
     inline float GetChanceAgainst(uint32 ownRating, uint32 opponentRating)
     {
         // Returns the chance to win against a team with the given rating (ELO system).

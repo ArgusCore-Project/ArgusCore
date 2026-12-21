@@ -9,7 +9,7 @@ UPDATE `creature_template` SET `AIName`='', `ScriptName`='npc_siege_of_orgrimmar
 UPDATE `creature_template` SET `AIName`='', `ScriptName`='npc_siege_of_orgrimmar_king_varian_wrynn_2' WHERE `entry`=72311;
 UPDATE `creature_template` SET `AIName`='', `ScriptName`='npc_siege_of_orgrimmar_lorthemar_theron_2' WHERE `entry`=72560;
 UPDATE `creature_template` SET `AIName`='', `ScriptName`='npc_siege_of_orgrimmar_sylvanas_windrunner_2' WHERE `entry`=72561;
--- Archmage Aethas Sunreaver: the C++ script replaces its SmartAI (Fireball / Flamestrike; he stays passive as in the reference)
+-- Archmage Aethas Sunreaver: the C++ script replaces its SmartAI (Fireball / Flamestrike; he stays passive)
 UPDATE `creature_template` SET `AIName`='', `ScriptName`='npc_siege_of_orgrimmar_aethas_sunreaver' WHERE `entry`=73909;
 DELETE FROM `smart_scripts` WHERE `entryorguid`=73909 AND `source_type`=0;
 
@@ -58,9 +58,9 @@ DELETE FROM `areatrigger_scripts` WHERE `entry`=9280;
 INSERT INTO `areatrigger_scripts` (`entry`, `ScriptName`) VALUES
 (9280, 'at_soo_aysa_cloudsinger');
 
--- Texts: no 7.3.5 or 5.4.8 dump has creature_text for these NPCs. The BroadcastTextIds were matched to the script's text
+-- Texts: no creature_text exists for these NPCs. The BroadcastTextIds were matched to the script's text
 -- groups by dialogue order and consecutive SoundKit ids (Varian 38951-38956, Lor'themar 38163-38170, Komak 39051-39053),
--- the speaker of each line answers the previous one at the reference's timings. Vol'jin groups 2-3 and Baine groups 1-3
+-- the speaker of each line answers the previous one at the script's timings. Vol'jin groups 2-3 and Baine groups 1-3
 -- are the least certain of these. Not added (no candidate): Sylvanas group 6 (75262 is the only unused line of her block),
 -- Vol'jin groups 0-1 and Baine group 0 (Iron Juggernaut start / death). Chat types (yell for the leaders) are unconfirmed.
 DELETE FROM `creature_text` WHERE `CreatureID` IN (72302, 72311, 72560, 72561, 73942, 73941, 72438, 72455);
@@ -218,7 +218,7 @@ INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 (144498, 'spell_iron_juggernaut_explosive_tar_damage'),
 (144356, 'spell_iron_juggernaut_ricochet');
 
--- Mode shift emotes and the Crawler Mine warning (no dump has creature_text for 71466; texts from broadcast_text)
+-- Mode shift emotes and the Crawler Mine warning (no creature_text exists for 71466; texts from broadcast_text)
 DELETE FROM `creature_text` WHERE `CreatureID`=71466;
 INSERT INTO `creature_text` (`CreatureID`, `GroupID`, `ID`, `Text`, `Type`, `Language`, `Probability`, `Emote`, `Duration`, `Sound`, `BroadcastTextId`, `TextRange`, `comment`) VALUES
 (71466, 0, 0, '%s shifts into Siege Mode!', 41, 0, 100, 0, 0, 0, 74585, 0, 'Iron Juggernaut - Siege Mode'),
@@ -237,7 +237,7 @@ INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry
 (13, 2, 144356, 0, 0, 31, 0, 3, 71469, 0, 0, 0, 0, '', 'Iron Juggernaut - Ricochet - Sawblade'),
 (13, 1, 149502, 0, 0, 31, 0, 3, 71469, 0, 0, 0, 0, '', 'Iron Juggernaut - Disappear - Sawblade');
 
--- No areatrigger_create_properties for 1110 (Borer Drill), 1065 (Ricochet) or 1097 (Cutter Laser): no dump has them, so the
+-- No areatrigger_create_properties for 1110 (Borer Drill), 1065 (Ricochet) or 1097 (Cutter Laser): no data has them, so the
 -- script skips those areatrigger auras, at_iron_juggernaut_borer_drill stays unbound and the Borer Drills deal no damage.
 -- No npc_spellclick_spells for the Crawler Mine (72050): the script handles the click itself (Ground Pound / Engulfed Explosion).
 
@@ -288,8 +288,8 @@ INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry
 (13, 7, 144302, 0, 3, 31, 0, 3, 71923, 0, 0, 0, 0, '', 'Kor''kron Dark Shamans - Bloodlust - Bloodclaw'),
 (13, 6, 144334, 0, 0, 31, 0, 4, 0, 0, 0, 0, 0, '', 'Kor''kron Dark Shamans - Iron Tomb damage and knockback - players');
 
--- No creature_text: no 7.3.5 dump (DestinyCore, AshamaneCore) nor the SkyFire 5.4.8 data has rows for 71858/71859, so the
--- reference's intro, aggro, totem, Bloodlust, kill and death lines are not scripted.
+-- No creature_text: no data has rows for 71858/71859, so the
+-- intro, aggro, totem, Bloodlust, kill and death lines are not scripted.
 
 -- ============================================================
 -- Siege of Orgrimmar: General Nazgrim (boss_general_nazgrim.cpp)
@@ -401,21 +401,21 @@ INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 (143848, 'spell_malkorok_essence_of_yshaarj_missile'),
 (143857, 'spell_malkorok_essence_of_yshaarj_damage');
 
--- Implicit targets of the entry-targeted spells (targets as used by the reference scripts)
+-- Implicit targets of the entry-targeted spells
 DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId`=13 AND `SourceGroup`=1 AND `SourceEntry` IN (142842, 149443, 143983) AND `ConditionTypeOrReference`=31;
 INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry`, `SourceId`, `ElseGroup`, `ConditionTypeOrReference`, `ConditionTarget`, `ConditionValue1`, `ConditionValue2`, `ConditionValue3`, `NegativeCondition`, `ErrorType`, `ErrorTextId`, `ScriptName`, `Comment`) VALUES
 (13, 1, 142842, 0, 0, 31, 0, 3, 71455, 0, 0, 0, 0, '', 'Malkorok - Breath of Y''Shaarj - target Arcing Smash'),
 (13, 1, 149443, 0, 0, 31, 0, 3, 71513, 0, 0, 0, 0, '', 'Malkorok - Ancient Miasma - target Ancient Miasma'),
 (13, 1, 143983, 0, 0, 31, 0, 3, 71454, 0, 0, 0, 0, '', 'Ancient Miasma - Ancient Miasma - target Malkorok');
 
--- Arcing Smash jump (TARGET_DEST_DB) to the centre of the room: the reference script's centre, which matches Malkorok's
+-- Arcing Smash jump (TARGET_DEST_DB) to the centre of the room, which matches Malkorok's
 -- 5.4.8 spawn point (1914.18, -4951.17, -198.894); not confirmed by any 7.3.5 source
 DELETE FROM `spell_target_position` WHERE `ID`=142898 AND `EffectIndex`=0;
 INSERT INTO `spell_target_position` (`ID`, `EffectIndex`, `OrderIndex`, `MapID`, `PositionX`, `PositionY`, `PositionZ`, `Orientation`, `VerifiedBuild`) VALUES
 (142898, 0, 0, 1136, 1914.38, -4950.57, -198.96, 3.77, 0);
 
 -- Area triggers 1048 (Essence of Y'Shaarj, 143850) and 1051 (Languish, 142989) need areatrigger_create_properties rows that
--- no 7.3.5 dump provides; the script skips both spells until they exist. Once they do, bind at_malkorok_essence_of_yshaarj
+-- no 7.3.5 data provides; the script skips both spells until they exist. Once they do, bind at_malkorok_essence_of_yshaarj
 -- to area trigger 1048 in its ScriptName.
 
 -- ============================================================
@@ -550,11 +550,11 @@ INSERT INTO `creature_text` (`CreatureID`, `GroupID`, `ID`, `Text`, `Type`, `Lan
 (71889, 12, 0, '"Armageddon"-class defense systems fully on-line. Here comes the explosions!', 14, 0, 100, 0, 0, 38484, 75766, 0, 'Spoils of Pandaria - out of time'),
 (71889, 13, 0, 'System''s shutting down.  HEY DOES ANYONE KNOW IF ITS SUPPOSED TO BE DOING THIS?', 14, 0, 100, 0, 0, 38485, 75765, 0, 'Spoils of Pandaria - wipe');
 
--- No smart_scripts rows exist for any of these entries in the 7.3.5 dumps.
--- Gossip menu 15814 (the stockpile console, gameobject 220823 Data19) is in no dump: the script starts the event when the
+-- No smart_scripts rows exist for any of these entries in the 7.3.5 data.
+-- Gossip menu 15814 (the stockpile console, gameobject 220823 Data19) is in no data: the script starts the event when the
 -- console is used and shows the menu instead once rows for it exist.
 -- Area triggers 1295 (145687), 1225 (146255), 1222 (146180), 1228 (146365), 1204 (145286), 1314 (145285), 1201 (145714),
--- 1158 (145460) and 1163 (145270) need areatrigger_create_properties rows (AreaTriggerId and shape) that no 7.3.5 dump
+-- 1158 (145460) and 1163 (145270) need areatrigger_create_properties rows (AreaTriggerId and shape) that no 7.3.5 data
 -- provides. Once they exist, bind at_spoils_of_pandaria_unstable_defense_systems, _path_of_blossoms, _gusting_crane_kick,
 -- _set_to_blow, _windstorm, _encapsulated_pheromones, _gusting_bomb, _mogu_rune_of_power and _crimson_reconstitution.
 
@@ -562,7 +562,7 @@ INSERT INTO `creature_text` (`CreatureID`, `GroupID`, `ID`, `Text`, `Type`, `Lan
 -- Siege of Orgrimmar: Thok the Bloodthirsty (boss_thok_the_bloodthirsty.cpp)
 
 -- Thok carries his Shock Collar and two foot collars as vehicle passengers, and the prisoner he eats rides seat 6.
--- No 7.3.5 dump gives him a VehicleId; 2896 is the 5.4.8 value and exists in the 7.3.5 Vehicle.db2.
+-- No 7.3.5 data gives him a VehicleId; 2896 is the 5.4.8 value and exists in the 7.3.5 Vehicle.db2.
 UPDATE `creature_template` SET `AIName`='', `ScriptName`='boss_thok_the_bloodthirsty', `VehicleId`=2896 WHERE `entry`=71529;
 UPDATE `creature_template` SET `AIName`='', `ScriptName`='npc_thok_the_bloodthirsty_tesla_coil' WHERE `entry`=73198;
 UPDATE `creature_template` SET `AIName`='', `ScriptName`='npc_thok_the_bloodthirsty_collar' WHERE `entry` IN (71645, 73200);
@@ -617,7 +617,7 @@ INSERT INTO `creature_text` (`CreatureID`, `GroupID`, `ID`, `Text`, `Type`, `Lan
 (71763, 0, 0, '%s is devoured by Thok the Bloodthirsty!', 41, 0, 100, 0, 0, 0, 0, 75373, 0, 'Montak - devoured');
 
 -- Not bound: the prisoners' own lines (no source has them), area trigger 1045 (Burning Blood, 143783 effect 1) and the
--- Skeleton Key (item 100948) loot: no dump gives the Kor'kron Jailer (71658) a loot row for it.
+-- Skeleton Key (item 100948) loot: no data gives the Kor'kron Jailer (71658) a loot row for it.
 
 -- ============================================================
 -- Siege of Orgrimmar: Downfall trash (siege_of_orgrimmar_part_4.cpp)
@@ -665,7 +665,7 @@ INSERT INTO `areatrigger_scripts` (`entry`, `ScriptName`) VALUES
 -- No creature_text exists for 71504 in any 7.3.5 source: its Talk() groups stay unbound.
 -- The pipe teleports 143758/143797/143798 (DEST_NEARBY_ENTRY) and 145223/145237 (DEST_NEARBY_DB) have no conditions or
 -- spell_target_position rows in any source: the pipe areatriggers stay inert until those rows are added.
--- AreaTrigger create properties 1021, 1038, 1046, 1057, 1059, 1126, 1286 and 1338 are in no 7.3.5 dump: the script
+-- AreaTrigger create properties 1021, 1038, 1046, 1057, 1059, 1126, 1286 and 1338 are in no 7.3.5 data: the script
 -- emulates or skips them.
 
 -- Creatures
@@ -917,7 +917,7 @@ INSERT INTO `creature_text` (`CreatureID`, `GroupID`, `ID`, `Text`, `Type`, `Lan
 
 -- The spell area triggers of this fight (996 Hungry, 998 Noxious Cloud from Reaction: Yellow, 1036/1037 Flash and Whirling,
 -- 1335 Reave, plus Sonic Projection, Caustic Amber and the Sonic Pulses of Rapid Fire) have no spell_areatrigger /
--- areatrigger_template rows in any 7.3.5 dump; nothing is bound to them.
+-- areatrigger_template rows in the 7.3.5 data; nothing is bound to them.
 
 -- ============================================================
 -- Siege of Orgrimmar: Garrosh Hellscream (boss_garrosh_hellscream.cpp)
@@ -1038,7 +1038,7 @@ INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry
 (13, 1, 147131, 0, 0, 31, 0, 3, 71865, 0, '', 0, 'Garrosh Hellscream - Bombardment - target Garrosh Hellscream');
 
 -- Teleports into the three realms of Y'Shaarj (SPELL_EFFECT_TELEPORT_UNITS on TARGET_DEST_DB). No 7.3.5 source has these rows:
--- the positions are the ones the reference script teleported the players to.
+-- the positions are the script's teleport destinations.
 DELETE FROM `spell_target_position` WHERE `ID` IN (144881, 144884, 144886) AND `EffectIndex`=0;
 INSERT INTO `spell_target_position` (`ID`, `EffectIndex`, `OrderIndex`, `MapID`, `PositionX`, `PositionY`, `PositionZ`, `Orientation`, `VerifiedBuild`) VALUES
 (144881, 0, 0, 1136, 1055.22, -5844.20, -318.85, 4.61, 0),
@@ -1052,6 +1052,6 @@ INSERT INTO `world_state` (`ID`, `DefaultValue`, `MapIDs`, `Comment`) VALUES
 (8473, 0, '1136', 'Siege of Orgrimmar - Garrosh Hellscream - Strike! achievement eligible');
 
 -- No areatrigger_create_properties: the server-side area triggers 1091 (144760), 1093 (144818), 1275 (147135),
--- 1347 (148982), 1349 (148992), 1350 (149003), 1089 (144645), 1369 (149468), 1278/1300 (147148) are in no dump, so
+-- 1347 (148982), 1349 (148992), 1350 (149003), 1089 (144645), 1369 (149468), 1278/1300 (147148) are in no data, so
 -- at_garrosh_hellscream_desecrated, at_garrosh_hellscream_bombardment and at_garrosh_hellscream_embodied_orb stay unbound
 -- (the C++ skips the auras whose areatrigger data is missing).

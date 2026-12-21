@@ -41,7 +41,7 @@ INSERT IGNORE INTO `spell_target_position` (`ID`, `EffectIndex`, `OrderIndex`, `
 (107979, 0, 0, 939, 3490.91, -5005.29, 197.63, 0, 0),
 (107691, 0, 0, 939, 3067, -5565, 18, 0, 0);
 
--- Spell scripts (also drop the names the 7.3.5 reference core used for the same spells)
+-- Spell scripts (also drop the old script names of the same spells)
 DELETE FROM `spell_script_names` WHERE (`spell_id`, `ScriptName`) IN (
 (104906, 'spell_perotharn_drain_essence_dmg'),
 (107536, 'spell_perotharn_punishing_flames_dmg'),

@@ -34,7 +34,7 @@ INSERT IGNORE INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 -- already-correct implementation of this exact mechanic under a different class name,
 -- spell_pal_blade_of_wrath_proc, already bound to the real Legion id (231832 - "Blade of Wrath").
 -- Initially this pass tried to rebind spell_pal_art_of_war to 231832 too (with the same
--- DestinyCore/AshamaneCore-corroborated SPELL_AURA_PROC_TRIGGER_SPELL structure) before noticing
+-- SPELL_AURA_PROC_TRIGGER_SPELL structure) before noticing
 -- the file already had spell_pal_blade_of_wrath_proc doing the identical thing - kept the
 -- already-bound original instead of creating a functional duplicate.
 --

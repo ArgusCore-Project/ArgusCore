@@ -1,6 +1,6 @@
 -- Quest givers confirmed by the owner on wowhead.com (looked up by hand on 2026-12-01, quest pages, "Start" / "End"
 -- and "Added in patch" lines). These rows were left out of 2027_01_31_60 / _61 because the wiki did not confirm them.
--- Wowhead names the NPC; which creature entry of that name carries the row comes from the 7.3.5 reference dumps
+-- Wowhead names the NPC; which creature entry of that name carries the row comes from 7.3.5 data
 -- (for 44140 the entry itself was read on the page). All quests: added in patch 7.0.1 / 7.0.3.
 --   41217 The Future of Gnomeregan  - Nevin Twistwrench            38576 We Meet at Light's Hope - Lord Maxwell Tyrosus (two copies)
 --   44140 From Within               - Kayn Sunfury (89362)         38060 Signal Boost            - Tinkmaster Overspark

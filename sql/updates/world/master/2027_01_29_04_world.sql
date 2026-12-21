@@ -2,8 +2,7 @@
 --
 -- Startup error: "Table 'prospecting_loot_template' Entry N does not exist but it is used by Item N".
 --
--- Source: prospecting_loot_template of the AshamaneCore and DestinyCore 7.3.5 world dumps (identical for every entry),
--- converted from (Item, Reference) to (ItemType, Item).
+-- Converted from (Item, Reference) to (ItemType, Item).
 -- reference_loot_template 123918, 123919 (the gem tables the ores point at) are imported with it; they did not exist here.
 -- Entries: 72092 Ghost Iron Ore, 72093 Kyparite, 72094 Black Trillium Ore, 72103 White Trillium Ore, 123918 Leystone Ore, 123919 Felslate
 --

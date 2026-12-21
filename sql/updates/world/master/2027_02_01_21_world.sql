@@ -1,19 +1,18 @@
 -- gameobject / pool_template / pool_members: the objects of Arathi Basin on its 7.3.5 map (529), which had no spawn at all.
 --
--- Positions are the constants of BattlegroundAB.h / BattlegroundAB.cpp, identical in AshamaneCore and DestinyCore (both 7.3.5 cores
--- spawn the battleground from C++ and have no rows on map 529); the same numbers are in TrinityCore-Cata and SkyFire 5.4.8.
+-- Positions are the Arathi Basin battleground positions.
 -- 1. Five capture points (227420 Stables, 227522 Blacksmith, 227536 Farm, 227538 Gold Mine, 227544 Lumber Mill; templates in
---    2027_02_01_20) at BG_AB_NodePositions, rotation = sin / cos of half the facing as the reference code computes it.
+--    2027_02_01_20) at the node positions, rotation = sin / cos of half the facing.
 --    The 7.3.5 client puts the map icon of each node 20 - 55 yards from these points (AreaPOI.db2 26972, ids 1612, 1618, 1623,
 --    1628, 1632): the icon marks the building, the banner stands in front of it.
--- 2. The two start doors, 180255 ALLIANCE DOOR and 180256 HORDE DOOR (templates sniffed on 16992), at BG_AB_DoorPositions with
---    the reference rotations. battleground_arathi_basin.cpp opens and removes them when the battle starts.
--- 3. One buff spot per node at BG_AB_BuffPositions: speed 179871, regeneration 179904 and berserking 179905 (7.3.5 templates
+-- 2. The two start doors, 180255 ALLIANCE DOOR and 180256 HORDE DOOR (templates sniffed on 16992), at the door positions with
+--    the original rotations. battleground_arathi_basin.cpp opens and removes them when the battle starts.
+-- 3. One buff spot per node at the buff positions: speed 179871, regeneration 179904 and berserking 179905 (7.3.5 templates
 --    with the StringId "bg_buff_object") in a pool of one, the way the buff spots of Eye of the Storm and Battle for Gilneas
---    are set up here (pools 800005 - 800011). The references pick one of the three at random as well. The client buff triggers
+--    are set up here (pools 800005 - 800011). One of the three is picked at random. The client buff triggers
 --    3866 - 3870 of map 529 (AreaTrigger.db2 26972, radius 4 - 5) are already bound to at_battleground_buffs (2027_01_30_02);
---    four reference positions are 0.4 - 1.3 yards from their trigger. The Lumber Mill one is 4.2 yards from trigger 3868, at the
---    edge of its radius, so that buff is placed on the client trigger itself (809.0077 1185.277 11.92161) with the reference
+--    four of the positions are 0.4 - 1.3 yards from their trigger. The Lumber Mill one is 4.2 yards from trigger 3868, at the
+--    edge of its radius, so that buff is placed on the client trigger itself (809.0077 1185.277 11.92161) with the original
 --    facing. Respawn time 90 seconds like every other battleground buff row of this database.
 -- zoneId / areaId 3358 is AreaTable.db2 "Arathi Basin" (ContinentID 529). Guids 44000000 - 44000021 and pools 44000000 - 44000004
 -- were free. Rows: 22 gameobject, 5 pool_template, 15 pool_members. Validated with a rolled back dry run on the test database.

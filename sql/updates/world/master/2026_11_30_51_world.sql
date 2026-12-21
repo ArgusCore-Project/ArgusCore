@@ -1,5 +1,5 @@
 -- Azsuna, They Came From the Sea (37256), fix round 2026-11-27: the quest had no map POI. Blobs and points from the
--- retail TrinityCore data (TDB 1210), in this core's columns: WorldMapAreaId 1015 (Azsuna, as 37257 here) for the retail
+-- retail data, in this core's columns: WorldMapAreaId 1015 (Azsuna, as 37257 here) for the retail
 -- UiMapID 630, no Z on the points, SpawnTrackingID 0 (the retail ids are later than 7.3.5).
 -- Blob 0 the turn-in (Idri at 286,6683), 1 Zarrin's head (185,6866), 2 the naga (an eight-point area), 3 the start.
 DELETE FROM `quest_poi` WHERE `QuestID` = 37256;

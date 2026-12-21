@@ -1,20 +1,20 @@
 -- creature_queststarter: Legion quests (id >= 38000) whose giver is missing.
 --
--- What was wrong: 1725 (creature, quest) pairs that both 7.3.5 reference databases (AshamaneCore, DestinyCore) carry are
+-- What was wrong: 1725 (creature, quest) pairs of 7.3.5 data are
 -- not in `creature_queststarter`, so the quest cannot be picked up.
--- Source of the rows: AshamaneCore ADB_world_735.02 and DestinyCore DB_world_735.02 (`creature_queststarter`: id, quest; the references have
--- no VerifiedBuild column here, ours gets 0). 4 of the rows are in only one of the two dumps.
+-- Source of the rows: 7.3.5 `creature_queststarter` data (id, quest; no VerifiedBuild column there,
+-- ours gets 0).
 -- Column mapping: id -> id, quest -> quest, VerifiedBuild = 0.
--- Evidence independent of the two cores, per row:
+-- Evidence, per row:
 --   * the quest id is in the 7.3.5.26972 client (QuestV2.db2) and our own sniffed quest_template row has a 7.x build;
---   * the creature template is in our (TDB, sniffed) creature_template;
+--   * the creature template is in our (sniffed) creature_template;
 --   * the quest's page on warcraft.wiki.gg (matched by quest id in its Questbox) names this NPC, by name, as the one that
 --     starts the quest: 1725 of 1725 rows. (The wiki confirms the name; which of several same-named templates
---     carries the quest comes from the references.)
+--     carries the quest comes from the source data.)
 -- Left out: 131 rows the wiki does not confirm (no page / no id match: 69, page has no
 --   start field: 48, page names a different NPC: 14); 7 holiday quests (they belong in game_event_creature_quest);
 --   7 rows for quests that already have a hand-written row of this project (ours kept); every pre-Legion quest.
--- UNIT_NPC_FLAG_QUESTGIVER (2) is set on 154 templates that lack it here and have it in both references (the loader
+-- UNIT_NPC_FLAG_QUESTGIVER (2) is set on 154 templates that lack it here and have it in the source data (the loader
 -- rejects a relation whose template is not a quest giver).
 -- Validated by a rolled-back dry run on the test database.
 

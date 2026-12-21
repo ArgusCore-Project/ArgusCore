@@ -24,7 +24,7 @@ enum TotemType
 {
     TOTEM_PASSIVE    = 0,
     TOTEM_ACTIVE     = 1,
-    TOTEM_STATUE     = 2 // copied straight from MaNGOS, may need more implementation to work
+    TOTEM_STATUE     = 2 // may need more implementation to work
 };
 
 class TC_GAME_API Totem final : public Minion

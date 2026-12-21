@@ -1,5 +1,5 @@
 -- creature_template_addon / creature_addon / creature_equip_template: mounts, an emote and items that are not in the
--- 7.3.5 client, replaced by the values of the 7.3.5 references where they have one.
+-- 7.3.5 client, replaced by 7.3.5 values where there is one.
 --
 -- Startup errors removed (30 lines):
 --   "Creature (Entry: N) has invalid displayInfoId (N) for mount defined in `creature_template_addon`" (4)
@@ -7,14 +7,14 @@
 --   "Creature (GUID: N) has invalid emote (718) defined in `creature_addon`." (6)
 --   "Unknown item (ID=N) in creature_equip_template.ItemIDN for CreatureID = N and ID=1, forced to 0." (11)
 --
--- 1. Mount displays 23056, 24447, 24891, 26363 are not in CreatureDisplayInfo.db2 7.3.5.26972. AshamaneCore and
---    DestinyCore have 17722, 27913, 9074, 26303 for the same four templates; all four are in the client table.
+-- 1. Mount displays 23056, 24447, 24891, 26363 are not in CreatureDisplayInfo.db2 7.3.5.26972. The 7.3.5 values
+--    for the same four templates are 17722, 27913, 9074, 26303; all four are in the client table.
 --    The nine creature_addon rows are spawns of two of those templates (27220, 29344) and carry the same dead display
 --    as their template; they get the template's replacement.
 -- 2. Emote 718 is not in Emotes.db2 7.3.5; the six spawns keep their addon row with emote 0, as the loader does.
--- 3. Items 53835, 50127, 153892, 165700, 165701 are not in Item.db2 7.3.5. Both references have 118409 in place of
+-- 3. Items 53835, 50127, 153892, 165700, 165701 are not in Item.db2 7.3.5. The 7.3.5 data has 118409 in place of
 --    53835 (seven creatures), 32336 in place of 50127 (58765) and 33295 in place of 153892 (132659); all three are
---    in Item.db2. 46140 is in neither reference, so its two slots are cleared (what the loader does).
+--    in Item.db2. 46140 has no 7.3.5 replacement, so its two slots are cleared (what the loader does).
 --
 -- Rows: 4 + 9 + 6 + 10 updated. Validated with a rolled back dry run on the test database.
 

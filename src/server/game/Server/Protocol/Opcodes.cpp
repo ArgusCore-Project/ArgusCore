@@ -193,10 +193,9 @@ void OpcodeTable::InitializeClientOpcodes()
     DEFINE_HANDLER(CMSG_BATTLE_PAY_CONFIRM_PURCHASE_RESPONSE,               STATUS_AUTHED,     PROCESS_THREADUNSAFE, &WorldSession::HandleBattlePayConfirmPurchase);
     // STATUS_AUTHED (not STATUS_LOGGEDIN) - this is the character-select Character Boost redemption
     // flow, sent before the target character (new or existing) is ever logged into. Confirmed real
-    // and reachable in AshamaneCore (HandleBattlePayDistributionAssign, not dead code - the opcode
-    // dispatch itself was just never wired there either). See ARGUSCORE_FIXES.md.
+    // and reachable (HandleBattlePayDistributionAssign, not dead code). See ARGUSCORE_FIXES.md.
     DEFINE_HANDLER(CMSG_BATTLE_PAY_DISTRIBUTION_ASSIGN_TO_TARGET,           STATUS_AUTHED,     PROCESS_THREADUNSAFE, &WorldSession::HandleBattlePayDistributionAssign);
-    // STATUS_AUTHED (not STATUS_LOGGEDIN) - matches both reference cores. The Shop's glue-screen
+    // STATUS_AUTHED (not STATUS_LOGGEDIN). The Shop's glue-screen
     // (character select) preview queries this with no in-world Player object yet; STATUS_LOGGEDIN
     // requeued/silently dropped those requests forever (masked in-world, where _player always
     // exists by the time the Shop is opened). See ARGUSCORE_FIXES.md.

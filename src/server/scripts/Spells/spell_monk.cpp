@@ -61,9 +61,8 @@ enum MonkSpells
     SPELL_MONK_EXPEL_HARM_DAMAGE                        = 115129,
     SPELL_MONK_MEDITATE_VISUAL                          = 124416,
     SPELL_MONK_TRANSCENDENCE_CLONE_TARGET                = 119051,
-    // Transcendence spirit clone creature entry - confirmed from a reference source's own dedicated
-    // migration (2018_02_05_01_world_spell_transcendence.sql), not independently re-verified
-    // beyond that. Guarded at every use site via sObjectMgr->GetCreatureTemplate() so the
+    // Transcendence spirit clone creature entry - not independently re-verified.
+    // Guarded at every use site via sObjectMgr->GetCreatureTemplate() so the
     // scripts below simply no-op rather than assuming this blindly.
     NPC_MONK_TRANSCENDENCE_SPIRIT                        = 54569,
     SPELL_MONK_SEF                                       = 137639,
@@ -75,7 +74,7 @@ enum MonkSpells
     SPELL_MONK_SEF_SUMMON_FIRE                           = 138123,
     SPELL_MONK_SEF_SUMMONS_STATS                         = 138130,
     // DB note: creature_template.ScriptName must be 'npc_monk_sef_spirit' for entries 69791
-    // (Fire) and 69792 (Earth). Confirmed via two independent reference sources.
+    // (Fire) and 69792 (Earth).
     NPC_MONK_SEF_FIRE_SPIRIT                             = 69791,
     NPC_MONK_SEF_EARTH_SPIRIT                            = 69792,
     SPELL_MONK_CHI_BURST_DAMAGE                         = 148135,
@@ -286,9 +285,9 @@ static void AddTransferThePower(Unit* caster)
 // Palm grants stacks of a buff (202090) that Blackout Kick consumes for bonus damage, and
 // separately has a chance to reset Rising Sun Kick's cooldown/charges if the talent (116645)
 // is known. Mistweavers with Spirit of the Crane (210802) refund mana based on stacks consumed.
-// NOTE: the reference implementation re-deals the hit's damage once per stack via a manually
-// constructed SpellNonMeleeDamage (producing N separate combat-log entries) - that low-level
-// damage-dealing pattern has no precedent anywhere in ArgusCore's engine and couldn't be
+// NOTE: re-dealing the hit's damage once per stack via a manually
+// constructed SpellNonMeleeDamage (producing N separate combat-log entries) has no precedent
+// anywhere in ArgusCore's engine and couldn't be
 // verified to behave correctly here, so this instead multiplies the single hit's damage by
 // (stacks + 1), which delivers the same total damage as one combat-log entry rather than N.
 // The RSK-reset percentage is read from Teachings of the Monastery's own EFFECT_0 (15 in 7.3.5).
@@ -385,7 +384,7 @@ class spell_monk_blackout_kick : public SpellScript
 
 // 116095 - Disable (baseline snare): upgrades to a root effect if the target is already
 // snared; the resulting snare/root refreshes its own duration on the caster's subsequent
-// melee hits. Confirmed via two independent reference sources (identical implementations).
+// melee hits.
 class spell_monk_disable : public SpellScript
 {
     bool Validate(SpellInfo const* /*spellInfo*/) override
@@ -472,8 +471,7 @@ class spell_monk_breath_of_fire : public SpellScript
 };
 
 // 117906 - Mastery: Elusive Brawler. Grants a stack of the dodge-chance buff (195630) on
-// Blackout Strike/Breath of Fire hits and on being hit. Confirmed via two independent
-// reference sources (identical implementations).
+// Blackout Strike/Breath of Fire hits and on being hit.
 class spell_monk_elusive_brawler_mastery : public AuraScript
 {
     bool CheckProc(ProcEventInfo& eventInfo)
@@ -493,8 +491,7 @@ class spell_monk_elusive_brawler_mastery : public AuraScript
 };
 
 // 195630 - Elusive Brawler: the stacking dodge-chance buff itself. Consumed (duration zeroed,
-// letting the normal expiry pipeline remove it) on a successful dodge. Confirmed via
-// two independent reference sources (identical implementations).
+// letting the normal expiry pipeline remove it) on a successful dodge.
 class spell_monk_elusive_brawler_stacks : public AuraScript
 {
     bool CheckProc(ProcEventInfo& eventInfo)
@@ -599,8 +596,7 @@ class spell_monk_expel_harm_damage : public SpellScript
 };
 
 // Mana Tea (spell_monk_mana_tea/spell_monk_mana_tea_stacks, ids 115294/123766/115867/123760)
-// removed: despite an earlier "confirmed via two independent reference sources" note, both
-// references ported the pre-Legion (MoP/WoD) "brew Chi into stacks, then channel them into mana"
+// removed: it implemented the pre-Legion (MoP/WoD) "brew Chi into stacks, then channel them into mana"
 // design. Web search confirms Legion's own 7.0.3 redesign replaced this entirely: Mana Tea became
 // a simple "reduces the mana cost of your spells by 50% for 10 sec" buff with no stacks or
 // channel at all. All four ids this old design referenced are confirmed completely absent from
@@ -610,9 +606,8 @@ class spell_monk_expel_harm_damage : public SpellScript
 // script needed at all for the real Legion version.
 
 // 101643 - Transcendence: summons a spirit clone, positions swappable with the caster via
-// Transcendence: Transfer (119996) below. Confirmed via two independent reference sources, but
-// redesigned: neither Unit::OnEffectSummon (the hook the references use) nor Object::Variables
-// (used to cache the spirit's GUID across hooks) exist anywhere in ArgusCore. Uses this
+// Transcendence: Transfer (119996) below. ArgusCore has neither a Unit::OnEffectSummon hook
+// nor Object::Variables (to cache the spirit's GUID across hooks). Uses this
 // project's own established idioms instead - GetSpell()->GetExecuteLogEffectTargets(
 // SPELL_EFFECT_SUMMON, ...) to find what was just summoned (matching
 // spell_pal_light_hammer_init_summon in spell_paladin.cpp), and Unit::m_Controlled to find the
@@ -666,7 +661,7 @@ class spell_monk_transcendence : public SpellScript
 };
 
 // 119996 - Transcendence: Transfer: swaps the caster and their Transcendence spirit's
-// positions, if the spirit is within range. Confirmed via two independent reference sources.
+// positions, if the spirit is within range.
 class spell_monk_transcendence_transfer : public SpellScript
 {
     bool Validate(SpellInfo const* /*spellInfo*/) override
@@ -735,7 +730,7 @@ class spell_monk_transcendence_transfer : public SpellScript
 
 // Removed spell_monk_burst_of_life and spell_monk_burst_of_life_heal: SPELL_MONK_BURST_OF_LIFE_TALENT
 // (399226) and SPELL_MONK_BURST_OF_LIFE_HEAL (399230) are both confirmed absent from this build's
-// Spell.db2 (no "Burst of Life" entry anywhere in logs/Spell.csv) - a Dragonflight-era Mistweaver
+// Spell.db2 (no "Burst of Life" entry anywhere in Spell.csv) - a Dragonflight-era Mistweaver
 // talent-tree name/id range, not Legion content.
 
 // 130654 - Chi Burst (heal): no script. Its EFFECT_0 already carries the 4.125 attack power coefficient
@@ -1220,7 +1215,7 @@ class spell_monk_fists_of_fury_visual_filter : public SpellScript
 
 // 123154 - Fists of Fury (visual sweep)
 // This aura has no duration in client data and would never end without one - a defensive
-// workaround from a reference implementation, not a guessed value; the actual channel length
+// workaround; the actual channel length
 // is governed by the main Fists of Fury cast (113656) regardless.
 class spell_monk_fists_of_fury_visual : public AuraScript
 {
@@ -1414,9 +1409,8 @@ class spell_monk_keg_smash : public SpellScript
 // Removed spell_monk_legacy_of_the_emperor (115921): this ability was removed before Legion, not
 // merely missing from this build's data. Legacy of the Emperor's primary-stat buff was replaced by
 // Legacy of the White Tiger in 6.0.2 (WoD), and both were removed in patch 7.0.3 - confirmed via
-// patch history, not just id absence. 115921/117666/117667 (all candidates checked, including the
-// ones both DestinyCore and AshamaneCore still carry forward under the same premise) are genuinely
-// absent from this build under any id; the reference cores are drifted here, not this build. The
+// patch history, not just id absence. 115921/117666/117667 (all candidates checked) are genuinely
+// absent from this build under any id. The
 // only real "Legacy of the Emperor" name match in 7.3.5 data (125560) is an unrelated
 // SPELL_EFFECT_CREATE_ITEM spell, not a stat-buff aura. Monks have no raid stat buff to replace
 // this with in Legion.
@@ -1986,8 +1980,7 @@ struct at_monk_chi_burst_heal : AreaTriggerAI
 // 124502 - Gift of the Ox
 // Chance to spawn a healing sphere when taking damage, scaling with damage taken relative to
 // max health and increasing as the Monk's own health drops.
-// NOTE: the reference implementation implements this as a global PlayerScript::OnTakeDamage hook -
-// ArgusCore's PlayerScript has no OnTakeDamage hook at all (a missing engine capability, the
+// NOTE: ArgusCore's PlayerScript has no OnTakeDamage hook at all (a missing engine capability, the
 // same category of gap as Execute's missing OnTakePower earlier this session). Rather than
 // needing a new engine hook, implemented this as a self-contained proc-driven AuraScript on
 // the talent aura itself instead, matching the idiom used throughout this file/session
@@ -2273,7 +2266,7 @@ namespace MonkComboStrikes
     }
 
     // Applies/removes the "Hit Combo" talent's stacking haste buff (196740/196741) alongside
-    // Combo Strikes tracking, matching the reference implementation's structure exactly.
+    // Combo Strikes tracking.
     void HandleHitCombo(Unit* caster, bool apply = true)
     {
         if (!caster->HasAura(SPELL_MONK_HIT_COMBO) || !caster->IsAlive())
@@ -2329,7 +2322,7 @@ namespace MonkComboStrikes
 // Bound to each Windwalker direct-damage ability individually (Tiger Palm 100780, Blackout
 // Kick 100784, Flying Serpent Kick AOE 123586, Rising Sun Kick's secondary id 185099) via SQL -
 // there is no generic classmask-based way to hook "any Windwalker damage ability" in this
-// engine, so each must be bound explicitly, matching the reference implementation's own approach.
+// engine, so each must be bound explicitly.
 class spell_monk_mastery_combo_strikes : public SpellScript
 {
     bool _repeated = false;
@@ -2547,8 +2540,8 @@ class spell_monk_soothing_mist_aura : public AuraScript
 
 // 116705 - Spear Hand Strike
 // Interrupt/silence: only applies if the target is in front of the caster, and self-applies a
-// hardcoded 15s cooldown matching the outer spell's own id (mirrors the reference's literal
-// value; not independently verified against Legion 7.3.5 tooltip data).
+// hardcoded 15s cooldown matching the outer spell's own id (not independently verified against
+// Legion 7.3.5 tooltip data).
 // Native SPELL_EFFECT_INTERRUPT_CAST already locks the spell school; the manual silence cast was redundant.
 class spell_monk_spear_hand_strike : public SpellScript
 {
@@ -2729,16 +2722,13 @@ class spell_monk_ironskin_brew : public SpellScript
 };
 
 // 202162 - Guard
-// NOTE: one reference implementation implements this as a flat self-absorb shield
-// (AttackPower * 18) - that matches Guard's pre-Legion (Mists of Pandaria) mechanic, not
+// NOTE: a flat self-absorb shield
+// (AttackPower * 18) matches Guard's pre-Legion (Mists of Pandaria) mechanic, not
 // 7.3.5's. Guard was redesigned into a PvP honor talent in patch 7.1.5 (well before 7.3.5):
 // it no longer provides a self-absorb at all, instead redirecting 30% of a protected nearby
-// ally's incoming damage into the Monk's own Stagger pool. That reference's own bound spell id
-// (202162) matches this later PvP-talent version's real id, not the old MoP ability's id
-// (115295) - meaning its code and its own binding actually disagree with each
-// other. Found the correct implementation for this exact id in LegionCore instead (explicitly
-// labeled "Guard (PvP talent) - 202162"), which redirects damage into Stagger via the same
-// technique spell_monk_stagger already uses for the Monk's own damage - reused that shared
+// ally's incoming damage into the Monk's own Stagger pool. Spell id 202162 is this PvP-talent
+// version's real id, not the old MoP ability's id (115295). This redirects damage into Stagger
+// via the same technique spell_monk_stagger already uses for the Monk's own damage - reused that shared
 // AddAndRefreshStagger helper (extracted from spell_monk_stagger for this purpose) rather
 // than duplicating the logic.
 class spell_monk_guard : public AuraScript
@@ -3399,8 +3389,7 @@ class spell_monk_zen_pulse : public SpellScript
 };
 
 // 137639 - Storm, Earth, and Fire (Windwalker signature cooldown): summons a Fire and an Earth
-// spirit clone that mirror the caster's offensive casts. Confirmed via two independent reference
-// sources (identical implementations) - this turned out to be much smaller than the doc's original
+// spirit clone that mirror the caster's offensive casts. This turned out to be much smaller than the doc's original
 // "large creature-AI undertaking" assessment suggested: one AuraScript for
 // summon/cleanup, one small ScriptedAI struct with a single IsSummonedBy hook (no bespoke
 // combat AI needed - the base ScriptedAI's default melee behavior handles the rest, matching

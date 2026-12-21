@@ -3,10 +3,9 @@
 -- object - the party-utility counterpart to the player's own already-implemented personal Create
 -- Healthstone at 6201) and Cauterize Master (119905, the sixth and final member of the pet-command
 -- family alongside Spell Lock/Shadow Lock/Suffering/Felstorm/Meteor Strike/Whiplash - commands an
--- Imp to heal the caster). Confirmed via logs/DestinyCore/sql/DB_world_735.02.sql's own
--- spell_script_names dump.
+-- Imp to heal the caster).
 --
--- Also confirmed dead-in-reference this pass, no change needed: Sin'dorei Spite (208868) - its
+-- Also confirmed dead this pass, no change needed: Sin'dorei Spite (208868) - its
 -- CheckProc unconditionally returns false, same as Eradication two passes ago; nothing to port.
 --
 -- Confirmed drift/removed, no change needed: Molten Core Dot - energizes POWER_DEMONIC_FURY, a

@@ -832,17 +832,15 @@ private:
 // SPELL_AURA_PERIODIC_TRIGGER_SPELL effect. The former spell_sha_fury_of_air drained 5 more Maelstrom per tick on top.
 
 // 201633 - Earthen Shield Totem (redirect-absorb buff): applied to nearby allies by the
-// totem's own AI (npc_pet_shaman_earthen_shield_totem in pet_shaman.cpp). Confirmed via
-// two independent reference sources (identical implementations) - the absorb cap is the totem's own
+// totem's own AI (npc_pet_shaman_earthen_shield_totem in pet_shaman.cpp). The absorb cap is the totem's own
 // current health (self-limiting: the totem soaks damage until it runs out), and each hit's
 // redirected amount is separately capped by the shaman's spell power before being dealt back
-// to the totem as real damage. Unlike the reference, this does not rely on the buff's own
+// to the totem as real damage. This does not rely on the buff's own
 // GetCaster() literally being the totem (this project's version applies the buff with the
 // shaman as caster, simpler) - both hooks instead resolve the shaman's own totem fresh via
 // Unit::m_Controlled each time (the same idiom used for Implosion/Dancing Rune Weapon/
 // Transcendence elsewhere this session), decoupling the redirect target from whoever cast the
-// buff. Translated CastCustomSpell (doesn't exist in ArgusCore) to
-// CastSpellExtraArgs/AddSpellMod, and Unit::GetTotalSpellPowerValue (doesn't exist) to
+// buff. Uses CastSpellExtraArgs/AddSpellMod and
 // Unit::SpellBaseDamageBonusDone, this project's established spell-power-reading idiom
 // (already used elsewhere in this same file and for Mage's Frost Bomb this session).
 class spell_sha_earthen_shield_absorb : public AuraScript
@@ -2227,8 +2225,7 @@ class spell_sha_stormflurry_damage : public SpellScript
 // chance to grant Stormlash to up to 2 party/raid members (the target-selection is the buff's
 // own DB2 data, not scripted). Confirmed genuine Legion content via web search - a distinct
 // trait from the removed WoD-era "Stormlash Totem," the same reused-name-across-eras pattern
-// already confirmed this session for Doom Winds/Stormflurry/Death's Embrace. Confirmed via
-// two independent reference sources (identical implementations).
+// already confirmed this session for Doom Winds/Stormflurry/Death's Embrace.
 class spell_sha_stormlash : public AuraScript
 {
     bool Validate(SpellInfo const* /*spellInfo*/) override

@@ -9,7 +9,7 @@
 --
 -- 1. Phase 16013 ("Stormwind Keep - See Guards and Nobles inside the Keep") is not in Phase.db2 7.3.5.26972 (highest
 --    id 10454); a later expansion moved the keep's guards and nobles into it. The 31 spawns are the only spawns of
---    these NPCs at their positions (no unphased twin within 3 yards), and the references have the keep's guards
+--    these NPCs at their positions (no unphased twin within 3 yards), and 7.3.5 data has the keep's guards
 --    unphased, so the spawns are kept and the phase is cleared - what the loader does today.
 --    Not changed: spawn 650075 (phase 21673 on map 1860), whose 7.3.5 phase is unknown (1 line stays).
 -- 2. 31 Training Targets (53714 / 57873) have curHealthPct 623, a leftover absolute health value; 100 is what the

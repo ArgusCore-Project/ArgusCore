@@ -1,6 +1,6 @@
 -- Monk: Mana Tea (115294 channel / 123766 "Brewing: Mana Tea" stack-granting passive) -
--- Mistweaver mana-management mechanic, entirely missing from ArgusCore. Confirmed via
--- DestinyCore and AshamaneCore. Reimplemented without the references' raw SpellModifier/
+-- Mistweaver mana-management mechanic, entirely missing from ArgusCore. Implemented
+-- without a raw SpellModifier/
 -- flag128 hack and legacy AuraEffect::SetData callback - see in-code comments on
 -- spell_monk_mana_tea and spell_monk_mana_tea_stacks for the ArgusCore-native equivalents
 -- used instead (Aura::SetDuration, and the generic Chi-spend proc idiom already established

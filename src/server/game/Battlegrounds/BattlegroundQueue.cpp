@@ -343,7 +343,7 @@ void BattlegroundQueue::RemovePlayer(ObjectGuid guid, bool decreaseInvitedCount)
 
     // Personal rating penalty (Legion) rather than a persistent Arena Team - see ARGUSCORE_FIXES.md.
     // No world-announce equivalent: a queued group has no "team name" concept to announce anymore,
-    // and neither reference core adds one back - just the rating penalty itself, applied to the
+    // so there is just the rating penalty itself, applied to the
     // Group that queued (group->m_Group, set in AddGroup).
     if (group->IsInvitedToBGInstanceGUID && m_queueId.Rated && decreaseInvitedCount)
     {

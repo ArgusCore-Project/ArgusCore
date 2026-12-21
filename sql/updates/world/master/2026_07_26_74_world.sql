@@ -9,7 +9,7 @@
 --   - Blackjack (379005/394119) - clustered with other confirmed Dragonflight 10.0 ids
 --     (Improved Garrote, Atrophic/Amplifying Poison) found earlier this pass
 --   - Cloaked in Shadows (382515/386165) - Subtlety talent tuned as late as The War Within
---     11.0.2; never had a live spell_script_names row in the base TDB dump at all
+--     11.0.2; never had a live spell_script_names row in the base world database at all
 --   - Soothing Darkness (393970/393971) - genuinely Legion-original (7.0.3) but ArgusCore's
 --     implementation matches the Dragonflight 10.0 REDESIGN (heal-after-Vanish) rather than the
 --     original Legion mechanic (periodic heal during Stealth/Shadow Dance) - removed rather than

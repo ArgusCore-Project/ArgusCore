@@ -3,8 +3,8 @@
 -- Startup errors removed (6 lines):
 --   "Table `creature` has creature (GUID: N) that is not spawned in any difficulty, skipped." (GUIDs 371542-371547)
 --
--- Map 1191 (Ashran) has exactly one MapDifficulty.db2 row in 7.3.5.26972: DifficultyID 25. All 1,976 Ashran spawns of
--- the AshamaneCore dump have spawnDifficulties = '25'. The six rows here are the only creature spawns on that map and
+-- Map 1191 (Ashran) has exactly one MapDifficulty.db2 row in 7.3.5.26972: DifficultyID 25.
+-- The six rows here are the only creature spawns on that map and
 -- have an empty list, so the loader drops them.
 --
 -- In game: six creatures (82876, 85445, 86087, 86829, 88975 x2) start to spawn in Ashran. Needs an in-game look.

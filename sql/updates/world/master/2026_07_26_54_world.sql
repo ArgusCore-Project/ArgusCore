@@ -5,7 +5,7 @@
 -- see the "multiple scripts per spell_id" pattern already used throughout this repo) and the
 -- new AreaTriggerAI (at_dk_defile) that applies/removes the debuff as units cross the ground
 -- effect's boundary. The AreaTrigger row itself (id 6212) has an empty ScriptName natively in
--- the base TDB dump, so this also fills that in.
+-- the base world database, so this also fills that in.
 
 DELETE FROM `spell_script_names` WHERE `ScriptName` = 'spell_dk_defile_periodic';
 INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES

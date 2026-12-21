@@ -3578,10 +3578,9 @@ class spell_pri_void_shift : public SpellScript
 // spell_pri_atonement_effect pattern - bound to Heal/Flash Heal/Prayer of Healing/Renew for
 // now (the confirmed core heal spells already known to this file); the full intended list of
 // intercepted heals needs Legion 7.3.5 tooltip/DB2 verification before broadening further.
-// CORRECTION from the reference implementation: the reference checked the absorb aura
-// effect on the *caster* (the priest) to decide whether to extend an existing shield or
-// apply a new one - that doesn't match a per-target stacking shield, so this checks the
-// aura on the *target* being healed instead, and caps at the target's own max health.
+// The absorb aura is checked on the *target* being healed (not on the caster) to decide
+// whether to extend an existing shield or apply a new one, matching a per-target
+// stacking shield, and caps at the target's own max health.
 class spell_pri_spirit_shell : public SpellScript
 {
     bool Validate(SpellInfo const* /*spellInfo*/) override
@@ -3675,9 +3674,8 @@ class spell_pri_vampiric_embrace_target : public SpellScript
 // Breaks the fear early once the feared target has taken more than 10% of its max health in
 // cumulative damage - standard "fear breaks on sufficient damage" behavior, which isn't
 // automatic engine behavior and needs to be tracked explicitly.
-// NOTE: the reference tracks the running damage total via Aura::Variables, a generic runtime
-// key-value scripting-storage member that doesn't exist anywhere in ArgusCore's engine. Since an
-// AuraScript instance already lives for exactly one aura application's lifetime, a plain member
+// NOTE: the running damage total is not kept in a generic runtime key-value scripting-storage
+// member (ArgusCore's engine has none). Since an AuraScript instance already lives for exactly one aura application's lifetime, a plain member
 // variable does the same job with no functional difference - the same workaround already
 // established for spell_dh_sigil_of_misery_fear elsewhere in this pass.
 // 527 - Purify

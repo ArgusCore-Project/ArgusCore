@@ -1,8 +1,8 @@
--- The remaining Legion quest relations of the 7.3.5 reference dumps that the wiki could not confirm.
+-- The remaining Legion quest relations of the 7.3.5 data that the wiki could not confirm.
 -- They were left out of 2027_01_31_60 / _61. The owner then checked 59 quests of this same list by hand on wowhead.com:
--- the reference named the right NPC for 58 of them (the one miss was the right NPC under another copy's id), and in
--- the six cases where the wiki named a different NPC, Wowhead sided with the reference every time. On that sample the
--- rest of the list is imported as REFERENCE DATA, NOT INDIVIDUALLY CONFIRMED: 71 starters and 11 turn-ins.
+-- the data named the right NPC for 58 of them (the one miss was the right NPC under another copy's id), and in
+-- the six cases where the wiki named a different NPC, Wowhead sided with the data every time. On that sample the
+-- rest of the list is imported as NOT INDIVIDUALLY CONFIRMED: 71 starters and 11 turn-ins.
 -- Not included: quests settled by hand (38443, 39818, 40238, 41033, 41221, 41739) and the Winter Veil dailies (they are event quests, see 2027_02_02_00 / _01).
 -- Every quest exists in quest_template and QuestV2 7.3.5, every creature template exists here.
 DELETE FROM `creature_queststarter` WHERE (`id`, `quest`) IN (

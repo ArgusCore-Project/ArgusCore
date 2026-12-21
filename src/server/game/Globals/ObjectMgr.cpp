@@ -3788,7 +3788,7 @@ void ObjectMgr::LoadVehicleSeatAddon()
 }
 
 // `pet_levelstats` and the ObjectMgr code that read it were removed here: Legion dropped this
-// per-level pet stat table entirely (confirmed absent from both DestinyCore and AshamaneCore).
+// per-level pet stat table entirely.
 // Pet::InitStatsForLevel now scales hunter pets as a percentage of the owner's own stats and all
 // other pets via the same CreatureBaseStats formula regular creatures use.
 
@@ -6530,8 +6530,7 @@ void ObjectMgr::LoadNPCText()
         if (probabilitySum <= 0.0f)
         {
             // Real client data has npc_text rows with every Probability slot at 0 but real
-            // BroadcastTextID content attached (confirmed against 2 reference cores: 260/11299
-            // rows share this shape, 226 of those carry actual dialogue) - discarding the whole
+            // BroadcastTextID content attached - discarding the whole
             // row silently drops working text. Fall back to equal weighting across whichever
             // slots actually have a BroadcastTextID; only skip if there's truly nothing to show.
             bool hasAnyText = false;

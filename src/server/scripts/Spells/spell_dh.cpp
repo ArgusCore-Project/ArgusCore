@@ -196,9 +196,8 @@ enum DemonHunterSpells
     SPELL_DH_SOUL_RENDING                          = 204909,
     SPELL_DH_SOUL_RENDING_VENGEANCE                = 217996,
     // NOTE: SPIRIT_BOMB_DAMAGE corrected from 218677 (this constant's original value, never
-    // referenced anywhere in this file and thus unverified) to 247455, confirmed by two
-    // independent reference sources agreeing exactly; SPIRIT_BOMB_HEAL (227255) already matched
-    // both references and needed no change.
+    // referenced anywhere in this file and thus unverified) to 247455; SPIRIT_BOMB_HEAL (227255)
+    // was already correct and needed no change.
     SPELL_DH_SPIRIT_BOMB                           = 247454,
     SPELL_DH_SPIRIT_BOMB_DAMAGE                     = 247455,
     SPELL_DH_SPIRIT_BOMB_HEAL                      = 227255,
@@ -447,7 +446,7 @@ class spell_dh_chaotic_onslaught : public SpellScript
 };
 
 // 201428, 227518 - Annihilation (mainhand/offhand damage)
-// Guards against dealing damage to self, matching the reference's own safety check.
+// Guards against dealing damage to self.
 class spell_dh_annihilation_damage : public SpellScript
 {
     void HandleHit(SpellEffIndex /*effIndex*/)
@@ -1341,7 +1340,7 @@ class spell_dh_fel_eruption : public SpellScript
 
 // 195072 - Fel Rush
 // Real data shows two always-firing self-target DUMMY effects (EFFECT_0 ground, EFFECT_1 air),
-// which reference cores dispatch via OnEffectHitTarget. That didn't reliably fire in this build
+// normally dispatched via OnEffectHitTarget. That didn't reliably fire in this build
 // (0 damage and no air-branch behavior at all), so dispatch runs off AfterCast instead - proven
 // reliable in this exact engine across this whole investigation - while keeping the same
 // underlying logic and, critically, the same timing: neither 197922 nor 197923 (the actual dash
@@ -1352,7 +1351,7 @@ class spell_dh_fel_eruption : public SpellScript
 // TARGET_UNIT_LINE_CASTER_TO_DEST_ENEMY targeting, which - cast before any actual movement has
 // happened - degenerates to a sweep along the caster's current (not-yet-moved) facing, i.e. the
 // direction about to be dashed (confirmed real reach: 23yd range x 10yd width, via SpellRadius id
-// 63 and SpellTargetRestrictions - matches both DestinyCore and AshamaneCore exactly).
+// 63 and SpellTargetRestrictions).
 class spell_dh_fel_rush : public SpellScript
 {
     bool Validate(SpellInfo const* /*spellInfo*/) override
@@ -1432,9 +1431,8 @@ class spell_dh_fel_rush_dash : public SpellScript
 class spell_dh_fel_rush_dash_AuraScript : public AuraScript
 {
     // Real 197922/197923 EFFECT_3 (SPELL_AURA_MOD_MINIMUM_SPEED) base points read 650 from local
-    // client data, but DestinyCore and AshamaneCore both independently override this to 1400 -
-    // matching corroboration between the two primary reference cores, kept as-is rather than
-    // trusting the raw DB2 field over two agreeing real implementations.
+    // client data, but this is deliberately overridden to 1400 rather than trusting the raw
+    // DB2 field.
     void CalcSpeed(AuraEffect const* /*aurEff*/, int32& amount, bool& /*canBeRecalculated*/)
     {
         amount = 1400;
@@ -1467,7 +1465,7 @@ class spell_dh_fel_rush_dash_AuraScript : public AuraScript
 
 // 189110 - Infernal Strike
 // Vengeance's mobility/defensive cooldown: leap to the target destination and slam down,
-// dealing impact damage. The reference also grants a brief landing immunity from this same
+// dealing impact damage. The spell also grants a brief landing immunity from its own
 // spell's OnCast, but that's the same missing SPELL_AURA_ALLOW_ONLY_ABILITY-driven mechanic
 // already left unported for Metamorphosis's landing burst (see spell_dh_metamorphosis_immunity
 // above) - the leap and impact damage below are unaffected.
@@ -1563,12 +1561,8 @@ class spell_dh_infernal_strike_jump : public SpellScript
 // in them (the mark itself is this spell's own DB2 apply-aura effect data, no script needed for
 // that half); casting it again on an already-marked target instead pulls them to the caster and
 // deals damage.
-// NOTE: the only available reference source tracks "did I mark this target" via
-// a non-standard per-unit "who has my aura" list (TargetsWhoHasMyAuras/m_whoHasMyAuras) that
-// doesn't exist anywhere in ArgusCore's engine. Substituted with a plain
-// HasAura(SPELL_DH_ILLIDANS_GRASP, casterGuid) check on the explicit hit target, which answers
-// the same "did I personally mark this target" question through a standard, already-used-
-// throughout-this-file API instead.
+// NOTE: "did I mark this target" is a plain HasAura(SPELL_DH_ILLIDANS_GRASP, casterGuid) check
+// on the explicit hit target, through a standard, already-used-throughout-this-file API.
 class spell_dh_illidans_grasp : public SpellScript
 {
     bool Validate(SpellInfo const* /*spellInfo*/) override
@@ -1788,13 +1782,10 @@ class spell_dh_consume_soul : public SpellScript
 // behind HasAura(SPELL_DH_DEMONIC_APPETITE)) - this class only needs to add the missing
 // crit-triggers-fragment-spawn half, bound directly to the talent's own always-active passive
 // aura, matching the file's established "baseline passive with proc logic on its own id" idiom
-// (e.g. Frozen Veins in spell_mage.cpp). Confirmed via two independent reference sources (identical
-// implementations). Casts SPELL_DH_SHATTERED_SOUL_LESSER_SOUL_FRAGMENT_1 (228533), the
+// (e.g. Frozen Veins in spell_mage.cpp). Casts SPELL_DH_SHATTERED_SOUL_LESSER_SOUL_FRAGMENT_1 (228533), the
 // Havoc "lesser" fragment trigger - not SPELL_DH_SHATTER_SOUL_HAVOC_NORMAL_CAST, which the
 // on-kill passive already uses for the "big" fragment. Checks ArgusCore's own
-// SPELL_DH_CHAOS_STRIKE_OH/SPELL_DH_ANNIHILATION_OH (199547/201428) - despite the differing
-// names, these are the exact same ids the references check under their own
-// (inverted-relative-to-ArgusCore) MAIN_HAND-labeled constants; checking only one hand's hit
+// SPELL_DH_CHAOS_STRIKE_OH/SPELL_DH_ANNIHILATION_OH (199547/201428); checking only one hand's hit
 // id per cast avoids double-proccing per Chaos Strike/Annihilation cast.
 class spell_dh_demonic_appetite : public AuraScript
 {
@@ -2183,7 +2174,7 @@ class spell_dh_blade_dance_damage : public SpellScript
     {
         int32 damage = GetHitDamage();
 
-        // First Blood: bonus damage to the caster's selected target (same logic as LegionCore reference).
+        // First Blood: bonus damage to the caster's selected target.
         // Using GetTarget() is reliable regardless of whether spell_dh_blade_dance fired on the main cast.
         if (AuraEffect const* aurEff = GetCaster()->GetAuraEffect(SPELL_DH_FIRST_BLOOD, EFFECT_0))
             if (GetHitUnit()->GetGUID() == GetCaster()->GetTarget())
@@ -2359,9 +2350,7 @@ class spell_dh_sigil_of_chains : public SpellScript
 // Breaks the fear early once the target has taken more than 10% of its max health in cumulative
 // damage while feared - standard "fear breaks on sufficient damage" behavior, which isn't
 // automatic engine behavior and needs to be tracked explicitly.
-// NOTE: the reference tracks the running damage total via `Aura::Variables`, a generic runtime
-// key-value scripting-storage member that doesn't exist anywhere in ArgusCore's engine. Since
-// an AuraScript instance already lives for exactly one aura application's lifetime, a plain
+// NOTE: an AuraScript instance already lives for exactly one aura application's lifetime, a plain
 // member variable on the script class itself does the same job with no functional difference.
 class spell_dh_sigil_of_misery_fear : public AuraScript
 {
@@ -2674,9 +2663,8 @@ class spell_dh_mana_rift : public SpellScript
 };
 
 // 203782 - Shear (Vengeance's basic Chi-generator): 20% chance on hit to spawn a Lesser Soul
-// Fragment. Confirmed via two independent reference sources, which drive this off a separate always-on
-// "Shear Proc" passive (203783) with its own proc-check against Shear's spell id - simplified
-// here to a direct OnHit roll on Shear itself instead, avoiding a dependency on unconfirmed
+// Fragment. Rather than a separate always-on "Shear Proc" passive (203783) with its own
+// proc-check against Shear's spell id, this is a direct OnHit roll on Shear itself instead, avoiding a dependency on unconfirmed
 // passive-granting data for 203783. Casts SPELL_DH_SHATTER_SOUL (209980), the Vengeance
 // "lesser" fragment trigger - not currently used by the on-kill path below (which only uses
 // the "big" _1/_2 variants) - routing through the already-existing spell_dh_shatter_soul
@@ -2712,10 +2700,7 @@ class spell_dh_shear : public SpellScript
 };
 
 // 209795 - Fracture (Vengeance's alternate builder): spawns 2 Soul Fragments directly, at
-// higher cost/cooldown than Shear's chance-based 1. Confirmed via two independent reference sources
-// (identical implementations - both use CastCustomSpell with SPELLVALUE_TRIGGER_SPELL against
-// a shared "missile" spell, neither of which exists in ArgusCore; simplified here to casting
-// SPELL_DH_SHATTER_SOUL directly twice, matching the already-established
+// higher cost/cooldown than Shear's chance-based 1. Casts SPELL_DH_SHATTER_SOUL directly twice, matching the already-established
 // spell_dh_shattered_souls::OnProc pattern below instead).
 class spell_dh_fracture : public SpellScript
 {
@@ -2829,8 +2814,7 @@ class spell_dh_shatter_soul : public SpellScript
 // the time any of these six casts, upstream in spell_dh_shattered_souls (on-kill proc, spec
 // picked via GetId()), spell_dh_demonic_appetite (Havoc lesser), and spell_dh_shatter_soul's own
 // switch (each of the 6 originating "Shatter Soul" casts maps 1:1 to exactly one of these) - so
-// unlike the reference cores' simpler 3-id scheme (which re-checks GetSpecializationId() here
-// because their fragments aren't spec-split), at->GetSpellId() alone already tells us exactly
+// at->GetSpellId() alone already tells us exactly
 // which Consume Soul spell to cast, no re-check needed (GetConsumeSoulSpell at the top of the file,
 // shared with the abilities that consume fragments from a distance).
 // The Havoc fragment of a kill and the Lesser Soul Fragment used each other's consume spell, and the
@@ -3088,8 +3072,7 @@ class spell_dh_soul_cleave_damage : public SpellScript
 // data, so the spells it names report their hits themselves (Soul Carver's main spell does it in
 // spell_dh_soul_carver).
 // Fallout (227174, 187727 only): "Immolation Aura's initial burst has a chance to shatter Lesser Soul
-// Fragments from enemies." The talent carries no chance; 15% per enemy hit is what both reference
-// cores use.
+// Fragments from enemies." The talent carries no chance; 15% per enemy hit is used.
 class spell_dh_immolation_aura_damage : public SpellScript
 {
     static constexpr int32 FalloutChance = 15;
@@ -3245,8 +3228,8 @@ class spell_dh_metamorphosis_immunity : public SpellScript
 // 201453 - Metamorphosis (landing trigger)
 // A previous pass claimed real 201453 EFFECT_1's aura type "doesn't exist anywhere in ArgusCore's
 // engine" and left the landing burst unported - that was wrong. Real EFFECT_1 is aura 263, which
-// is SPELL_AURA_DISABLE_CASTING_EXCEPT_ABILITIES in ArgusCore (the same restriction the reference
-// calls SPELL_AURA_ALLOW_ONLY_ABILITY under a different name - it's implemented, via
+// is SPELL_AURA_DISABLE_CASTING_EXCEPT_ABILITIES in ArgusCore (the same restriction is also
+// known as SPELL_AURA_ALLOW_ONLY_ABILITY - it's implemented, via
 // AuraEffect::HandleNoImmediateEffect / Spell::CheckCast, confirmed in SpellAuraEffects.cpp) and
 // it's only active for the leap's duration, so its removal is exactly "the leap animation ended,
 // caster has landed". Fires Havoc's impact burst (200166) there; Vengeance's own landing

@@ -13,8 +13,8 @@
 --   "Table `creature_summoned_data` references non-existing creature N, skipped" (2)
 --
 -- Check: the 53 creature ids (134711 ... 230547) have no creature_template row here; the highest creature id in this
--- database is 133934. Two of them (134711, 141707) exist in the AshamaneCore / DestinyCore dumps, but with VerifiedBuild
--- 27404 - Battle for Azeroth 8.0.1 rows those cores carry - and the rest is in neither dump. Creature ids are handed
+-- database is 133934. Two of them (134711, 141707) are known with VerifiedBuild
+-- 27404 - Battle for Azeroth 8.0.1 rows. Creature ids are handed
 -- out in order, 7.3.5 was complete at about 133900, so these are 8.x - 11.x creatures (Greatfather Winter's sleigh
 -- 158558-158561 of 8.2.5, Shadowlands and Dragonflight NPCs, ...). Nothing spawns them, so the rows are dead.
 -- Every DELETE is restricted to ids that still have no creature_template row.

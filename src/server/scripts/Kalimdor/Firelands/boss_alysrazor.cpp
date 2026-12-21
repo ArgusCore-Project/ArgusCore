@@ -1742,7 +1742,7 @@ struct npc_alysrazor_brushfire : public ScriptedAI
         DoCast(me, SPELL_BRASHFIRE_AURA);
         me->SetUnitFlag(UNIT_FLAG_NON_ATTACKABLE);
         me->SetUninteractible(true);
-        // The reference re-issued the move every tick once its timer ran out
+        // Schedule the move once; do not re-issue it every tick once its timer ran out
         _events.ScheduleEvent(EVENT_BRUSHFIRE_JUMP, 500ms);
         _events.ScheduleEvent(EVENT_BRUSHFIRE_ROLL, 1s);
         _events.ScheduleEvent(EVENT_BRUSHFIRE_DESPAWN, 20s);
@@ -2001,7 +2001,7 @@ struct npc_alysrazor_voracious_hatchling : public ScriptedAI
             switch (eventId)
             {
                 case EVENT_GUSHING_WOUND:
-                    // The reference had the cast commented out and fell through into EVENT_EAT_WORM, scheduling it twice
+                    // Cast it and break: falling through into EVENT_EAT_WORM would schedule that twice
                     DoCastVictim(SPELL_GUSHING_WOUND);
                     events.ScheduleEvent(EVENT_GUSHING_WOUND, 60s);
                     break;

@@ -3,7 +3,7 @@
 -- "Nova Talent" double-damage-vs-explicit-target script, and Water Elemental's Freeze which now
 -- also grants the Fingers of Frost visual UI cue on top of its existing proc). No existing
 -- spell_script_names rows for the Jouster/Nova Talent ScriptNames anywhere in this repo's SQL or
--- the base TDB dump; Water Elemental's Freeze (33395) was already bound to
+-- the base world database; Water Elemental's Freeze (33395) was already bound to
 -- spell_mage_water_elemental_freeze and only needed a code change, not a rebind.
 
 DELETE FROM `spell_script_names` WHERE `ScriptName` IN (

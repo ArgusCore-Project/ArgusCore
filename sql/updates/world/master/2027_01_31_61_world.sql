@@ -1,20 +1,20 @@
 -- creature_questender: Legion quests (id >= 38000) whose turn-in NPC is missing.
 --
--- What was wrong: 340 (creature, quest) pairs that both 7.3.5 reference databases (AshamaneCore, DestinyCore) carry are
+-- What was wrong: 340 (creature, quest) pairs of 7.3.5 are
 -- not in `creature_questender`, so the quest cannot be handed in.
--- Source of the rows: AshamaneCore ADB_world_735.02 and DestinyCore DB_world_735.02 (`creature_questender`: id, quest; the references have
--- no VerifiedBuild column here, ours gets 0). 3 of the rows are in only one of the two dumps.
+-- Source of the rows: 7.3.5 `creature_questender` data (id, quest; it has
+-- no VerifiedBuild column here, ours gets 0).
 -- Column mapping: id -> id, quest -> quest, VerifiedBuild = 0.
--- Evidence independent of the two cores, per row:
+-- Evidence independent of the source, per row:
 --   * the quest id is in the 7.3.5.26972 client (QuestV2.db2) and our own sniffed quest_template row has a 7.x build;
---   * the creature template is in our (TDB, sniffed) creature_template;
+--   * the creature template is in our (sniffed) creature_template;
 --   * the quest's page on warcraft.wiki.gg (matched by quest id in its Questbox) names this NPC, by name, as the one that
 --     ends the quest: 340 of 340 rows. (The wiki confirms the name; which of several same-named templates
---     carries the quest comes from the references.)
+--     carries the quest comes from the source.)
 -- Left out: 13 rows the wiki does not confirm (no page / no id match: 4, page has no
 --   end field: 1, page names a different NPC: 8); 0 holiday quests (they belong in game_event_creature_quest);
 --   3 rows for quests that already have a hand-written row of this project (ours kept); every pre-Legion quest.
--- UNIT_NPC_FLAG_QUESTGIVER (2) is set on 104 templates that lack it here and have it in both references (the loader
+-- UNIT_NPC_FLAG_QUESTGIVER (2) is set on 104 templates that lack it here and have it in the source (the loader
 -- rejects a relation whose template is not a quest giver).
 -- Validated by a rolled-back dry run on the test database.
 

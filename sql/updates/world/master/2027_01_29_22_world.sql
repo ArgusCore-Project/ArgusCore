@@ -5,10 +5,9 @@
 -- the options of its own menu (68 of the 289 menus do have gossip_menu_option rows that were unreachable).
 -- 24 of the 289 menus already have a gossip_menu row and only fail on a missing npc_text (previous two files).
 --
--- Source of the (MenuID, TextID) pairs: TrinityCore 4.3.4 TDB (TDB_full_world_434.22011, sniffed up to build 15595)
--- for 253 menus - these are Cataclysm-era menus (10xxx - 13xxx) that neither 7.3.5 reference dump carries;
--- AshamaneCore / DestinyCore 7.3.5 for 11672; TrinityCore master TDB for 3 menus (12718, 12720, 16042 - later-build
--- sniffs, VerifiedBuild written as 0). Menu and text ids are server ids that do not change between expansions, and
+-- Source of the (MenuID, TextID) pairs: 4.3.4 sniff data (sniffed up to build 15595) for 253 menus - these are
+-- Cataclysm-era menus (10xxx - 13xxx) with no 7.3.5 data; 7.3.5 data for 11672; later-build sniffs for 3 menus
+-- (12718, 12720, 16042 - VerifiedBuild written as 0). Menu and text ids are server ids that do not change between expansions, and
 -- the creature -> menu binding itself is already in our 7.3.5 data.
 -- 21 of the 4.3.4 pairs carry VerifiedBuild 0 there (entered by hand, not tagged with a sniff build); the others are
 -- tagged 14333 - 15595 and keep that value.
@@ -17,8 +16,8 @@
 -- that select between the texts are not known for 7.3.5 and are not invented (the core shows the first match).
 --
 -- Also: menu 13816 (Commander Bagran 61724) points at TextID 61284, which is a BroadcastText id, not an npc_text
--- id (the row was copied from a later-build TDB). DestinyCore sql/test binds 13816 -> 19940, and npc_text 19940
--- (2027_01_29_21) contains BroadcastText 61284. 1 row updated.
+-- id (the row was copied from later-build data). npc_text 19940 (2027_01_29_21) contains BroadcastText 61284, so the
+-- menu is bound to 19940. 1 row updated.
 -- Rows: 296 inserted, 1 updated.
 -- Validation: every TextID exists in npc_text after the two previous files; every MenuID is referenced by
 -- creature_template_gossip; no MenuID had a gossip_menu row before; dry run in a rolled-back transaction.

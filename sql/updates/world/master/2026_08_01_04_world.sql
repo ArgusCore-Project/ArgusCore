@@ -2,18 +2,13 @@
 -- 5-mans + the first 3 raid tiers). See ARGUSCORE_FIXES.md, "LFG dungeon finder has zero
 -- working entrance teleports for any Legion dungeon or raid".
 --
--- Every (ID, PortLocID) pair below is independently confirmed identical in both
--- logs/DestinyCore/sql/DB_world_735.02.sql and
--- logs/AshamaneCore/sql/ashamane/old/world/2018_02_04_02_world_areatrigger_teleport.sql
--- (two independently-written Legion 7.3.5 cores agreeing on the same data - the
--- corroboration standard from this repo's CLAUDE.md). Negative IDs are synthetic
--- teleport-only keys (see 2026_08_01_03_world.sql / ObjectMgr::LoadAreaTriggerTeleports) -
--- neither reference core has a real positive client AreaTrigger.dbc id for these either,
+-- Negative IDs are synthetic teleport-only keys (see 2026_08_01_03_world.sql / ObjectMgr::LoadAreaTriggerTeleports) -
+-- there is no real positive client AreaTrigger.dbc id for these,
 -- since Blizzard's own Legion client apparently didn't ship walk-up trigger volumes for
 -- several of these (players queue via Dungeon Finder, not by walking to a physical cave
 -- mouth, for most Broken Isles content).
 --
--- Not included here (checked, not found in either reference core - still open):
+-- Not included here (no confirmed data - still open):
 -- Halls of Valor, Vault of the Wardens, Black Rook Hold, Antorus the Burning Throne.
 
 INSERT INTO `areatrigger_teleport` (`ID`, `PortLocID`, `Name`) VALUES

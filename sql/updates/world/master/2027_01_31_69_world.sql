@@ -1,25 +1,25 @@
 -- creature_loot_template: quest-item drops of Legion creatures (entries 88000-133934) - 349 rows on 297 creatures.
 --
--- REFERENCE ESTIMATES: loot tables are not client data. The drop chances below are player-collected estimates taken
--- from AshamaneCore; only the fact "this creature drops this quest item" is checked against independent sources.
+-- ESTIMATES: loot tables are not client data. The drop chances below are player-collected estimates; only the fact
+-- "this creature drops this quest item" is checked against independent sources.
 --
 -- What was wrong: 297 Legion creatures that have no loot here drop an item some quest asks for; without the row the quest
 -- cannot be completed.
--- Source: AshamaneCore ADB_world_735.02 `creature_loot_template`, rows with QuestRequired = 1; a row is taken only if
--- DestinyCore DB_world_735.02 has the same (creature, item) quest row. Chance / counts / group are AshamaneCore's.
+-- Source: 7.3.5 `creature_loot_template` data, rows with QuestRequired = 1; a row is taken only if
+-- a second copy has the same (creature, item) quest row. Chance / counts / group are the first copy's.
 -- Column mapping: Entry -> Entry; Item -> Item with ItemType 0 (all rows are plain items, none is a reference);
 -- Chance, QuestRequired, LootMode, GroupId, MinCount, MaxCount 1:1; Comment NULL.
--- Loot link: the references store creature_template.lootid = entry; here that is creature_template_difficulty.LootID,
+-- Loot link: the source stores creature_template.lootid = entry; here that is creature_template_difficulty.LootID,
 -- set to the entry on the DifficultyID 0 row (the way the 7,768 existing links of the base dump are stored), only where
 -- it is 0.
--- Evidence independent of the two cores, per row:
+-- Evidence independent of the source, per row:
 --   * the item is in ItemSparse 7.3.5.26972 and is an item objective (quest_objectives Type 1, sniffed) of a quest that
 --     is in QuestV2 7.3.5: 349 of 349;
 --   * the drop itself: 341 rows - the item's page on warcraft.wiki.gg names the creature; 8 rows - the page of
 --     the quest that asks for the item names the creature.
--- Left out: 1603 reference quest rows (creature already has loot here: 48; no wiki page names the creature: 766;
+-- Left out: 1603 source quest rows (creature already has loot here: 48; no wiki page names the creature: 766;
 --   item is not an objective of a 7.3.5 quest: 788; other: 1) and ALL non-quest loot of Legion creatures
---   (about 91,000 reference rows on 3,038 loot lists: no independent source for them, see the import report).
+--   (about 91,000 source rows on 3,038 loot lists: no independent source for them, see the import report).
 -- `creature_loot_template` has no primary key: the DELETE removes exactly the (Entry, ItemType 0, Item) rows re-inserted.
 -- Validated by a rolled-back dry run on the test database.
 

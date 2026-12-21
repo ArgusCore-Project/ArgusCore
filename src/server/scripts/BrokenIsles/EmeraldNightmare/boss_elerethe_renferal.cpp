@@ -209,7 +209,7 @@ static constexpr uint32 GO_SHIMMERING_FEATHER = 1520001;
 static constexpr float FeatherVisualScale = 1.0f;
 
 // Estimated, tune in game: the Gathering Clouds push (a movement force for the 8 s of the wind). A Gravity force centred on her;
-// a negative magnitude pushes away (TrinityCore master uses -5 for Aqu'sirr, -20 for Leymor's Arcane Eruption).
+// a negative magnitude pushes away.
 static constexpr float GatheringCloudsPushMagnitude = -6.0f;  // yd/s away from her
 static constexpr float GatheringCloudsRecentre = 2.0f;        // yards she may move before the force's origin follows
 

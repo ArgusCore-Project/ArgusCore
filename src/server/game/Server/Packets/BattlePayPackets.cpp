@@ -253,7 +253,7 @@ WorldPacket const* WorldPackets::BattlePay::DistributionListResponse::Write()
 {
     _worldPacket << Result;
     _worldPacket.WriteBits(DistributionObject.size(), 11);
-    // NOTE: the reference cores don't FlushBits() here - given this exact codebase's earlier
+    // NOTE: given this exact codebase's earlier
     // FlushBits-ordering bug (see ARGUSCORE_FIXES.md), an explicit flush is added rather than
     // risk a partial trailing byte never reaching _storage. Harmless no-op if already aligned.
     _worldPacket.FlushBits();
@@ -329,11 +329,11 @@ WorldPacket const* WorldPackets::BattlePay::ProductListResponse::Write()
     for (BattlePayProduct const& productData : ProductList.Product)
         _worldPacket << productData;
 
-    // Restored to match the reference cores exactly (GroupID/IconFileDataID/DisplayType/Ordering/
+    // Restored to the full layout (GroupID/IconFileDataID/DisplayType/Ordering/
     // UnkInt/Name+IsAvailableDescription) after finding real evidence in the actual 7.3.5 client
     // Lua (Blizzard_StoreUISecure.lua) that a group's `flags` field is genuinely read and used
     // (DisableOwnedProducts/EnabledForTrial/EnabledForVeteran checks) - UnkInt is very likely that
-    // same field, just never identified/named correctly by the reference cores. An earlier attempt
+    // same field, just never identified/named correctly. An earlier attempt
     // to remove UnkInt + IsAvailableDescription (based on an older WoD-era packet capture that
     // predates this field's addition) made no observable difference either way - see
     // ARGUSCORE_FIXES.md for the full investigation.

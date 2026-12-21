@@ -2,7 +2,7 @@
 --
 -- What was wrong: the Legion gathering nodes had no spawns and no loot. The spawn imports of this series add the nodes; their
 --   templates (ours are sniffed, type GATHERING_NODE) point at loot ids that have no rows, so a gathered node would be empty.
--- Source: `gameobject_loot_template` of the AshamaneCore world dump (identical in DestinyCore). Both cores number the loot by the
+-- Source: 7.3.5 `gameobject_loot_template` data, which numbers the loot by the
 --   node entry; here the rows are keyed by the sniffed loot id of our template (gameobject_template.Data1):
 --   62227 = Foxflower (241641)
 --   60553 = Leystone Deposit (241726)
@@ -23,12 +23,12 @@
 --   75434 = Fel-Encrusted Herb (273052)
 --   75435 = Fel-Encrusted Herb Cluster (273053)
 -- Evidence: the nodes are sniffed 7.x spawns (see the spawn files); every item exists in Item.db2 7.3.5.26972 and each node's main
---   item is the ore / herb the node is named after. The drop chances are the reference cores' estimates, they cannot be sniffed.
+--   item is the ore / herb the node is named after. The drop chances are estimates, they cannot be sniffed.
 -- Not imported: the loot of the Argus reward caches (Eredar War Supplies, Legion War Supplies, Ancient Eredar Cache: 12 loot ids of
---   39-48 rows each) - large hand-made tables that cannot be confirmed; fishing schools (the references have no loot for them).
+--   39-48 rows each) - large hand-made tables that cannot be confirmed; fishing schools (no loot data exists for them).
 -- Validation: none of these loot ids had rows before; no reference loot is used (reference column 0 everywhere).
--- Column mapping (reference -> ours): Entry -> our loot id; Item copied with ItemType 0 (item; the reference Reference column is 0 in all
---   rows); Chance, QuestRequired, LootMode, GroupId, MinCount, MaxCount copied; Comment = node name (empty in the reference).
+-- Column mapping (source -> ours): Entry -> our loot id; Item copied with ItemType 0 (item; the source Reference column is 0 in all
+--   rows); Chance, QuestRequired, LootMode, GroupId, MinCount, MaxCount copied; Comment = node name (empty in the source).
 
 DELETE FROM `gameobject_loot_template` WHERE `Entry` IN (62227,60553,60585,62214,62218,62222,62231,62237,68513,68514,60576,60590,75344,75347,75352,75356,75434,75435);
 INSERT INTO `gameobject_loot_template` (`Entry`,`ItemType`,`Item`,`Chance`,`QuestRequired`,`LootMode`,`GroupId`,`MinCount`,`MaxCount`,`Comment`) VALUES

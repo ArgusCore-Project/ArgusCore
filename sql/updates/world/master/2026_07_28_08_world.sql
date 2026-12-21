@@ -8,9 +8,8 @@
 -- all - only base Beacon of Light worked. Implemented the missing half (Beacon of Faith's own
 -- heal-echo proc at half Beacon of Light's healing, matching a real trade-off for being usable
 -- alongside Beacon of Light on a second target) plus the apply/remove dispatcher and cast-time
--- mutual-exclusivity check for all three variants. Corroborated byte-for-byte across both
--- DestinyCore and AshamaneCore. No existing spell_script_names rows for any of these ScriptNames
--- anywhere in this repo's SQL or the base TDB dump.
+-- mutual-exclusivity check for all three variants. No existing spell_script_names rows for any
+-- of these ScriptNames anywhere in this repo's SQL or the base world dump.
 
 DELETE FROM `spell_script_names` WHERE `ScriptName` IN (
     'spell_pal_beacon_of_faith_proc', 'spell_pal_beacon_of_light',

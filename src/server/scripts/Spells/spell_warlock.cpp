@@ -82,8 +82,7 @@ enum WarlockSpells
     SPELL_WARLOCK_DEMONIC_CIRCLE_ALLOW_CAST         = 62388,
     SPELL_WARLOCK_DEMONIC_CIRCLE_TELEPORT           = 48020,
     // Demonic Gateway (111771, confirmed via independent web sources - WowDB/Wowhead both
-    // agree - since neither reference core declares the base cast id explicitly, only its
-    // component pieces below).
+    // agree).
     SPELL_WARLOCK_DEMONIC_GATEWAY                    = 111771,
     SPELL_WARLOCK_DEMONIC_GATEWAY_SUMMON_GREEN       = 113886,
     SPELL_WARLOCK_GATEWAY_PORTAL_VISUAL               = 113900,
@@ -151,7 +150,7 @@ enum WarlockSpells
     // same-named "Soul Fire" candidates were found (131381, 138554, 150289, 166864), all with an
     // identical single-effect SPELL_EFFECT_SCHOOL_DAMAGE structure and near-identical tooltip
     // text - none could be confidently disambiguated as the real Legion 7.3.5 id (no era-specific
-    // NameSubtext, no reference-core corroboration found). Left unresolved rather than guessed
+    // NameSubtext found). Left unresolved rather than guessed
     // at. This was a live bug: spell_warl_soul_fire was actively bound to 6353 in the DB (an
     // earlier migration, 2025_05_30_04), so Soul Fire has been silently non-functional since -
     // unbinding below since a wrong-but-bound id is no better than an unbound one.
@@ -347,9 +346,8 @@ class spell_warl_absolute_corruption : public SpellScript
 // Writhe in Agony through SpellModOp::MaxAuraStacks) and "Agony damage sometimes generates 1 Soul
 // Shard" (17941). The stack is raised with SetStackAmount, not ModStackAmount, which would also
 // refresh the duration on every tick.
-// The shard chance is not in the client data. As in both reference cores every tick adds 16 to a
-// counter that starts at a random value and pays out a shard at 100; unlike them the remainder is
-// kept instead of rerolled, so the long-term rate stays at 16% per tick, and the counter lives on
+// The shard chance is not in the client data. Every tick adds 16 to a counter that starts at a
+// random value and pays out a shard at 100; the remainder is kept instead of rerolled, so the long-term rate stays at 16% per tick, and the counter lives on
 // the aura (per target) because there is no per-caster store.
 class spell_warl_agony : public AuraScript
 {
@@ -701,8 +699,7 @@ class spell_warl_demonwrath : public SpellScript
 // 111771 - Demonic Gateway: summons a green gateway at the target destination (despawning any
 // pre-existing gateway pair the caster already owns first). The matching purple gateway is
 // summoned automatically by this spell's own second effect at the caster's position - not
-// scripted, since it needs no destination resolution. Confirmed via two independent reference
-// sources (identical implementations). Translated the raw CastSpell(x, y, z, spellId, ...) float-triple
+// scripted, since it needs no destination resolution. Translated the raw CastSpell(x, y, z, spellId, ...) float-triple
 // overload (this project's own CLAUDE.md already documents this doesn't exist in ArgusCore) to
 // CastSpell(Position const&, ...), and Creature::GetOwner() (unreliable for temp summons that
 // aren't guardian-type) to TempSummon::GetSummonerUnit(), the dedicated accessor for exactly
@@ -744,15 +741,12 @@ class spell_warl_demonic_gateway : public SpellScript
 // npc_spellclick_spells with cast_flags = NPC_CLICK_CAST_TARGET_CLICKER only, so the clicked
 // gateway itself is the caster and the clicking player is the target - letting this script
 // know both which gate was clicked and who to teleport). Finds the nearest matching
-// opposite-color gateway belonging to the same owner and jumps the player there. Confirmed via
-// two independent reference sources, but substantially redesigned: the references drive the whole
-// interaction through a legacy raw UNIT_FIELD_INTERACT_SPELLID field plus a manual
-// CreatureAI::OnSpellClick override with a `bool&` result parameter - ArgusCore's actual
-// CreatureAI::OnSpellClick takes `bool spellClickHandled` by value (an already-resolved
+// opposite-color gateway belonging to the same owner and jumps the player there. Not driven
+// through a raw UNIT_FIELD_INTERACT_SPELLID field plus a manual CreatureAI::OnSpellClick
+// override with a `bool&` result parameter - ArgusCore's actual CreatureAI::OnSpellClick takes `bool spellClickHandled` by value (an already-resolved
 // in-parameter, not an out-parameter the AI can veto), and click-to-cast wiring is DB-driven
 // via npc_spellclick_spells (SpellClickInfo), including built-in SPELL_CLICK_USER_PARTY
-// group-membership validation that replaces the reference's manual Group-comparison code
-// entirely. The group-membership/fear/cooldown checks and "am I friendly to whoever's already
+// group-membership validation that replaces any manual Group-comparison code. The group-membership/fear/cooldown checks and "am I friendly to whoever's already
 // interacting" logic are handled by that DB config plus this spell's own CheckCast, so no
 // CreatureAI::OnSpellClick override is needed at all - see npc_warl_demonic_gateway below for
 // the (much smaller) remaining creature AI piece.
@@ -837,7 +831,7 @@ class spell_warl_demonic_gateway_interact : public SpellScript
 // the portal visual on spawn. Everything else (click-to-cast wiring, non-attackable/no-client-
 // control flags, passive react state) is DB-driven via creature_template/npc_spellclick_spells
 // rather than runtime AI code, matching this project's established preference (e.g. the
-// existing Gunship Turret spell-click NPC configuration) over the reference's legacy
+// existing Gunship Turret spell-click NPC configuration) over a legacy
 // UNIT_FIELD_INTERACT_SPELLID-poking approach.
 struct npc_warl_demonic_gateway : public ScriptedAI
 {
@@ -919,10 +913,8 @@ class spell_warl_chaos_bolt : public SpellScript
     }
 
     // 196412/196414 - Eradication (Destruction talent): Chaos Bolt applies a damage-taken
-    // debuff to the target if the caster has the talent. Confirmed via two independent
-    // reference sources; the references' own standalone "Eradication" AuraScript does nothing
-    // (its CheckProc always returns false) - the actual debuff application already lives on
-    // Chaos Bolt's own hit handler in both references, matched here.
+    // debuff to the target if the caster has the talent. The debuff application lives on
+    // Chaos Bolt's own hit handler; no standalone "Eradication" AuraScript is needed.
     void HandleDummy(SpellEffIndex /*effIndex*/)
     {
         Player* warlock = GetCaster()->GetCharmerOrOwnerPlayerOrPlayerItself();
@@ -2446,7 +2438,7 @@ class spell_warl_soul_swap_exhale : public SpellScript
 // Soul Link (Demonology): the same area aura is what tells this script that a demon pet is out, so it also keeps the
 // pet's Soul Link aura (108446) in step with the warlock knowing Soul Link, and pays out its heal ("Soul Leech also heals
 // you for $108446s2% and your pet for $108446s3% of the absorption it grants").
-// The reference's separate "Soul Leach appliers" system (137046/137044/137043, cast on pet summon) is unrelated
+// A separate "Soul Leach appliers" system (137046/137044/137043, cast on pet summon) is unrelated
 // pre-Legion drift under a similar name and was not ported.
 class spell_warl_soul_leech : public AuraScript
 {
@@ -2536,8 +2528,7 @@ class spell_warl_soul_leech : public AuraScript
 
 // 219272 - Demonskin (PvP Honor Talent, lower priority): periodically tops up the Soul Leech
 // absorb shield by 1% max health per tick, capped at this talent's own (higher) threshold.
-// Confirmed via two independent reference sources (identical implementations). Translated
-// `CastCustomSpell` (doesn't exist in ArgusCore) to `CastSpellExtraArgs`/`AddSpellMod`, and the
+// Translated `CastCustomSpell` (doesn't exist in ArgusCore) to `CastSpellExtraArgs`/`AddSpellMod`, and the
 // raw `GetSpellInfo()->GetEffect(EFFECT_1)->BasePoints` pointer access (`SpellEffectInfo` has
 // no `operator->`) to `GetEffectInfo(EFFECT_1).CalcValue()`.
 class spell_warl_demonskin : public AuraScript
@@ -2575,8 +2566,7 @@ class spell_warl_demonskin : public AuraScript
 // target selection to hit every enemy within 100 yards currently afflicted by Doom, refreshing
 // it on each. The Darkglare pet AI (npc_pet_warlock_darkglare in pet_warlock.cpp) only needs
 // to find one valid Doom target to trigger this cast - this override does the real work of
-// finding and hitting all of them. Confirmed via two independent reference sources (identical
-// implementations). Translated Trinity::AllWorldObjectsInRange/WorldObjectListSearcher (the
+// finding and hitting all of them. Translated Trinity::AllWorldObjectsInRange/WorldObjectListSearcher (the
 // latter doesn't exist in ArgusCore) to the established
 // Trinity::AnyUnfriendlyUnitInObjectRangeCheck/UnitListSearcher idiom used elsewhere this
 // session, filtering to Unit* results and re-checking the Doom aura directly rather than
@@ -2608,8 +2598,8 @@ class spell_warl_eye_laser : public SpellScript
 };
 
 // 215941 - Soul Conduit (talent, all specs): "Every Soul Shard you spend has a $s1% chance to be
-// refunded" - one roll per shard spent (a shard is 10 power). Both references look up POWER_MANA
-// here, a mana-refund formula never adapted to Soul Shards.
+// refunded" - one roll per shard spent (a shard is 10 power). A POWER_MANA lookup here would be
+// a mana-refund formula never adapted to Soul Shards.
 class spell_warl_soul_conduit : public AuraScript
 {
     int32 _shardsSpent = 0;

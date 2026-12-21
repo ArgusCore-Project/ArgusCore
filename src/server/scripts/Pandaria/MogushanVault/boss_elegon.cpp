@@ -231,7 +231,7 @@ std::array<uint32, 5> const ElegonPlayerAuras =
     SPELL_TOUCH_OF_THE_TITANS, SPELL_TOUCH_OF_THE_TITANS_VISUAL, SPELL_OVERCHARGED, SPELL_OVERCHARGED_STACK, SPELL_CLOSED_CIRCUIT
 };
 
-// Elegon and Lorewalker Cho have no creature_text rows in the reference data: only talk once rows exist
+// Elegon and Lorewalker Cho have no creature_text rows yet: only talk once rows exist
 static void TalkIfExists(Creature* creature, uint8 group)
 {
     if (creature && creature->IsAIEnabled() && sCreatureTextMgr->TextExist(creature->GetEntry(), group))

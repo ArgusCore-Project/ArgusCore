@@ -1,16 +1,13 @@
--- Restore 29 gameobject_template rows missing from ArgusCore's world DB but present in
--- AshamaneCore. These are the base templates for gameobject_template_addon rows that ArgusCore
+-- Restore 29 gameobject_template rows missing from ArgusCore's world DB. These are the base templates for gameobject_template_addon rows that ArgusCore
 -- already carries, which is why worldserver logged "GameObject template (Entry: X) does not
 -- exist but has a record in `gameobject_template_addon`" for each of them - the addon data was
 -- never orphaned/stale, the base template itself was simply missing from this DB's dump.
 --
 -- 22 of these carry a confirmed Legion-era VerifiedBuild (23222/26124/26365). The remaining 7
--- (266295, 266576, 266577, 266592, 266826, 267190, 268621) have VerifiedBuild=0 in AshamaneCore
--- itself (unconfirmed there too), but are restored rather than dropped: they exist as real rows
--- in a primary reference core, so there's no basis to conclude they're not real Legion content -
--- only the 50 entries confirmed absent from every checked source (this DB's own base dump and
--- active migrations, AshamaneCore, and DestinyCore, which carries no gameobject_template data
--- for this build at all) get removed, by 2026_08_06_02_world.sql.
+-- (266295, 266576, 266577, 266592, 266826, 267190, 268621) have VerifiedBuild=0
+-- (unconfirmed), but are restored rather than dropped: there's no basis to conclude they're not real
+-- Legion content - only the 50 entries confirmed absent from every checked source (this DB's own
+-- base dump and active migrations) get removed, by 2026_08_06_02_world.sql.
 INSERT INTO `gameobject_template` (entry, type, displayId, name, IconName, castBarCaption, unk1, size, Data0, Data1, Data2, Data3, Data4, Data5, Data6, Data7, Data8, Data9, Data10, Data11, Data12, Data13, Data14, Data15, Data16, Data17, Data18, Data19, Data20, Data21, Data22, Data23, Data24, Data25, Data26, Data27, Data28, Data29, Data30, Data31, Data32, RequiredLevel, AIName, ScriptName, VerifiedBuild) VALUES (244798,5,19151,'','','','',0.5,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,'','',23222);
 INSERT INTO `gameobject_template` (entry, type, displayId, name, IconName, castBarCaption, unk1, size, Data0, Data1, Data2, Data3, Data4, Data5, Data6, Data7, Data8, Data9, Data10, Data11, Data12, Data13, Data14, Data15, Data16, Data17, Data18, Data19, Data20, Data21, Data22, Data23, Data24, Data25, Data26, Data27, Data28, Data29, Data30, Data31, Data32, RequiredLevel, AIName, ScriptName, VerifiedBuild) VALUES (246387,10,442,'Torch','','','',1,0,0,0,2000,0,0,0,0,0,0,201324,0,0,0,0,0,0,0,0,0,1,0,0,1,0,0,0,0,0,0,0,0,0,0,'','',23222);
 INSERT INTO `gameobject_template` (entry, type, displayId, name, IconName, castBarCaption, unk1, size, Data0, Data1, Data2, Data3, Data4, Data5, Data6, Data7, Data8, Data9, Data10, Data11, Data12, Data13, Data14, Data15, Data16, Data17, Data18, Data19, Data20, Data21, Data22, Data23, Data24, Data25, Data26, Data27, Data28, Data29, Data30, Data31, Data32, RequiredLevel, AIName, ScriptName, VerifiedBuild) VALUES (246670,10,32290,'Chair','questinteract','','',1.05,0,0,0,0,0,0,0,0,0,0,210001,0,0,0,0,0,0,0,0,0,1,0,39629,1,0,0,0,0,0,0,0,0,0,0,'','',23222);

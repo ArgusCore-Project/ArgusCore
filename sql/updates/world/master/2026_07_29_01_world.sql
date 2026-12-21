@@ -1,6 +1,6 @@
 -- Cleanup for the ongoing Legion 7.3.5 forward-drift removal pass (see ARGUSCORE_FIXES.md): several
 -- of the removed post-Legion abilities had existing spell_script_names/areatrigger_create_properties
--- rows in the base TDB dump pointing at C++ classes that no longer exist now that the drift has been
+-- rows in the base world database pointing at C++ classes that no longer exist now that the drift has been
 -- removed from spell_paladin.cpp and spell_shaman.cpp. These rows are harmless at runtime (the engine
 -- just logs a "script not found" warning and the spell/areatrigger runs with no script), but are stale
 -- references that should be cleaned up alongside the code removal rather than left dangling.
@@ -9,7 +9,7 @@
 -- classes bound to Blade of Justice's own effects (184575, 404358) - Blade of Justice itself needs no
 -- script now that the Blade of Vengeance interaction is gone.
 -- Paladin - Ashen Hallow (removed, Shadowlands covenant ability): its AreaTrigger (Id 19042,
--- AreaTriggerId 23072) had ScriptName 'areatrigger_pal_ashen_hallow' set directly in the base dump;
+-- AreaTriggerId 23072) had ScriptName 'areatrigger_pal_ashen_hallow' set directly in the base world database;
 -- cleared rather than deleting the row itself (the row describes real DB2-referenced AreaTrigger
 -- shape data unrelated to the drift, only the ScriptName column needs clearing).
 --

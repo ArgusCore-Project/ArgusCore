@@ -264,7 +264,7 @@ struct boss_shannox : public firelands_bossAI
             switch (eventId)
             {
                 case EVENT_CHECK_COMBAT:
-                    // The reference fell through into the anxiety check here and scheduled it twice
+                    // Must not fall through into the anxiety check here, which would schedule it twice
                     ShannoxPullPack(me, instance);
                     events.Repeat(5s);
                     break;
@@ -792,7 +792,7 @@ struct npc_shannox_crystal_prison : public ScriptedAI
     }
 
 private:
-    // The reference called JustDied(me) on itself, which also handed out a fragment for every expired prison
+    // Does not call JustDied(me) on itself, which would also hand out a fragment for every expired prison
     void Release()
     {
         _events.Reset();

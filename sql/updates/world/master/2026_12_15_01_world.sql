@@ -1,5 +1,5 @@
 -- Siege of Orgrimmar, Vale of Eternal Sorrows: creature and gameobject spawns
--- No 7.3.5 dump spawns any creature on map 1136. These are the 5.4.8 (SkyFire) spawns of the first wing (y > 0), restricted to
+-- No 7.3.5 data spawns any creature on map 1136. These are the 5.4.8 spawns of the first wing (y > 0), restricted to
 -- entries present in the 7.3.5 templates, with the 5.4.8 all-difficulty mask mapped to 14,15,16,17 and heroic-only to 16 (mythic).
 -- Left out: creatures the scripts summon themselves (Sha of Pride 71734, Lingering Corruption 72791, Shadow Prison 72017,
 -- Swirl 71548, Jaina 73598, Lor'themar 73605, Portal 73536), gameobject entries the base DB already spawns on 1136 (decoration)

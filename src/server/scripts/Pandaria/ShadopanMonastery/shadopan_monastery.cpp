@@ -121,7 +121,7 @@ struct npc_shadopan_ambusher : public ScriptedAI
             return;
         }
 
-        // Only a player can spring the ambush (the reference reacted to any unit that came close)
+        // Only a player can spring the ambush, not any unit that comes close
         Player* player = who->ToPlayer();
         if (!player || player->IsGameMaster() || !me->IsValidAttackTarget(player) || !me->IsWithinDistInMap(player, 35.0f)
             || !me->IsWithinLOSInMap(player))

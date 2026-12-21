@@ -2,8 +2,7 @@
 --
 -- Startup error: "Table 'milling_loot_template' Entry N does not exist but it is used by Item N".
 --
--- Source: milling_loot_template of the AshamaneCore and DestinyCore 7.3.5 world dumps (identical for every entry),
--- converted from (Item, Reference) to (ItemType, Item).
+-- Converted from (Item, Reference) to (ItemType, Item).
 -- Entries:
 --   44299 Crinkly Grass, 72234 Green Tea Leaf, 72235 Silkweed, 72237 Rain Poppy, 79010 Snow Lily
 --   79011 Fool's Cap, 89639 Desecrated Herb, 109124 Frostweed, 109125 Fireweed, 109126 Gorgrond Flytrap

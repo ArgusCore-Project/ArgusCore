@@ -1,6 +1,6 @@
 -- Shaman: Earthen Shield Totem (198838 summon / 201633 absorb / 201657 self-damage) -
--- Restoration talent, entirely missing from ArgusCore. Confirmed via DestinyCore and
--- AshamaneCore (identical implementations) - see in-code comments on
+-- Restoration talent, entirely missing from ArgusCore. Confirmed via the two reference
+-- cores (identical implementations) - see in-code comments on
 -- spell_sha_earthen_shield_absorb and npc_pet_shaman_earthen_shield_totem for the corrected
 -- mechanic understanding and the ArgusCore-native redesign (periodic scan instead of an
 -- AreaTrigger, and Unit::m_Controlled lookups instead of relying on the absorb buff's own

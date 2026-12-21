@@ -69,7 +69,7 @@ struct npc_toes_apparition_base : public ScriptedAI
         ScriptedAI::JustAppeared();
 
         // The intro is saved as done once every apparition was killed; one that respawns afterwards does not belong here
-        // any more (the reference set the intro back to NOT_STARTED instead, which left the saved value inconsistent with
+        // any more (setting the intro back to NOT_STARTED instead would leave the saved value inconsistent with
         // the already activated Protectors).
         if (_instance && (_instance->GetData(DATA_INTRO_DONE) == DONE || _instance->GetBossState(DATA_PROTECTORS) == DONE))
         {

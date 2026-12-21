@@ -2,18 +2,16 @@
 --
 -- What was wrong: none of the 18 Legion instance maps had an access_requirement row, so a character of any level could
 --   enter any of them in any difficulty.
--- Which rows: one per (map, difficulty) the references list - 54 rows, the same keys in AshamaneCore and DestinyCore.
+-- Which rows: one per (map, difficulty) of the Legion instances - 54 rows.
 --   Every difficulty was checked against MapDifficulty.db2 7.3.5.26972 (all 54 exist for their map; the Mythic Keystone
---   difficulty 8 has no reference row and gets none).
--- `level_min` is NOT taken from the references, because neither is evidence: AshamaneCore has 111 on almost every row
---   (above the 7.3.5 level cap of 110: a lock on content that core had not opened), DestinyCore a flat hand-made 100.
---   It is the client's own requirement: LFGDungeons.db2 7.3.5.26972 MinLevel of the dungeon finder entry for the same
+--   difficulty 8 gets none).
+-- `level_min` is the client's own requirement: LFGDungeons.db2 7.3.5.26972 MinLevel of the dungeon finder entry for the same
 --   map and difficulty (41 rows: 98 for the four levelling dungeons on Normal, 105 for Assault on Violet Hold Normal,
 --   110 for everything else, Raid Finder from the wing entries).
 --   The 13 Mythic dungeon rows (difficulty 23) have no LFGDungeons entry - Mythic was never in the dungeon finder. They
 --   get 110, the client's Heroic value of the same map. This is an inference (Mythic was max-level content), flagged
 --   in the report; it is the only value in this file that is not read directly from client data.
--- All other columns (items, quests, achievement) are 0 in both references and stay 0. `level_max` 0 = no upper bound.
+-- All other columns (items, quests, achievement) stay 0. `level_max` 0 = no upper bound.
 -- Evidence summary: 41 of 54 rows confirmed by 7.3.5 client data (map, difficulty and level); 13 rows map + difficulty
 --   confirmed by client data with an inferred level; none left out.
 

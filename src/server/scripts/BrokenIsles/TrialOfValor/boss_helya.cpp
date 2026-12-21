@@ -27,7 +27,7 @@
  * Sources:
  *  - spell ids, effects, durations, radii, target counts: 7.3.5 client data
  *  - timers, target counts per difficulty, the health share of a tentacle: the BigWigs module for this encounter
- *  - positions, summon groups, the order of the stage changes: the LegionCore (uWoW) script and world database
+ *  - positions, summon groups, the order of the stage changes: not checked against a sniff by this project
  *
  * Not implemented, see ARGUSCORE_FIXES.md:
  *  - on Mythic one of the nine tentacle points is left out; which one retail leaves out is not known

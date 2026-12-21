@@ -811,7 +811,7 @@ enum OpcodeServer : uint16
     SMSG_ARENA_CROWD_CONTROL_SPELLS                   = 0x264E,
     SMSG_ARENA_ERROR                                  = 0x2711,
     SMSG_ARENA_PREP_OPPONENT_SPECIALIZATIONS          = 0x2665,
-    // 3/4 reference sources agree (one lacks this opcode entirely). Response to
+    // Response to
     // CMSG_ARTIFACT_ATTUNE_SOCKETED_RELIC, which
     // ArgusCore already declared but routed to Handle_NULL - see the ArtifactHandler.cpp
     // writeup in ARGUSCORE_FIXES.md for why the actual relic-attunement game mechanic (relics
@@ -819,8 +819,7 @@ enum OpcodeServer : uint16
     SMSG_ARTIFACT_ATTUNE_SOCKETED_RELIC_DATA          = 0x27E9,
     SMSG_ARTIFACT_FORGE_ERROR                         = 0x27E4,
     SMSG_ARTIFACT_KNOWLEDGE                           = 0x27EA,
-    // Was "SMSG_ARTIFACT_RESPEC_PROMPT" - value (0x27E5) was already correct (4-source
-    // corroborated - all 4 reference sources agree), but the name and STATUS_UNHANDLED marked
+    // Was "SMSG_ARTIFACT_RESPEC_PROMPT" - value (0x27E5) was already correct, but the name and STATUS_UNHANDLED marked
     // it disabled/unwired - see the [DONE] writeup in
     // ARGUSCORE_FIXES.md for HandleConfirmArtifactRespec, which never sent any ack at all.
     SMSG_ARTIFACT_RESPEC_CONFIRM                      = 0x27E5,
@@ -1111,7 +1110,7 @@ enum OpcodeServer : uint16
     SMSG_GARRISON_BUILDING_REMOVED                    = 0x28F4,
     SMSG_GARRISON_BUILDING_SET_ACTIVE_SPECIALIZATION_RESULT = 0x28F6,
     SMSG_GARRISON_CLEAR_ALL_FOLLOWERS_EXHAUSTION      = 0x2916,
-    SMSG_GARRISON_COMPLETE_MISSION_RESULT             = 0x2908, // WPP 7.3.5 has 0x2909; 0x2908 matches AshamaneCore and a client test
+    SMSG_GARRISON_COMPLETE_MISSION_RESULT             = 0x2908, // WPP 7.3.5 has 0x2909; 0x2908 matches a client test
     SMSG_GARRISON_CREATE_RESULT                       = 0x28FC,
     SMSG_GARRISON_DELETE_RESULT                       = 0x2920,
     SMSG_GARRISON_FOLLOWER_CHANGED_ITEM_LEVEL         = 0x2913,
@@ -1147,7 +1146,7 @@ enum OpcodeServer : uint16
     SMSG_GARRISON_REMOVE_FOLLOWER_FROM_BUILDING_RESULT = 0x2919,
     SMSG_GARRISON_REMOVE_FOLLOWER_RESULT              = 0x2903,
     SMSG_GARRISON_REQUEST_BLUEPRINT_AND_SPECIALIZATION_DATA_RESULT = 0x28F9,
-    SMSG_GARRISON_RESEARCH_TALENT_RESULT              = 0x28FE, // not in WPP 7.3.5; matches AshamaneCore
+    SMSG_GARRISON_RESEARCH_TALENT_RESULT              = 0x28FE, // not in WPP 7.3.5
     SMSG_GARRISON_SCOUTING_MAP_RESULT                 = 0x283B, // 4/4 corroborated, genuinely missing
     SMSG_GARRISON_START_MISSION_RESULT                = 0x2907,
     SMSG_GARRISON_TALENT_COMPLETED                    = 0x28FF, // unconfirmed: client test only, not in WPP 7.3.5
@@ -1811,9 +1810,7 @@ enum OpcodeServer : uint16
     SMSG_ZONE_UNDER_ATTACK                            = 0x2BB5,
 
     // Opcodes that are not generated automatically
-    // Corroborated by 3 independent Legion 7.3.5 reference sources (all agreeing on 0x25C5) -
-    // the 0xBADD placeholder was inherited from the one reference that also left this
-    // unresolved. Fixes a live bug: this
+    // 0x25C5 replaces the 0xBADD placeholder. Fixes a live bug: this
     // packet is unconditionally sent on every login (Player.cpp's SendInitialPacketsAfterAddToMap-
     // adjacent heirloom sync), so it silently collided with the UNKNOWN_OPCODE sentinel
     // (Opcodes.h:43) and got dropped by WorldSession::SendPacket every time.

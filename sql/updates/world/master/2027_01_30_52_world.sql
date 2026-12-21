@@ -16,7 +16,7 @@
 -- movement / static-flag overrides, vehicle_accessory or game_event_* per-guid tables were left alone, and so were
 -- copies whose addon row differs from the kept row's. No guid of this file occurs in src/server (checked).
 -- This is a pure de-duplication: nothing is removed from the world, so no "is it Legion content" question arises -
--- every kept row is the same entry at the same point. Reference cores were not used as evidence.
+-- every kept row is the same entry at the same point.
 -- Left in place: the other 125 gameobjects of the block (no exact twin; 890 block rows lie within 1 yd of an older
 -- row of the same entry but not on it - candles do stand that close, so those were not judged).
 -- Both holidays and all these entries exist in 7.3.5; whether each decoration stood at this spot in 7.3.5 is NOT

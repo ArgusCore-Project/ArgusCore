@@ -3,15 +3,14 @@
 -- Map 489 is the Warsong Gulch of 7.3.5.26972 and had no spawn at all: the base data carried the battleground on map
 -- 2106 (the 8.1.5 remake, not in Map.db2 7.3.5), whose rows were removed by 2027_01_29_48 (creatures) and
 -- 2027_01_30_00 (gameobjects) because the remake's positions do not fit the 7.3.5 terrain.
--- AshamaneCore and DestinyCore have no rows on map 489 either: both spawn the battleground from C++
--- (src/server/game/Battlegrounds/Zones/BattlegroundWS.cpp, identical in the two cores). That code is the source here.
+-- The positions are the 7.3.5 battleground positions.
 --
--- 1. gameobject: 6 buff objects - entries, positions and rotations of BattlegroundWS::SetupBattleground (speed 179871,
+-- 1. gameobject: 6 buff objects - entries, positions and rotations of the battleground setup (speed 179871,
 --    regeneration 179904, berserking 179905, one of each per side). All three templates are in 7.3.5 and carry the
 --    StringId "bg_buff_object" this core's buff handler looks for. Each position was checked against the 7.3.5 client
 --    trigger of the same spot (AreaTrigger.db2 26972, radius 4): 0.2 - 0.7 yards away, 3.4 yards for the Horde side
---    regeneration buff / trigger 3708. Orientation is the reference angle brought into 0..2pi. Respawn time is the 90
---    seconds every other battleground buff row of this database uses (the reference constant is 180).
+--    regeneration buff / trigger 3708. Orientation is the original angle brought into 0..2pi. Respawn time is the 90
+--    seconds every other battleground buff row of this database uses (instead of 180).
 -- 2. areatrigger_scripts: the six client triggers of map 489 (3686, 3687 speed; 3706, 3708 regeneration; 3707, 3709
 --    berserking) are bound to at_battleground_buffs, the script the buff triggers of Eye of the Storm, Twin Peaks,
 --    Battle for Gilneas, Strand of the Ancients, Silvershard Mines and Temple of Kotmogu already use. Without the
@@ -24,7 +23,7 @@
 -- map 489. The guids are the ones the map 2106 rows used (free since the two deletes named above).
 --
 -- NOT added, because no 7.3.5 source fits this core's battleground script (see the report): the flags (the script
--- wants entries 227740 / 227741, which have no gameobject_template here or in either reference) and the doors (the
+-- wants entries 227740 / 227741, which have no gameobject_template here) and the doors (the
 -- script only opens entries 309704, 309705, 309883, 352709, 352710, 242273; the 7.3.5 doors are 179916 - 179921 and
 -- 180322 and would stay shut).
 -- Rows: 6 gameobject, 6 areatrigger_scripts, 2 creature. Validated with a rolled back dry run on the test database.

@@ -12,7 +12,7 @@ UPDATE `creature_template` SET `ScriptName` = 'npc_shade_of_taerar', `faction` =
 UPDATE `creature_template` SET `ScriptName` = 'npc_essence_of_corruption', `faction` = 16 WHERE `entry` = 103691;
 UPDATE `creature_template` SET `ScriptName` = 'npc_seeping_fog', `faction` = 16 WHERE `entry` = 103697;
 
--- Levels of the adds (LegionCore creature_template); their health modifiers are the ones already present.
+-- Levels of the adds; their health modifiers are the ones already present.
 UPDATE `creature_template_difficulty` SET `MinLevel` = 112, `MaxLevel` = 112 WHERE `Entry` IN (103044, 103080, 103145, 103691, 103697) AND `MinLevel` <= 1;
 UPDATE `creature_template_difficulty` SET `MinLevel` = 110, `MaxLevel` = 110 WHERE `Entry` IN (102804, 103100) AND `MinLevel` <= 1;
 
@@ -71,8 +71,8 @@ INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry
 (13, 1, 203896, 0, 0, 31, 0, 3, 102682, 0, '', 0, 0, 0, '', 'Dark Offering - target Lethon'),
 (13, 1, 203897, 0, 0, 31, 0, 3, 102679, 0, '', 0, 0, 0, '', 'Dark Offering - target Ysondre');
 
--- Texts: 7.3.5 client data (BroadcastText); which line belongs to which moment: LegionCore creature_text.
--- The sounds of Ysondre's "Come forth" and of Emeriss' first line are left empty: LegionCore gives the same
+-- Texts: 7.3.5 client data (BroadcastText).
+-- The sounds of Ysondre's "Come forth" and of Emeriss' first line are left empty: the known data gives the same
 -- sound for both, so at least one of the two is wrong.
 DELETE FROM `creature_text` WHERE `CreatureID` IN (102679, 102681, 102682, 102683);
 INSERT INTO `creature_text` (`CreatureID`, `GroupID`, `ID`, `Text`, `Type`, `Language`, `Probability`, `Emote`, `Duration`, `Sound`, `SoundPlayType`, `BroadcastTextId`, `TextRange`, `comment`) VALUES
@@ -88,11 +88,11 @@ INSERT INTO `creature_text` (`CreatureID`, `GroupID`, `ID`, `Text`, `Type`, `Lan
 (102683, 0, 0, 'Hope is a disease of the soul! This land shall wither and die!', 14, 0, 100, 0, 0, 0, 0, 106177, 0, 'Emeriss - joins the fight'),
 (102683, 1, 0, 'Taste the Nightmare''s corruption!', 14, 0, 100, 0, 0, 58503, 0, 106178, 0, 'Emeriss - Volatile Infection');
 
--- Areatriggers. Source: LegionCore world database (areatrigger_template: spell misc id -> areatrigger id, radius).
+-- Areatriggers (areatrigger_template: spell misc id -> areatrigger id, radius).
 --   6350 / 8044  Nightmare Bloom (spell 203687), 5 yards, attached to the bloom
 --   6108         Seeping Fog (spell 205337), 5 yards, attached to the fog
---   6052         Wasting Dread (spell 204729), 5 yards, attached to the Dread Horror. LegionCore does not know its
---                areatrigger id, so it uses a custom template (1520001): RECONSTRUCTED, the size is from LegionCore.
+--   6052         Wasting Dread (spell 204729), 5 yards, attached to the Dread Horror. Its areatrigger id is not
+--                known, so it uses a custom template (1520001): RECONSTRUCTED, including the size.
 DELETE FROM `areatrigger_template` WHERE `Id` = 1520001 AND `IsCustom` = 1;
 INSERT INTO `areatrigger_template` (`Id`, `IsCustom`, `Flags`, `ActionSetId`, `ActionSetFlags`, `VerifiedBuild`) VALUES
 (1520001, 1, 0, 0, 0, 0);

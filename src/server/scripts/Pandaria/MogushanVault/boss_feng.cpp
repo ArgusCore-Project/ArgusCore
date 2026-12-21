@@ -1122,7 +1122,7 @@ class spell_feng_arcane_velocity : public SpellScript
         if (!target)
             return;
 
-        // Up to +1/19.5 of the base damage at 60 yards, the same ratio as the reference's per-difficulty values
+        // Up to +1/19.5 of the base damage at 60 yards
         float distance = std::min(GetCaster()->GetExactDist2d(target), 60.0f);
         int32 damage = GetHitDamage();
         SetHitDamage(damage + int32(damage / 19.5f * distance / 60.0f));

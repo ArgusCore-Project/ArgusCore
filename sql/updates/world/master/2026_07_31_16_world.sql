@@ -1,13 +1,10 @@
 -- Demon Hunter/Vengeance: the entire builder-spender Soul Fragment loop was non-functional -
 -- Shear (203782) generated no resource at all, Fracture (209795) was entirely missing, and
 -- Spirit Bomb (247454/247455) plus its Frailty debuff (224509) were declared but never
--- implemented. Confirmed genuine and high-severity via DestinyCore/AshamaneCore (Shear,
--- Fracture, Spirit Bomb count-then-multi-cast shape) and LegionCore-7.3.5V2 (Spirit Bomb
--- count-then-scale shape, corroborating a third, structurally independent way).
+-- implemented.
 --
 -- Also corrected ArgusCore's own pre-existing SPELL_DH_SPIRIT_BOMB_DAMAGE constant (was 218677,
--- never referenced anywhere and thus unverified) to 247455, the id both DestinyCore and
--- AshamaneCore agree on exactly; SPELL_DH_SPIRIT_BOMB_HEAL (227255) was already correct.
+-- never referenced anywhere and thus unverified) to 247455; SPELL_DH_SPIRIT_BOMB_HEAL (227255) was already correct.
 --
 -- See in-code comments on spell_dh_spirit_bomb/spell_dh_spirit_bomb_damage for why the
 -- consumed-fragment count is carried between the two casts via the caster's own

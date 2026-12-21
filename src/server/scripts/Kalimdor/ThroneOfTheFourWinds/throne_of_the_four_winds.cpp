@@ -92,7 +92,7 @@ public:
         if (!instance)
             return true;
 
-        // The reference only ever notified Anshal here; every councillor checks its own platform
+        // Notify every councillor, not only Anshal; every councillor checks its own platform
         NotifyCouncillorsPlayerLeftPlatform(instance);
 
         // Outside of an encounter a Fall Catcher brings the player back up, during one the fall is fatal

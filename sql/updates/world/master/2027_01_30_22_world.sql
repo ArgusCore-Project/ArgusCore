@@ -4,12 +4,12 @@
 -- templates with invented ids 1519001 / 1519002 and estimated line times.
 --
 -- Source: conversation_template 787 (FirstLineId 1876, LastLineEndTime 93750) and 782 (FirstLineId 1853,
--- LastLineEndTime 14600) and conversation_line_template 1876..1885, all sniffed in build 26822 (7.3.5), identical in the
--- AshamaneCore and DestinyCore world dumps. 782 is also the MiscValue of the client spell 197678 "Genn Greymane
+-- LastLineEndTime 14600) and conversation_line_template 1876..1885, all sniffed in build 26822 (7.3.5).
+-- 782 is also the MiscValue of the client spell 197678 "Genn Greymane
 -- Follow-Up Conversation" (SpellEffect, CREATE_CONVERSATION). The actor rows (our spawn guids) and the script name
--- are carried over unchanged: the dumps have no actors for them.
+-- are carried over unchanged: the sniffed data has no actors for them.
 --
--- Not renumbered, no proof found (no template with these first lines in the three dumps): 1519003 / 1519004 (lines 2643,
+-- Not renumbered, no proof found (no template with these first lines in any data): 1519003 / 1519004 (lines 2643,
 -- 2650), 12207100 (5236), 14680001 (2803), 14800001..14800013 (1761..1795), 15220001..15220003 (2238..2241). Candidates
 -- from the client's CREATE_CONVERSATION spells are listed in the report; they are inferences from id order only.
 --

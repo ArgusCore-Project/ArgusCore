@@ -5,11 +5,11 @@
 -- 227741) with "non existing gameobject entry". The creature spawns of the same map went with 2027_01_29_48.
 --
 -- The rows cannot simply be moved to the 7.3.5 map 489: the remake changed the terrain. Compared with the 7.3.5 buff
--- triggers of AreaTrigger.db2 26972 (ids 3686, 3687, 3706-3709, all on map 489) and with the positions AshamaneCore and
--- DestinyCore use for map 489, five of the six buff objects here sit 0.4 - 2.2 yards higher and they are up to 8 yards
+-- triggers of AreaTrigger.db2 26972 (ids 3686, 3687, 3706-3709, all on map 489), five of the six buff objects here sit
+-- 0.4 - 2.2 yards higher and they are up to 8 yards
 -- away (food buff 179906: 1104.7 1352.2 318.6 here, trigger 3708 at 1112.6 1351.1 316.6); the two flags sit 0.7 and
 -- 1.75 yards higher.
--- 242273 "Collision PC Size" at 1524.5 1514.4 358.0 has no counterpart in either 7.3.5 reference.
+-- 242273 "Collision PC Size" at 1524.5 1514.4 358.0 has no 7.3.5 counterpart.
 -- The 7.3.5 buff objects for map 489 are added by 2027_01_30_01.
 --
 -- Checked: none of the 9 rows has a gameobject_addon, pool_members, spawn_group or game_event_gameobject row (the

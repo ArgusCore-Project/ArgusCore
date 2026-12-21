@@ -605,7 +605,7 @@ struct boss_sha_of_pride : public BossAI
                     events.Repeat(26s);
                     break;
                 case EVENT_MANIFESTATION:
-                    // The reference spawns two on 25-player difficulties; none of those exist on 7.3.5.
+                    // Two would spawn on 25-player difficulties; none of those exist on 7.3.5.
                     me->SummonCreature(NPC_MANIFESTATION_OF_PRIDE, ManifestationPos);
                     break;
                 case EVENT_SELF_REFLECTION:
@@ -684,7 +684,7 @@ private:
 
     void DoShadowPrison()
     {
-        // RAID_MODE(2, 4, 2, 4) in the reference: always 4 on the 7.3.5 raid difficulties.
+        // RAID_MODE(2, 4, 2, 4) on the old difficulties: always 4 on the 7.3.5 raid difficulties.
         std::list<Unit*> targets;
         SelectTargetList(targets, MAX_SHADOW_PRISONS, SelectTargetMethod::Random, 0, [](Unit* target)
         {

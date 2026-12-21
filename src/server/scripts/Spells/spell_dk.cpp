@@ -113,9 +113,8 @@ enum DeathKnightSpells
     SPELL_DK_PURGATORY_DEATH                    = 123982,
     SPELL_DK_PURGATORY_MARKER                   = 123981,
     SPELL_DK_DESECRATED_GROUND_IMMUNE           = 115018,
-    // Was SPELL_DK_DARK_INFUSION = 91342 (confirmed absent from this build). TrinityCore-Cata's
-    // own reference implementation names id 91342 "SPELL_DK_SHADOW_INFUSION" (not "Dark
-    // Infusion") - the constant name itself was wrong, and 91342 was the old WotLK/Cata stacking
+    // Was SPELL_DK_DARK_INFUSION = 91342 (confirmed absent from this build). Id 91342 is the old
+    // "Shadow Infusion" (not "Dark Infusion") - the constant name itself was wrong, and 91342 was the old WotLK/Cata stacking
     // version anyway. Real Legion Shadow Infusion is 198943 (see spell_dk_shadow_infusion).
     SPELL_DK_SHADOW_INFUSION                    = 198943,
     SPELL_DK_DARK_TRANSFORMATION                = 63560,
@@ -1969,7 +1968,7 @@ class spell_dk_rime : public AuraScript
 //
 // All are implemented together below via PlayerScript::OnSpellCast rather than as AuraScript
 // procs: none of the passives has proc-eligibility data that could be checked (this build's own
-// SpellAuraOptions.db2, or either reference core's spell_proc table), so the generic Aura proc
+// SpellAuraOptions.db2 or any spell_proc data), so the generic Aura proc
 // system - which requires that data to ever reach TriggerProcOnEvent, regardless of how correct
 // the hook itself is - can never fire for them. OnSpellCast fires on every successful player
 // spell cast unconditionally, sidestepping the missing data entirely instead of fabricating a
@@ -2147,11 +2146,10 @@ class spell_dk_empower_rune_weapon : public SpellScript
 
 // Called by Chains of Ice - 45524
 // If the Chilblains talent is known, also roots the target briefly.
-// NOTE: the reference has a second, differently-named class also attached to Chains of Ice that
-// branches on HasAura(152281) to decide whether to cast an old-style Frost Fever application
-// instead of a snare - that's the pre-Legion three-Presence system (Blood/Frost/Unholy Presence
-// toggles), removed entirely in Legion, so that half was correctly left unported (same backward-
-// drift category as the Presence branches already skipped in Icebound Fortitude/Icy Touch/
+// NOTE: an older Chains of Ice variant branches on HasAura(152281) to decide whether to cast an
+// old-style Frost Fever application instead of a snare - that's the pre-Legion three-Presence
+// system (Blood/Frost/Unholy Presence toggles), removed entirely in Legion, so that half is
+// deliberately not implemented (same backward-drift category as the Presence branches already skipped in Icebound Fortitude/Icy Touch/
 // Plague Strike). Only this Chilblains interaction is Legion-appropriate.
 class spell_dk_chilblains : public SpellScript
 {
@@ -2188,14 +2186,13 @@ private:
 };
 
 // 194913 - Glacial Advance: casts a spreading line of ice damage away from the caster.
-// Both independent reference sources schedule the staggered casts via Unit::GetScheduler(),
-// which does not exist on ArgusCore's Unit (previously logged here as blocked for exactly
-// this reason) - resolved using the same Unit::m_Events/AddEventAtOffset lambda idiom already
+// The staggered casts cannot use Unit::GetScheduler(), which does not exist on ArgusCore's Unit
+// (previously logged here as blocked for exactly this reason) - resolved using the same Unit::m_Events/AddEventAtOffset lambda idiom already
 // used for Hunter's Throwing Axes and matching spell_mage_flurry's established pattern.
 // GetFirstCollisionPosition/MovePosition both exist in ArgusCore but require an explicit
 // angle argument (no single-arg overload) - passed 0.0f for straight ahead of the caster.
 // Radius read via SpellEffectInfo::CalcRadius (this file's/the project's established idiom,
-// e.g. spell_priest.cpp), not the reference's raw MaxRadiusEntry field, which does not exist
+// e.g. spell_priest.cpp), not a raw MaxRadiusEntry field, which does not exist
 // under that name in ArgusCore's SpellEffectInfo (TargetARadiusEntry/TargetBRadiusEntry
 // instead).
 class spell_dk_glacial_advance : public SpellScript
@@ -2517,8 +2514,8 @@ class spell_dk_dark_succor : public AuraScript
 };
 
 // 81340 - Sudden Doom (the "next Death Coil costs no Runic Power" buff)
-// Gates the buff's charge to Death Coil only, same pattern as Dark Succor above (both reference
-// dumps carry a spell_proc row for 81340, none for the passive). This was bound to the passive
+// Gates the buff's charge to Death Coil only, same pattern as Dark Succor above (the spell_proc
+// row belongs to 81340, not to the passive). This was bound to the passive
 // 49530, whose proc is "your auto attacks have a chance to..." - gating that one on Death Coil
 // meant an auto attack could never trigger it, so Sudden Doom never happened at all.
 class spell_dk_sudden_doom : public AuraScript
@@ -2925,10 +2922,9 @@ class spell_dk_vampiric_aura : public SpellScript
 // 199721 - Decomposing Aura (PvP Honor Talent)
 // Stacking debuff that decays by 1 stack per tick once the caster strays more than 10 yards
 // from the target. Originally documented as blocked on missing AreaTrigger client data
-// (one reference source's implementation ties this to a personal-zone AreaTrigger that doesn't exist in
-// this repo's areatrigger_create_properties table), but another reference source implements the same
-// ability as a plain debuff with this distance-based stack decay instead - no AreaTrigger
-// needed at all, so the missing-data blocker doesn't actually apply here.
+// (a personal-zone AreaTrigger that doesn't exist in this repo's areatrigger_create_properties
+// table), but the ability works as a plain debuff with this distance-based stack decay instead -
+// no AreaTrigger needed at all, so the missing-data blocker doesn't actually apply here.
 class spell_dk_decomposing_aura : public AuraScript
 {
     void HandleTick(AuraEffect const* /*aurEff*/)
@@ -3534,10 +3530,9 @@ class spell_dk_hungering_rune_weapon : public AuraScript
 // Removed spell_dk_festering_wound (the Soul Reaper-pop-grants-a-stack version) and
 // spell_dk_dark_transformation_form (the stack-consuming version): both modeled the old
 // WotLK/Cata "Shadow Infusion" design (stack up 5 charges, consumed by Dark Transformation).
-// Checked TrinityCore-Cata's own reference implementation for corroboration first - it names the
-// same id (91342) "SPELL_DK_SHADOW_INFUSION", not "Dark Infusion", confirming the constant name
-// itself was wrong here, not just possibly the id. Real Legion Shadow Infusion is a completely
-// different, much simpler design: 198943 (confirmed via logs/Spell.csv tooltip - "While your ghoul
+// Id 91342 is the old "Shadow Infusion", not "Dark Infusion", so the constant name itself was
+// wrong here, not just possibly the id. Real Legion Shadow Infusion is a completely
+// different, much simpler design: 198943 (confirmed via the client Spell data tooltip - "While your ghoul
 // is not transformed, Death Coil will also reduce the remaining cooldown of Dark Transformation")
 // - a flat cooldown-reduction proc, not a stacking-and-consuming mechanic at all. Replaced with
 // spell_dk_shadow_infusion below, implementing the real mechanic.

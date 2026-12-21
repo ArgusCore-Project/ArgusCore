@@ -1,32 +1,32 @@
 -- Gossip of Legion NPCs (entries 88000-133934): creature_template_gossip, gossip_menu, gossip_menu_option, npc_text.
 --
--- What was wrong: 63 Legion templates have a gossip menu in both 7.3.5 reference databases and no
+-- What was wrong: 63 Legion templates have a gossip menu in 7.3.5 and no
 -- `creature_template_gossip` row here, so they open no gossip window.
--- Source: AshamaneCore ADB_world_735.02 / DestinyCore DB_world_735.02 (creature_template.gossip_menu_id, gossip_menu,
--- gossip_menu_option + gossip_menu_option_action + gossip_menu_option_box, npc_text). Ids are the references' sniffed
+-- Source: 7.3.5 data (creature_template.gossip_menu_id, gossip_menu,
+-- gossip_menu_option + gossip_menu_option_action + gossip_menu_option_box, npc_text). Ids are the sniffed
 -- ids; none collides with an existing row (new menu ids, text ids and option keys were checked to be free).
 -- Column mapping:
 --   creature_template.gossip_menu_id -> creature_template_gossip (CreatureID, MenuID, VerifiedBuild 0)
 --   gossip_menu (MenuId, TextId)     -> gossip_menu (MenuID, TextID)
 --   gossip_menu_option: OptionIndex -> OptionID, OptionIcon -> OptionNpc (same wire value: identical on all 7,900
---     options the references and our base dump share), OptionText, OptionBroadcastTextId; ActionMenuId / ActionPoiId
+--     options the source and our base dump share), OptionText, OptionBroadcastTextId; ActionMenuId / ActionPoiId
 --     from gossip_menu_option_action; Box* from gossip_menu_option_box; OptionType / OptionNpcFlag have no column here.
 --   npc_text: 1:1.  VerifiedBuild is kept when it is a 7.x build up to 26972, otherwise written as 0.
--- Evidence independent of the two cores:
+-- Evidence independent of the source:
 --   * creature -> menu (counted before menus without usable text were dropped):
---       19: refs disagree; the menu taken is the one confirmed by sniff / wiki text
---       36: same link in the TrinityCore master sniffs
+--       19: sources disagree; the menu taken is the one confirmed by sniff / wiki text
+--       36: same link in later-build sniffs
 --       32: the menu text (7.3.5 BroadcastText) is quoted as this NPC gossip on its wiki page
---     (TrinityCore master is a later-build sniff of the same retail NPC; the NPC itself is a 7.3.5 template here);
---   * menu -> text and menu options: the pair carries a sniffed build in the references or is in the TrinityCore master
+--     (a later-build sniff of the same retail NPC; the NPC itself is a 7.3.5 template here);
+--   * menu -> text and menu options: the pair carries a sniffed build in the source or is in the later-build
 --     sniffs, AND every BroadcastText id it shows exists in the 7.3.5.26972 client (hotfixes.broadcast_text), which
 --     dates the text itself;
 --   * no npc_text row filled with a placeholder BroadcastText (4957, 1) is imported.
 -- Left out: 156 links - listed in the import report:
 --       31: we already link another menu (ours kept)
---       81: link not confirmed (TC master has no row, wiki page does not quote the text)
---       19: refs disagree on the menu, none or both confirmed
---       1: link not confirmed (TC master has another menu, wiki page does not quote the text)
+--       81: link not confirmed (later-build sniffs have no row, wiki page does not quote the text)
+--       19: sources disagree on the menu, none or both confirmed
+--       1: link not confirmed (later-build sniffs have another menu, wiki page does not quote the text)
 --       24: menu has no usable text
 -- UNIT_NPC_FLAG_GOSSIP (1) is OR-ed into the 58 linked templates that lack it (a menu is never shown without it).
 -- Validated: BroadcastText ids against hotfixes.broadcast_text, ActionPoiID against points_of_interest, action menus

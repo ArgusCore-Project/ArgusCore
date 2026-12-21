@@ -7,7 +7,7 @@
 --   (5703 and 5704, 24656 Pilfering Perfume), (5705 and 5706, 24541 Pilfering Perfume).
 -- Evidence that the link does not exist in 7.3.5: all seven quest_template rows are sniffed (VerifiedBuild 26365) and
 --   none has flag 0x4 (QUEST_FLAGS_COMPLETION_AREA_TRIGGER); none has a quest objective of type 10 (area trigger) in
---   our quest_objectives or in the AshamaneCore / DestinyCore dumps (25 and 12575 have kill / item objectives only,
+--   our quest_objectives (25 and 12575 have kill / item objectives only,
 --   the other five have no objectives at all).
 -- The loader already skips these rows, so nothing changes at runtime. The quests and the area triggers themselves
 --   are not touched. Rows: 9 deleted, keyed by (id, quest).

@@ -2,20 +2,19 @@
 -- Felstorm (119914, Felguard), Meteor Strike (171152, Infernal), and Whiplash (119909,
 -- Succubus/Sayaad) - completing the same "player command -> pet acts, mirror the pet's cooldown
 -- onto the player's spell" family as the Spell Lock/Shadow Lock/Suffering trio from the previous
--- pass. Confirmed via logs/DestinyCore/sql/DB_world_735.02.sql's own spell_script_names dump.
+-- pass.
 --
--- Felstorm's own reference script never actually casts the pet ability - only the cooldown mirror
+-- Felstorm's script never actually casts the pet ability - only the cooldown mirror
 -- is scripted, meaning the pet's own DB2 data handles the mirrored cast on its own; the other two
 -- (and the previous pass's trio) do cast the pet ability explicitly. Preserved that distinction
--- rather than adding an unscripted-in-the-reference CastSpell call that might double-trigger it.
+-- rather than adding an extra CastSpell call that might double-trigger it.
 --
--- Also confirmed as dead-in-reference this pass, no change needed: Eradication (196414) - its
+-- Also confirmed as dead this pass, no change needed: Eradication (196414) - its
 -- CheckProc unconditionally returns false, permanently disabling its own proc; nothing to port.
 -- Void Ray - extends the caster's own Corruption duration on hit; deferred rather than ported,
--- since its relevance/currentness couldn't be confirmed and it isn't corroborated by any other
--- reference core. Immolate's own cast script and Immolate Dot/proc - same "Channel Demonfire
+-- since its relevance/currentness couldn't be confirmed. Immolate's own cast script and Immolate Dot/proc - same "Channel Demonfire
 -- Activator" pattern flagged as superseded in the previous pass, re-confirmed here (Immolate's own
--- reference script also references the same activator).
+-- script also references the same activator).
 --
 -- Remaining unchecked: Cauterize Master, Grimoire of Service/Synergy, Soul Conduit/Harvest, Eye
 -- Laser, Molten Core, Twilight Ward, Sindorei Spite, Create Healthstone (Soulwell)/Glyph of

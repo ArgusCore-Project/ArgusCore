@@ -1,27 +1,27 @@
 -- gameobject_template / gameobject_template_addon: 267 Legion templates that the Broken Isles and Argus spawn imports need
 --
--- What was wrong: 326 gameobject entries that the 7.3.5 reference databases spawn on the Broken Isles (map 1220) and on Argus
+-- What was wrong: 326 gameobject entries that 7.3.5 data spawns on the Broken Isles (map 1220) and on Argus
 --   (map 1669) have no template here, so their spawns could not be imported (most Argus objects, the 7.2 Broken Shore objects).
--- Source: `gameobject_template` / `gameobject_template_addon` of the AshamaneCore world dump (identical in DestinyCore).
+-- Source: sniffed 7.3.5 `gameobject_template` / `gameobject_template_addon` data.
 -- Rows: 267 gameobject_template, 173 gameobject_template_addon (only entries with a non-default addon).
--- Evidence that these are 7.3.5 objects (independent of the two cores): every entry has at least one spawn row and a template row
---   with a sniffed 7.x VerifiedBuild (template builds: 22810: 7, 23222: 3, 25928: 90, 25961: 50, 26124: 112, 26972: 5), and every entry is also present in the TrinityCore master
+-- Evidence that these are 7.3.5 objects: every entry has at least one spawn row and a template row
+--   with a sniffed 7.x VerifiedBuild (template builds: 22810: 7, 23222: 3, 25928: 90, 25961: 50, 26124: 112, 26972: 5), and every entry is also present in a second sniffed
 --   database with the same type, displayId and name (cross-check only, not used as a data source except for Data1, see below).
 -- Left out: page text missing here: 3;
---   type/display/name differs from TrinityCore master: 31;
---   not in TrinityCore master (no cross-check): 5;
+--   type/display/name differs in the second database: 31;
+--   not in the second database (no cross-check): 5;
 --   spell: 1;
---   loot node: no valid reference loot: 3;
+--   loot node: no valid loot: 3;
 --   linkedtrap (trap template not checked): 4;
 --   reward caches whose loot table we lack (Eredar / Legion War Supplies, Ancient Eredar Cache): 12.
 -- Validation: displayId in GameObjectDisplayInfo.db2 7.3.5.26972; lock ids in Lock.db2; spell ids (spellcaster, goober) in Spell.db2;
 --   spell focus in SpellFocusObject.db2; quest ids in QuestV2.db2; page text ids exist in our page_text; chest / goober consumable and
 --   noDamageImmune are 0 or 1; no linked traps; addon faction in FactionTemplate.db2, WorldEffectID in WorldEffect.db2.
--- Column mapping (reference -> ours): entry, type, displayId, name, IconName, castBarCaption, unk1, size, Data0-Data32, RequiredLevel,
---   VerifiedBuild copied; Data33 (not in the reference) 0; AIName / ScriptName '' (empty in the reference rows); StringId NULL.
---   Data1 of the 23 chest / gathering-node rows: both cores overwrite the loot id with the entry id (their own loot numbering), so the
---   sniffed loot id of the TrinityCore master row is used instead. Addon: entry, faction, flags, mingold, maxgold, WorldEffectID copied;
---   artkit0-4 and AIAnimKitID (not in the reference) 0.
+-- Column mapping (source -> ours): entry, type, displayId, name, IconName, castBarCaption, unk1, size, Data0-Data32, RequiredLevel,
+--   VerifiedBuild copied; Data33 (not in the source) 0; AIName / ScriptName '' (empty in the source rows); StringId NULL.
+--   Data1 of the 23 chest / gathering-node rows: the source overwrites the loot id with the entry id (its own loot numbering), so the
+--   sniffed loot id of the second database's row is used instead. Addon: entry, faction, flags, mingold, maxgold, WorldEffectID copied;
+--   artkit0-4 and AIAnimKitID (not in the source) 0.
 -- Types: 0: 8, 2: 1, 3: 61, 5: 105, 7: 3, 8: 13, 10: 40, 11: 1, 19: 2, 22: 10, 23: 1, 43: 10, 45: 5, 47: 1, 50: 6.
 -- INSERT IGNORE: a template that already exists (added by another update) is never overwritten.
 

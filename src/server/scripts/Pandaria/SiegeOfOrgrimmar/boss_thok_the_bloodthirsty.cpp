@@ -980,7 +980,7 @@ struct npc_thok_the_bloodthirsty_prisoner : public ScriptedAI
 
         me->GetMotionMaster()->MovePoint(POINT_OUT_OF_PRISON, PrisonersPos[_prisoner][1]);
 
-        // The reference plays its lines first (3 for Akolik, 1 for the others; no text source has them), then casts
+        // The prisoner says its lines first (3 for Akolik, 1 for the others; no text source has them), then casts
         _events.ScheduleEvent(EVENT_PRISONER_CAST, _prisoner == PRISONER_AKOLIK ? 16s : 6s);
     }
 

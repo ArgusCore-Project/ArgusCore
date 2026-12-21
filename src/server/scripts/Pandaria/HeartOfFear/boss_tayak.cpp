@@ -191,7 +191,7 @@ struct boss_tayak : public BossAI
 
     void MoveInLineOfSight(Unit* who) override
     {
-        // No proximity aggro (as in the reference): Ta'yak meditates until pulled
+        // No proximity aggro: Ta'yak meditates until pulled
         if (!who->IsPlayer() || IsEngaged())
             return;
 

@@ -39,7 +39,7 @@ UPDATE `creature_template` SET `ScriptName`='npc_tayak_tempest_slash_tornado' WH
 UPDATE `creature_template` SET `ScriptName`='npc_tayak_storm_unleashed_tornado' WHERE `entry`=63278;
 UPDATE `creature_template` SET `ScriptName`='npc_tayak_gale_winds_stalker' WHERE `entry`=63292;
 
--- Storm Unleashed tornado carries players (Vehicle 2326, as in the 7.3.5 reference dump)
+-- Storm Unleashed tornado carries players (Vehicle 2326)
 UPDATE `creature_template` SET `VehicleId`=2326 WHERE `entry`=63278;
 
 -- Blade Lord Ta'yak: spell scripts
@@ -75,7 +75,7 @@ INSERT INTO `creature_text` (`CreatureID`,`GroupID`,`ID`,`Text`,`Type`,`Language
 (62543,7,0,'Now go, impart my techniques to the initiates.',14,0,100,0,0,0,64272,0,'Blade Lord Ta''yak - Players enter the Training Quarters');
 
 -- ---- boss_garalon ----
--- Garalon: script bindings (Garalon himself is not spawned in either reference dump)
+-- Garalon: script bindings (Garalon himself has no spawn)
 UPDATE `creature_template` SET `ScriptName`='boss_garalon' WHERE `entry`=62164;
 UPDATE `creature_template` SET `ScriptName`='npc_garalon_leg' WHERE `entry`=63053;
 UPDATE `creature_template` SET `ScriptName`='npc_pheromone_trail' WHERE `entry`=63021;
@@ -114,7 +114,7 @@ INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 (123120, 'spell_garalon_pheromones_trail_dmg'),
 (123100, 'spell_garalon_pheromones_switch');
 
--- Scripts dropped from the reference: their old bindings would log "script not found"
+-- Dropped scripts: their old bindings would log "script not found"
 DELETE FROM `spell_script_names` WHERE (`spell_id`, `ScriptName`) IN (
 (122786, 'spell_garalon_broken_leg'),
 (123818, 'spell_garalon_damaged'),
@@ -136,7 +136,7 @@ UPDATE `creature_template` SET `ScriptName`='npc_meljarak_whirling_blade' WHERE 
 -- Kri'thik Weapon Rack
 UPDATE `gameobject_template` SET `ScriptName`='go_krithik_weapon_rack' WHERE `entry`=211675;
 
--- Spell scripts (the reference names spell_whirling_blade_sword, spell_whirling_blade_damages and spell_mending are replaced)
+-- Spell scripts (the old names spell_whirling_blade_sword, spell_whirling_blade_damages and spell_mending are replaced)
 DELETE FROM `spell_script_names` WHERE (`spell_id`, `ScriptName`) IN (
 (121897, 'spell_whirling_blade_sword'),
 (121898, 'spell_whirling_blade_damages'),
@@ -193,7 +193,7 @@ UPDATE `creature_template` SET `ScriptName`='npc_unsok_amber_monstrosity' WHERE 
 UPDATE `creature_template` SET `ScriptName`='npc_unsok_amber_pool_stalker' WHERE `entry`=62762;
 UPDATE `creature_template` SET `ScriptName`='npc_unsok_amber_globule' WHERE `entry`=64283;
 
--- Un'sok spell scripts (also drop the reference core's bindings, whose scripts do not exist here)
+-- Un'sok spell scripts (also drop the old bindings, whose scripts do not exist here)
 DELETE FROM `spell_script_names` WHERE (`spell_id`, `ScriptName`) IN (
 (121995, 'spell_amber_scalpel'),
 (122395, 'spell_struggle_for_control'),
@@ -230,7 +230,7 @@ UPDATE `creature_template` SET `ScriptName`='npc_shekzeer_dissonance_field' WHER
 UPDATE `creature_template` SET `ScriptName`='npc_shekzeer_sha_of_fear' WHERE `entry`=63942;
 UPDATE `creature_template` SET `ScriptName`='npc_shekzeer_heart_of_fear' WHERE `entry`=63445;
 
--- Shek'zeer spell scripts (old reference names removed as well)
+-- Shek'zeer spell scripts (old names removed as well)
 DELETE FROM `spell_script_names` WHERE (`spell_id`, `ScriptName`) IN (
 (123707, 'spell_eyes_of_the_empress'),
 (123713, 'spell_servant_of_the_empress'),

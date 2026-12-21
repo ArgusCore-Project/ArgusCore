@@ -92,7 +92,7 @@ enum WarriorSpells
     SPELL_WARRIOR_HELYAS_SCORN                      = 243223,
     SPELL_WARRIOR_HEROIC_LEAP                       = 6544,
     // Long-lived, stable id (used unchanged from Cataclysm onward per WebSearch/Wowhead patch
-    // history) - corroborated by two independent reference sources' own SPELL_WARRIOR_HEROIC_LEAP_DAMAGE.
+    // history).
     SPELL_WARRIOR_HEROIC_LEAP_DAMAGE                = 52174,
     // real id "[DND] Cosmetic Heroic Leap (Dest)" - its own EFFECT_2 (TRIGGER_MISSILE) natively
     // casts 52174, no script needed (178368 has no such trigger and was never the right id)
@@ -1629,11 +1629,11 @@ class spell_warr_item_t10_prot_4p_bonus : public AuraScript
 // actual "next Rampage free" grant is left to this spell's own DB2-defined proc-trigger-spell
 // effect data, matching the same self-contained pattern used elsewhere in this file (e.g.
 // Chain Reaction, Brain Freeze).
-// NOTE: initially suspected the reference CheckProc was an authoring bug (it didn't look
+// NOTE: initially suspected this CheckProc was an authoring bug (it didn't look
 // like it matched what the modern-retail version of Massacre does), but that was based on
 // assuming the current-retail mechanic applied to Legion too, without checking. Verified via
 // Wowhead/community guides that Legion's version is the Rampage-rage-refund design described
-// above, and the reference CheckProc is actually correct for it - ported as-is instead of
+// above, and the CheckProc is actually correct for it - kept as-is instead of
 // "fixing" a bug that didn't exist.
 class spell_warr_massacre : public AuraScript
 {
@@ -1884,8 +1884,7 @@ class spell_warr_overpower_proc : public AuraScript
 };
 
 // 248579 - Precise Strikes
-// 7.3.5 (explicitly marked as such in the reference implementation). Colossus Smash grants a stacking
-// self-buff; the actual bonus effect is left to spell 248195's own DB2-defined data.
+// 7.3.5. Colossus Smash grants a stacking self-buff; the actual bonus effect is left to spell 248195's own DB2-defined data.
 class spell_warr_precise_strikes : public AuraScript
 {
     bool Validate(SpellInfo const* /*spellInfo*/) override
@@ -2542,7 +2541,7 @@ class spell_warr_storm_bolt : public SpellScript
     }
 
     // real Storm Bolt (107570) EFFECT_1 is SPELL_EFFECT_DUMMY (EFFECT_0 is the native
-    // SCHOOL_DAMAGE), matching both reference cores' own hook choice
+    // SCHOOL_DAMAGE)
     void Register() override
     {
         OnEffectHitTarget += SpellEffectFn(spell_warr_storm_bolt::HandleOnHit, EFFECT_1, SPELL_EFFECT_DUMMY);

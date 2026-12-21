@@ -17,9 +17,9 @@
 
 // Serialization for GroupFinderPackets.h. Bit layout below is a self-consistent, idiomatic
 // implementation following ArgusCore's own PacketOperators conventions (matching sibling
-// LFGPackets.cpp) - it has NOT been verified against a live retail client capture, since no
-// reference core's .cpp serialization logic for this feature was available to cross-check field
-// order against. Ordering issues would surface as a client-side parse desync during testing.
+// LFGPackets.cpp) - it has NOT been verified against a live retail client capture, and no
+// other serialization of this feature was available to cross-check field order against.
+// Ordering issues would surface as a client-side parse desync during testing.
 
 #include "GroupFinderPackets.h"
 #include "PacketOperators.h"
@@ -121,8 +121,8 @@ ByteBuffer& operator<<(ByteBuffer& data, ListSearchResult const& listSearch)
     for (ObjectGuid const& guid : listSearch.NumGuildMateGuids)
         data << guid;
 
-    // Unverified (see GroupFinderPackets.h) - the reference source writes 5 more guids
-    // here whose purpose isn't documented in any available source.
+    // Unverified (see GroupFinderPackets.h) - 5 more guids may follow here whose purpose isn't
+    // documented in any available source.
     data << listSearch.UnkGuid1;
     data << listSearch.UnkGuid2;
     data << listSearch.UnkGuid3;
@@ -234,8 +234,7 @@ WorldPacket const* LfgListApplicationUpdate::Write()
             _worldPacket << uint8(member.SelectedRoleMask);
             _worldPacket << Size<uint32>(member.AcStat);
 
-            // Unverified (see GroupFinderPackets.h) - the reference source has this
-            // unexplained per-member stat-pair list.
+            // Unverified (see GroupFinderPackets.h) - unexplained per-member stat-pair list.
             for (ApplicantMember::ACStatInfo const& stat : member.AcStat)
             {
                 _worldPacket << uint32(stat.UnkInt4);

@@ -1,22 +1,21 @@
 -- Shaman: third pass of the class-diff sweep, closing out the remaining candidates from the
 -- original diff. Two genuinely missing abilities found - Earth Elemental (198103) and Fire
 -- Elemental (198067), the baseline Elemental-spec cooldown pet summons - both simple dummy-effect
--- triggers for their real summon spells (188616/188592). Confirmed via
--- logs/DestinyCore/sql/DB_world_735.02.sql's own spell_script_names dump.
+-- triggers for their real summon spells (188616/188592).
 --
 -- Also confirmed as false positives this pass, no change needed: Healing Stream / Healing Stream
 -- Totem (both glyph-only or superseded by the totem-casts-its-own-heal design already used by the
 -- existing spell_sha_healing_stream_totem_heal). Stormbringer (201845) - the exact same id as the
 -- already-implemented spell_sha_stormsurge (Blizzard renamed the talent, kept the id); ArgusCore's
--- version is a modern DB2-proc-driven design vs. the reference's manual "only proc off base-attack,
+-- version is a modern DB2-proc-driven design vs. a manual "only proc off base-attack,
 -- manually reset Stormstrike" hack. Lava Lash Spread Flame Shock (105792, unconditional on every
 -- Lava Lash hit) - superseded by the existing, talent-gated spell_sha_path_of_flames_spread (same
 -- copy-the-aura-onto-a-new-target logic, but correctly bound to the Path of Flames talent's own
 -- trigger spell instead of being hardcoded into Lava Lash unconditionally). Liquid Magma Effect
 -- (192223) - already covered by the existing spell_sha_liquid_magma_totem, which deals the same
--- damage via a precise OnEffectHitTarget cast instead of the reference's blunter OnCast self-damage
--- approach. Wind Rush Totem's spell-side class - the reference's own Register() is completely
--- empty, i.e. dead code with nothing to port (the areatrigger half, already covered by ArgusCore's
+-- damage via a precise OnEffectHitTarget cast instead of a blunter OnCast self-damage
+-- approach. Wind Rush Totem's spell-side class - nothing to implement
+-- (the areatrigger half, already covered by ArgusCore's
 -- existing areatrigger_sha_wind_rush_totem, is the only half that ever did anything).
 -- "Lightning Bolt (Elemental)"/enhancement_lightning_bolt/flame_shock_elem - despite the misleading
 -- "_elem" naming (not pet-related - "Elemental" refers to the spec), these are old pre-Legion

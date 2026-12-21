@@ -554,9 +554,9 @@ class spell_hun_barrage : public SpellScript
 // 2643 - Multi-Shot (Beast Cleave tie-in)
 // With the Beast Cleave passive (115939), Multi-Shot puts the cleave proc on the active pet. The script has to sit on
 // Multi-Shot: bound to the passive itself its AfterCast never ran.
-// NOTE: the reference also passes it to a second, Survival-only "Hati" companion wolf -
+// NOTE: not passed to a second, Survival-only "Hati" companion wolf -
 // Player::GetHati() doesn't exist anywhere in ArgusCore (same gap as Kill Command earlier this
-// session), dropped for the same reason.
+// session).
 class spell_hun_beast_cleave : public SpellScript
 {
     void HandleAfterCast()
@@ -1342,11 +1342,8 @@ private:
 // Farstrider
 // Proc-driven: a critical hit resets whichever gap-closer the Hunter actually has (Disengage
 // or Harpoon).
-// NOTE: the reference resets SPELL_HUNTER_DISENGAGE's cooldown in *both* branches - the second
-// branch checks `HasSpell(SPELL_HUNTER_HARPOON)` but then calls
-// `ResetCooldown(SPELL_HUNTER_DISENGAGE, ...)` again, an apparent copy-paste bug that would
-// leave Harpoon's cooldown untouched even when the Hunter has Harpoon instead of Disengage.
-// Fixed to reset Harpoon's own cooldown in that branch.
+// NOTE: the Harpoon branch resets Harpoon's own cooldown (not SPELL_HUNTER_DISENGAGE's again),
+// so Harpoon's cooldown is not left untouched when the Hunter has Harpoon instead of Disengage.
 class spell_hun_farstrider : public AuraScript
 {
     bool CheckProc(ProcEventInfo& eventInfo)
@@ -1596,7 +1593,7 @@ class spell_hun_harpoon : public SpellScript
     void HandleAfterCast()
     {
         // NOTE: matches ArgusCore's own native spell_hun_posthaste class (bound to Disengage),
-        // which checks HasAura() rather than the reference's HasSpell() for this exact same
+        // which checks HasAura() rather than HasSpell() for this exact same
         // talent - kept consistent with that already-working implementation.
         // "Harpoon also frees you from all movement impairing effects and increases your movement speed"
         Unit* caster = GetCaster();
@@ -1941,10 +1938,9 @@ class spell_hun_marked_shot : public SpellScript
 };
 
 // 223138 - Marking Targets
-// The reference's own DoCheckProc always returns false here, deliberately blocking this aura's
+// DoCheckProc always returns false here, deliberately blocking this aura's
 // generic proc path entirely - Arcane Shot/Multi-Shot instead check for its presence directly
-// via HasAura() rather than through a proc. Ported as-is; the reference source's own comment
-// confirms this is intentional, not dead code left behind by mistake.
+// via HasAura() rather than through a proc. This is intentional, not dead code left behind by mistake.
 class spell_hun_marking_targets : public AuraScript
 {
     bool CheckProc(ProcEventInfo& /*eventInfo*/)
@@ -2099,12 +2095,12 @@ class spell_hun_mongoose_bite : public SpellScript
 
 // 201075 - Mortal Wounds
 // Survival passive: Lacerate landing has a chance to restore a Mongoose Bite charge.
-// NOTE: the reference's CheckProc gates on `eventInfo.GetHitMask() & PROC_HIT_NONE` -
+// NOTE: CheckProc must not gate on `eventInfo.GetHitMask() & PROC_HIT_NONE` -
 // PROC_HIT_NONE is 0x0000000 (a "no flags" sentinel), so ANDing any hit mask against it is
-// always 0/false, meaning this proc could never fire at all in the reference as written. Fixed
-// to a bare triggering-spell-id check instead, matching the exact pattern its sibling class
+// always 0/false, meaning this proc could never fire at all. It is
+// a bare triggering-spell-id check instead, matching the exact pattern its sibling class
 // (spell_hun_hunters_mark above) already uses correctly.
-// Also drops the reference's explicit charge-UI-update push after restoring the charge -
+// There is no explicit charge-UI-update push after restoring the charge -
 // ArgusCore's SpellHistory only exposes that as a private send helper, not a public method, so
 // this relies on the charge state's normal sync path instead - a client-UI-latency
 // simplification, not a functional gap (the charge is still restored either way).
@@ -2511,7 +2507,7 @@ class spell_hun_snake_hunter : public SpellScript
 // 206817 - Sentinel
 // "Your Sentinel watches over the target area for $d, applying Hunter's Mark to all enemies every $s2 sec": every
 // attackable target within the effect radius of the targeted location is marked when cast and then every $s2 sec until
-// the duration is over. The areatrigger of EFFECT_1 (create properties 9769) only shows the owl: no reference dump has
+// the duration is over. The areatrigger of EFFECT_1 (create properties 9769) only shows the owl: there is no
 // verified data for it, so the repeat runs on the hunter's event queue instead.
 class spell_hun_sentinel : public SpellScript
 {

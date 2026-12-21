@@ -1,15 +1,14 @@
 -- gameobject_template: 174 Legion-era templates that the base dump never had. They were referenced by `gameobject` spawns,
 -- quest objectives and gameobject_queststarter / _questender / _questitem rows, which the loader skipped with
 -- "non existing gameobject entry", "Quest N objective N has non existing gameobject entry" and similar.
--- Source: the 7.3.5 reference world databases (AshamaneCore ADB_world_735.02 and DestinyCore DB_world_735.02 with their
--- sniff updates applied; 136 rows from AshamaneCore, 38 from DestinyCore). Only rows carrying a Legion VerifiedBuild
--- (20000..26972) were taken - the placeholder rows of those dumps (VerifiedBuild 0 / 15595, type 5, displayId 8259) were not.
--- Converted to this table's layout (the reference has Data0..Data32, no StringId); ScriptName / AIName left empty because
--- none of the reference script names is registered in this core. IconName / castBarCaption that the reference left
--- empty were filled from the TrinityCore master row of the same entry (24 rows), as was one name stored in French.
+-- Only sniffed rows carrying a Legion VerifiedBuild (20000..26972) were taken - placeholder rows
+-- (VerifiedBuild 0 / 15595, type 5, displayId 8259) were not.
+-- Converted to this table's layout (Data0..Data32, no StringId); ScriptName / AIName left empty because no matching
+-- script is registered in this core. Empty IconName / castBarCaption were filled from a later-build sniffed row of the
+-- same entry (24 rows), as was one name stored in French.
 -- Validation: every displayId exists in the 7.3.5.26972 GameObjectDisplayInfo.db2; lock, spell focus, page text and
 -- linked-trap references checked the way ObjectMgr::LoadGameObjectTemplate does; 157 of the 174 rows are identical in
--- type / displayId / Data0..Data33 to the sniffed row of the current TrinityCore master TDB.
+-- type / displayId / Data0..Data33 to the later-build sniffed row of the same entry.
 DELETE FROM `gameobject_template` WHERE `entry` IN
 (224628, 225626, 225817, 227906, 227907, 227908, 227909, 241664, 242454, 246250, 247970, 247971, 247972, 247973, 248932, 250227, 250230, 250231, 250241, 250242,
 250243, 250542, 250544, 250545, 250546, 250549, 251330, 251397, 251398, 251401, 251519, 251608, 251609, 251610, 251611, 251612, 251683, 251684, 251685, 251686,

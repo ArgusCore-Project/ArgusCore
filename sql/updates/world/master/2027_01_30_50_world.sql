@@ -11,7 +11,7 @@
 -- (bg_ioc_faction_1735 vs _1732), and 222 near-twins that differ in phase, difficulty or game event.
 -- Dependents checked: creature_addon (8 rows, removed here; the kept twins have their own identical rows), none in
 -- pool_members, creature_formations, linked_respawn, smart_scripts, spawn_tracking, conditions, game_event_*,
--- vehicle_accessory; no guid occurs in src/server. Reference cores were not used as evidence.
+-- vehicle_accessory; no guid occurs in src/server.
 -- Dry run on the test database (rolled back): creature_addon 8, spawn_group 1, creature 8.
 
 DELETE FROM `creature_addon` WHERE `guid` IN (

@@ -1,8 +1,8 @@
 -- Bind two newly-implemented Warrior C++ scripts to their spell ids: Last Stand (Protection's
 -- temporary-max-health defensive cooldown) and Vigilance's Taunt-cooldown-reset trigger. Neither
--- ScriptName has an existing spell_script_names row anywhere in this repo's SQL or the base TDB
--- dump. Also corrects a pre-existing bug in SPELL_WARRIOR_RALLYING_CRY, which was set to 97463
--- instead of the correct 97462 (confirmed via the base TDB dump's own spell_script_names row for
+-- ScriptName has an existing spell_script_names row anywhere in this repo's SQL or the base world
+-- database. Also corrects a pre-existing bug in SPELL_WARRIOR_RALLYING_CRY, which was set to 97463
+-- instead of the correct 97462 (confirmed via the base world database's own spell_script_names row for
 -- 'spell_warr_rallying_cry') - no SQL change needed for that fix since the database binding was
 -- already correct; only the C++ constant was wrong.
 

@@ -3,12 +3,10 @@
 -- Startup error: "Table 'item_loot_template' Entry N does not exist but it is used by Item N" (item has the
 -- ITEM_FLAG_HAS_LOOT flag but opens empty).
 --
--- Source: item_loot_template of the AshamaneCore and DestinyCore 7.3.5 world dumps, converted from (Item, Reference) to
--- (ItemType, Item): Reference <> 0 -> ItemType 1, negative Item -> ItemType 2 (currency). 180 entries are identical in both
--- dumps. 151557 / 151558 (Champion's Strongbox) differ only in the Mark of Honor row; the AshamaneCore form (guaranteed,
--- outside the gear group) was taken. 137560, 137561, 137563, 137564, 137565, 143606, 143607, 147446 exist only in DestinyCore.
--- reference_loot_template 36918 (used by 43622 Froststeel Lockbox) is imported with it, identical in both dumps.
--- Not taken: 137562 (Valarjar Cache), whose DestinyCore groups add up to far more than 100%.
+-- Rows converted from (Item, Reference) to (ItemType, Item): Reference <> 0 -> ItemType 1, negative Item -> ItemType 2
+-- (currency). 151557 / 151558 (Champion's Strongbox): the Mark of Honor row is guaranteed, outside the gear group.
+-- reference_loot_template 36918 (used by 43622 Froststeel Lockbox) is imported with it.
+-- Not taken: 137562 (Valarjar Cache), whose groups add up to far more than 100%.
 --
 -- Validation: every container is in ItemSparse.db2 7.3.5.26972 and had no item_loot_template row; every looted item
 -- is in Item.db2 and ItemSparse.db2, every currency in CurrencyTypes.db2; no group exceeds 100%; counts fit the

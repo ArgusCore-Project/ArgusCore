@@ -212,7 +212,7 @@ enum class NorushenTestType : uint8
 
 constexpr float AMALGAM_COMBAT_REACH = 11.0f;
 constexpr uint32 MAX_PURIFYING_LIGHT_POINTS = 12;
-// The reference spawned 5 or 12 lights on the pre-6.0 25-man/heroic difficulties, which do not exist on this map
+// Pre-6.0 spawned 5 or 12 lights on the 25-man/heroic difficulties, which do not exist on this map
 // in 7.3.5, so all four current raid difficulties get the 10-man count.
 constexpr uint32 PURIFYING_LIGHTS_PER_WAVE = 2;
 constexpr uint32 MAX_BLIND_HATRED_POINTS = 4;

@@ -2,7 +2,7 @@
 -- SpellScript bound under three separate ScriptNames to Arcane Blast (30451), Fireball (133), and
 -- the Frostbolt damage trigger (228597), matching the existing one-class/multiple-ids pattern used
 -- elsewhere in this file (e.g. spell_mage_nova_talent). No existing spell_script_names rows for
--- any of these ScriptNames anywhere in this repo's SQL or the base TDB dump.
+-- any of these ScriptNames anywhere in this repo's SQL or the base world dump.
 
 DELETE FROM `spell_script_names` WHERE `ScriptName` IN (
     'spell_mage_unstable_magic_arcane_blast', 'spell_mage_unstable_magic_fireball',

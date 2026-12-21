@@ -151,7 +151,7 @@ namespace
 
     enum SOOPart2Events
     {
-        // Faction leaders: one event per step of the reference's scene sequences
+        // Faction leaders: one event per step of the scene sequences
         EVENT_INTRO_1 = 1,
         EVENT_INTRO_2,
         EVENT_INTRO_3,

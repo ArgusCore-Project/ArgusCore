@@ -1,5 +1,5 @@
 -- Demon Hunter - Fury of the Illidari (201467, SPELL_EFFECT_CREATE_AREATRIGGER misc 5758).
--- Values are the 7.3.5 reference data for this spell misc (area trigger 10470: cylinder, radius 6, height 4,
+-- Values are the 7.3.5 data for this spell misc (area trigger 10470: cylinder, radius 6, height 4,
 -- z offset 0.3; move curve 1700, scale time 2848; VerifiedBuild 26365), moved to the current table layout.
 -- INSERT IGNORE: rows that already exist are kept, only the script name is set.
 INSERT IGNORE INTO `areatrigger_template` (`Id`, `IsCustom`, `Flags`, `ActionSetId`, `ActionSetFlags`, `VerifiedBuild`) VALUES

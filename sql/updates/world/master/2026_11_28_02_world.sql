@@ -1,6 +1,6 @@
 -- Legion intro chain: The Legion Returns (40519) -> To Be Prepared (42782) -> The Battle for Broken Shore (42740).
 -- RewardNextQuest already links them, but neither follow-up had a starter, so the chain stopped after the first
--- turn-in. Each is offered by the NPC that ends the quest before it (as in the DestinyCore 7.3.5 data).
+-- turn-in. Each is offered by the NPC that ends the quest before it.
 DELETE FROM `creature_queststarter` WHERE (`id`=107934 AND `quest`=42782) OR (`id`=108916 AND `quest`=42740);
 INSERT INTO `creature_queststarter` (`id`, `quest`, `VerifiedBuild`) VALUES
 (107934, 42782, 0), -- Recruiter Lee - To Be Prepared

@@ -35,7 +35,7 @@ UPDATE `gameobject_template` SET `ScriptName`='go_end_time_time_transit_device' 
 UPDATE `gameobject_template` SET `ScriptName`='go_end_time_fragment_of_jainas_staff' WHERE `entry`=209318;
 UPDATE `gameobject_template` SET `ScriptName`='go_murozond_hourglass_of_time' WHERE `entry`=209249;
 
--- Spell scripts (also drop the names the 7.3.5 reference core used for the same spells)
+-- Spell scripts (also drop the older script names bound to the same spells)
 DELETE FROM `spell_script_names` WHERE (`spell_id`, `ScriptName`) IN (
 (101625, 'spell_pulverize'),
 (101588, 'spell_flarecore'),

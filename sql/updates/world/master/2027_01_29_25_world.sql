@@ -4,7 +4,7 @@
 -- from GossipOptionNpc::None, ignoring" (13 lines). ObjectMgr::LoadGossipMenuItems resets ActionMenuID to 0 for
 -- every option whose OptionNpc is not None, because such an option opens the vendor / trainer / taxi window and
 -- never a submenu. The stored value is therefore dead data (a sniff artefact: the parser attributes the next
--- menu the player opened to the option). TrinityCore master has done the same for 21043/1.
+-- menu the player opened to the option).
 -- Setting the column to 0 is exactly what the loader already does: no behaviour change, 13 log lines less.
 --   1294/2, 7468/2, 8001/0, 8726/0, 9832/0, 10181/0, 21043/1  vendor options (the NPCs are vendors)
 --   4261/0, 11821/0                                          "Train me." (tailoring / archaeology trainers)

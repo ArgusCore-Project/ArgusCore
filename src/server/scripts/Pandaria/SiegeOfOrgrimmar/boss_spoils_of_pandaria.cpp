@@ -367,7 +367,7 @@ constexpr float SPOILS_ROOMS_Z_MAX = -280.0f;
 
 constexpr uint8 SPOILS_LIFT_HOOK_COUNT = 8;
 
-// Two hooks per room; the reference spawns only the second of each pair outside 25-man raids
+// Two hooks per room
 Position const LiftHookPos[SPOILS_LIFT_HOOK_COUNT] =
 {
     { 1667.83f, -5122.12f, -290.00f, 2.26f }, // north 1
@@ -2163,7 +2163,7 @@ struct go_spoils_of_pandaria_stockpile : public GameObjectAI
         if (!CanStart())
             return true;
 
-        // Gossip menu 15814 is in no 7.3.5 dump: without it, using the console starts the event
+        // Gossip menu 15814 is in no 7.3.5 data: without it, using the console starts the event
         auto bounds = sObjectMgr->GetGossipMenuItemsMapBounds(me->GetGOInfo()->GetGossipMenuId());
         if (bounds.begin() != bounds.end())
             return false;
@@ -2947,8 +2947,8 @@ struct at_spoils_of_pandaria_unstable_defense_systems : public AreaTriggerAI
     }
 };
 
-// Area triggers that arm after a delay: units already inside when they arm are handled too (the reference only reacted
-// to units entering after the delay).
+// Area triggers that arm after a delay: units already inside when they arm are handled too (not only units
+// entering after the delay).
 struct at_spoils_of_pandaria_delayed : public AreaTriggerAI
 {
     at_spoils_of_pandaria_delayed(AreaTrigger* areatrigger, uint32 armDelay) : AreaTriggerAI(areatrigger), _armDelay(armDelay), _armed(false) { }
@@ -3011,7 +3011,7 @@ struct at_spoils_of_pandaria_set_to_blow : public at_spoils_of_pandaria_delayed
 
     void OnArmedUnitInside(Unit* unit) override
     {
-        // The explosion itself is in OnRemove (the reference exploded twice: on contact and on removal)
+        // The explosion itself is in OnRemove only (not twice: on contact and on removal)
         if (unit->IsPlayer())
             at->SetDuration(0);
     }

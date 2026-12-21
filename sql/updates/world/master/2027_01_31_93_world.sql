@@ -2,31 +2,30 @@
 --
 -- What was wrong: the raid map was empty (0 creatures, 0 gameobjects) and 88 of the gameobject entries it uses had no
 --   gameobject_template row.
--- Source: AshamaneCore world dump (ADB_world_735.02), rows with VerifiedBuild 25961 (a 7.2.5 retail sniff). DestinyCore
---   holds the same rows under the same guids (978 of the 1,015 creatures, 86 of the 90 gameobjects).
--- Evidence that this is 7.3.5 content, independent of the two cores: every imported spawn row carries the sniffed 7.x
+-- Source: rows with VerifiedBuild 25961 (a 7.2.5 retail sniff).
+-- Evidence that this is 7.3.5 content: every imported spawn row carries the sniffed 7.x
 --   build 25961 (rows with VerifiedBuild 0 are left out: 6 creatures). Gameobject templates: all 87 imported templates
---   carry the sniffed build 25961 AND are byte-identical in type, displayId, size and Data0..32 to the TrinityCore master
---   dump (a later retail sniff, used as cross-check only); their displayIds exist in GameObjectDisplayInfo.db2. The
---   reference sniff was taken with a French client (names such as "Barriere", "Autel"), so `name` and `castBarCaption`
---   are taken from the TrinityCore master row (English); everything else is the 7.x row.
+--   carry the sniffed build 25961 AND are byte-identical in type, displayId, size and Data0..32 to a later retail sniff
+--   (used as cross-check only); their displayIds exist in GameObjectDisplayInfo.db2. The
+--   7.x sniff was taken with a French client (names such as "Barriere", "Autel"), so `name` and `castBarCaption`
+--   are taken from the later-sniff row (English); everything else is the 7.x row.
 --   Left out for lack of evidence or because it is not instance content: see the list below.
--- IMPORTANT, known limit: the reference is a raw sniff. It contains creatures that only exist during a boss fight
+-- IMPORTANT, known limit: the source is a raw sniff. It contains creatures that only exist during a boss fight
 --   (adds, orbs, void zones) next to the static population. Removed here: entries that are the target of a summon
---   spell effect in SpellEffect.db2 (117974 Illidan Stormrage, 118022 Infernal Chaosbringer), entries the reference boss scripts summon (116569 Razorjaw
+--   spell effect in SpellEffect.db2 (117974 Illidan Stormrage, 118022 Infernal Chaosbringer), entries the boss scripts summon (116569 Razorjaw
 --   Wavemender, 117596 Razorjaw Gladiator, 119158 Corrupted Blade), and
 --   things that belong to the sniffing players (32638 Hakmud of Argus, 32639 Gnimo, 62050 Grey Moth, 64782 Bandicoon, 121712 Thal'kiel, 121718 Thal'kiel,
 --   121719 Thal'kiel, 121720 Thal'kiel, 121728 Thal'kiel, 125542 El-ahrairah). What cannot be told apart from data alone stays in
 --   and has to be reviewed when the boss scripts are ported (the report of this import lists the suspects).
 --   Door objects are imported in the state the sniff recorded; nothing opens them until the instance is scripted.
 -- Gameobject templates: 88 missing, 87 imported (+ 84 gameobject_template_addon rows); left out: 271099 chest (loot container).
---   Mapping: reference columns as they are; Data33 0, StringId NULL (new columns); AIName / ScriptName are empty in the
---   reference. gameobject_template_addon: artkit0..4 0, AIAnimKitID 0 (new columns); factions exist in FactionTemplate.db2.
--- Column mapping (reference `creature` -> ours): guid -> new guid; id, map, zoneId, areaId, spawnDifficulties,
+--   Mapping: source columns as they are; Data33 0, StringId NULL (new columns); AIName / ScriptName are empty in the
+--   source. gameobject_template_addon: artkit0..4 0, AIAnimKitID 0 (new columns); factions exist in FactionTemplate.db2.
+-- Column mapping (source `creature` -> ours): guid -> new guid; id, map, zoneId, areaId, spawnDifficulties,
 --   phaseUseFlags, PhaseId, PhaseGroup, terrainSwapMap, modelid, equipment_id, position_*, orientation, spawntimesecs,
 --   MovementType, VerifiedBuild as they are; spawndist -> wander_distance; curhealth / curmana -> dropped (curHealthPct
 --   keeps its default 100); npcflag / unit_flags / unit_flags2 / unit_flags3 0 -> NULL (use the template); dynamicflags
---   -> dropped; ScriptName '' ; StringId NULL (the reference has no such column).
+--   -> dropped; ScriptName '' ; StringId NULL (the source has no such column).
 --   `gameobject`: the same, plus rotation0..3, animprogress, state as they are; isActive -> dropped.
 --   `creature_addon`: path_id -> PathId (0 on every row), MountCreatureID 0 (new column), bytes and auras as they are;
 --   an aura that is not a 7.3.5 spell is dropped; rows that hold only default values are not written.
@@ -38,15 +37,15 @@
 
 -- ---------------------------------------------------------------------------------------------------------
 -- Tomb of Sargeras (map 1676)
--- Creatures: 1015 reference rows (AshamaneCore) -> 974 imported. Not imported: 18 entry is summoned by the reference boss scripts: encounter-time
+-- Creatures: 1015 source rows -> 974 imported. Not imported: 18 entry is summoned by the boss scripts: encounter-time
 --   spawn; 6 VerifiedBuild not a sniffed 7.x build; 5 not instance content: player artifact visual (Skull of the Man'ari); 4 entry is the target of a
 --   summon spell effect (SpellEffect.db2): encounter-time spawn; 4 not instance content: player companion pet (Pandaria critter); 2 not instance
---   content: player mount passenger (Traveler's Tundra Mammoth vendor); 1 not instance content: template is hand-made in the reference (VerifiedBuild
---   -1), no independent evidence; 1 duplicate inside the reference (same entry within 0.5 yd).
--- Gameobjects: 90 reference rows -> 89 imported. Not imported: 1 no template here.
+--   content: player mount passenger (Traveler's Tundra Mammoth vendor); 1 not instance content: template is hand-made in the source (VerifiedBuild
+--   -1), no independent evidence; 1 duplicate inside the source (same entry within 0.5 yd).
+-- Gameobjects: 90 source rows -> 89 imported. Not imported: 1 no template here.
 -- Phases kept from the sniff: PhaseId 180 on 63 rows, PhaseId 8309 on 19 rows. All exist in Phase.db2; no phase_area / condition row gives them to a
 --   player, so these rows stay invisible until the instance script sets the phase.
--- Dependent rows: creature_addon 727, gameobject_addon 59. The reference has no waypoint path, formation, pool, linked respawn or game event row for
+-- Dependent rows: creature_addon 727, gameobject_addon 59. The source has no waypoint path, formation, pool, linked respawn or game event row for
 --   these spawns.
 -- Guids: creature 43000000..43000973, gameobject 43500000..43500088.
 

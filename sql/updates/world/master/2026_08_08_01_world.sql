@@ -3,7 +3,7 @@
 -- NOTE: switched to INSERT IGNORE after this file failed on a real duplicate-key error
 -- (203974-spell_dru_earthwarden already existed) - this session's "never bound anywhere in this
 -- codebase's SQL history" checks only ever grepped sql/updates/world/master/, which is layered on
--- top of a full base TDB dump imported separately and not visible to this repo/session at all.
+-- top of a full base world dump imported separately and not visible to this repo/session at all.
 -- That blind spot means any "never bound" claim in this file (and likely others from this
 -- session) could be wrong the same way; IGNORE makes the file idempotent against that instead of
 -- hard-failing the whole update run.

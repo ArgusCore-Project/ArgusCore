@@ -2,14 +2,14 @@
 --
 -- Startup log: "Table `quest_details` has non-existing EmoteN (N) set for quest N. Skipped." (51 lines, 30 quests,
 -- all in quest_details; quest_offer_reward and quest_request_items have none). The loader leaves the emote at 0.
--- The column order of the table is the same as in the reference dumps (Emote1-4, EmoteDelay1-4); the damage is in
+-- The column order of the table is Emote1-4, EmoteDelay1-4; the damage is in
 -- the rows: they read (4, Delay1, Delay2, Delay3, 0, 0, 0, 0), i.e. the first column holds a count, the delays sit
 -- in Emote2-4 and the emote ids are lost.
 --
--- 1. 22 quests: the TrinityCore 4.3.4 TDB (sniffed, build 15595 and earlier) has the complete row, and its
+-- 1. 22 quests: 4.3.4 data (sniffed, build 15595 and earlier) has the complete row, and its
 --    EmoteDelay1-3 are exactly the three numbers that sit in our Emote2-4. That match is the proof that both
 --    describe the same data, so the whole row (4 emotes, 4 delays) is restored from it. All emote ids exist in the
---    7.3.5 Emotes.db2. (The 7.3.5 reference dumps only overwrote the bad numbers with 1 and were not used.)
+--    7.3.5 Emotes.db2.
 -- 2. 8 quests (264, 857, 862, 1106, 9496, 9534, 10177, 11538): no source has the real emotes (the 4.3.4 row is
 --    empty or damaged the same way). Only the values that are not emote ids are set to 0, which is what the loader
 --    already does - no behaviour change; the real emotes and delays of these quests stay unknown.

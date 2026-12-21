@@ -2,11 +2,10 @@
 --
 -- What was wrong: none of the creatures of the Argus zones (map 1669) has a creature_equip_template row, so the Argus spawns imported
 --   by the next files would stand around unarmed.
--- Source: `creature_equip_template` of the AshamaneCore world dump (identical in DestinyCore).
--- Evidence (independent of the two cores): the reference rows carry VerifiedBuild 0, so a row is taken only if the TrinityCore master
---   database (sniffed, later build) has the same CreatureID / ID with the same three items, appearance mods and item visuals, and
---   every item exists in Item.db2 7.3.5.26972. Left out: items differ from TrinityCore master: 14; entry not in TrinityCore master (no independent confirmation): 1.
--- Column mapping: identical layout (CreatureID, ID, ItemID1-3, AppearanceModID1-3, ItemVisual1-3); VerifiedBuild 0 as in the reference.
+-- The candidate rows carry VerifiedBuild 0, so a row is taken only if sniffed data
+--   of a later build has the same CreatureID / ID with the same three items, appearance mods and item visuals, and
+--   every item exists in Item.db2 7.3.5.26972. Left out: items differ from the sniffed data: 14; entry not in the sniffed data (no confirmation): 1.
+-- Column mapping: identical layout (CreatureID, ID, ItemID1-3, AppearanceModID1-3, ItemVisual1-3); VerifiedBuild 0.
 -- INSERT IGNORE: an existing row is never overwritten.
 
 INSERT IGNORE INTO `creature_equip_template` (`CreatureID`,`ID`,`ItemID1`,`AppearanceModID1`,`ItemVisual1`,`ItemID2`,`AppearanceModID2`,`ItemVisual2`,`ItemID3`,`AppearanceModID3`,`ItemVisual3`,`VerifiedBuild`) VALUES

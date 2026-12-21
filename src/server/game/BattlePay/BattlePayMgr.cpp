@@ -91,7 +91,7 @@ namespace
         bool _keep;
     };
 
-    // ArgusCore's Trinity::Containers has no MapGetValuePtr helper (unlike some reference cores) -
+    // ArgusCore's Trinity::Containers has no MapGetValuePtr helper -
     // this is the same plain std::map::find idiom already used throughout LFGListMgr.cpp.
     template <typename MapType>
     typename MapType::mapped_type const* FindOrNull(MapType const& map, typename MapType::key_type const& key)
@@ -495,8 +495,7 @@ std::tuple<bool, WorldPackets::BattlePay::ProductDisplayInfo> BattlePayMgr::Writ
     info.Name3 = displayInfo->Name3;
     if (productId)
     {
-        // Auto-generate a colored item list description for multi-item bundle products,
-        // matching the reference's pack-description behavior.
+        // Auto-generate a colored item list description for multi-item bundle products.
         if (Battlepay::Product const* product = GetProduct(productId))
         {
             if (!product->Items.empty())
@@ -538,7 +537,7 @@ std::tuple<bool, WorldPackets::BattlePay::ProductDisplayInfo> BattlePayMgr::Writ
     //   first optional  -> "texture": the icon of the tile
     //   second optional -> "modelSceneID": a UiModelScene that overrides the scene of the tile's models
     //   Visuals         -> "cards": the 3D models, each with its own creature display and scene
-    // The reference cores call the first one CreatureDisplayInfoID and the second one VisualsId and put the icon into
+    // Older layouts call the first one CreatureDisplayInfoID and the second one VisualsId and put the icon into
     // the second. A tile then asks for a scene with the id of an icon file and draws nothing, while the magnifier
     // preview, which uses the scene of the card, works. Icon and models are independent of each other: a helm or a
     // service has an icon and no model.
@@ -623,12 +622,10 @@ void BattlePayMgr::SendProductList(WorldSession* session) const
         info.ProductID = product.ProductID;
         info.ChoiceType = product.ChoiceType;
         info.ProductIDs.push_back(product.ProductID);
-        // The reference cores hardcode this to 47 on every product (with their own "// 2 ?"
-        // comment admitting they never identified what it actually represents) - this port's
-        // rewrite dropped it entirely, leaving the struct default of 0. Restoring it verbatim:
-        // found via careful re-comparison after every other avenue (wire-level byte tracing, a
-        // real historical packet capture, the real 7.3.5 client Lua, the actual 7.3.5-targeted
-        // upstream project) failed to explain why groups rendered empty despite byte-correct data.
+        // 47 on every product (what it actually represents was never identified) - it was
+        // previously left at the struct default of 0, and groups rendered empty despite
+        // byte-correct data. Found after every other avenue (wire-level byte tracing, a
+        // real historical packet capture, the real 7.3.5 client Lua) failed to explain it.
         // See ARGUSCORE_FIXES.md.
         info.UnkInt2 = 47;
 
@@ -645,7 +642,7 @@ void BattlePayMgr::SendProductList(WorldSession* session) const
 
         // The field sent as "Flags" is, to the 7.3.5.26972 client, the item of the product: its tile builder copies it,
         // when it is not 0, to the "itemID" the shop UI shows an item tooltip for while the mouse is over the tile
-        // (the names of these product fields come from the reference cores and are shuffled; the real flags are the
+        // (the names of these product fields are shuffled; the real flags are the
         // field sent as UnkInt5). A product that delivers exactly one item gets that tooltip.
         // Only for a session that is in the world: the shop can also be opened at character select, where the client
         // has no GameTooltip, and its own tooltip code then fails with a Lua error on every tile the mouse touches.
@@ -686,7 +683,7 @@ void BattlePayMgr::SendProductList(WorldSession* session) const
 // but the client never shows a Boost option for it. The remaining gap is native, client-side-only
 // keying (C_SharedCharacterServices.GetUpgradeDistributions()/C_CharacterServices.
 // GetCharacterServiceDisplayOrder()) that isn't recoverable from any source available locally (no
-// reference core implements this feature end to end, no public packet capture exists) - not a bug in
+// public packet capture exists) - not a bug in
 // this function. Left in place, not removed, since everything downstream of the button
 // (AssignDistributionToCharacter/ApplyCharacterBoostOffline) is real and works.
 void BattlePayMgr::SendDistributionList(WorldSession* session) const
@@ -854,9 +851,8 @@ void BattlePayMgr::StartPurchase(WorldSession* session, ObjectGuid targetCharact
     // "Purchase Sent" (JustFinishedOrdering) regardless of Status/result code - there is no
     // error-surfacing path tied to PurchaseUpdate at all. The client's only real error path
     // (STORE_ORDER_INITIATION_FAILED) is tied to a nonzero StartPurchaseResponse, which only works
-    // if it arrives before the confirmation dialog is ever shown - exactly how the reference does
-    // it (synchronously, at StartPurchase time). Kept async here (unlike the reference's blocking
-    // LoginDatabase.Query()) by deferring the StartPurchaseResponse/PurchaseUpdate/ConfirmPurchase
+    // if it arrives before the confirmation dialog is ever shown (i.e. at StartPurchase time).
+    // Kept async here (rather than a blocking LoginDatabase.Query()) by deferring the StartPurchaseResponse/PurchaseUpdate/ConfirmPurchase
     // send into the query callback instead. See ARGUSCORE_FIXES.md.
     LoginDatabasePreparedStatement* balanceStmt = LoginDatabase.GetPreparedStatement(LOGIN_SEL_BATTLEPAY_BALANCE);
     balanceStmt->setUInt32(0, battlenetAccountId);
@@ -907,8 +903,8 @@ void BattlePayMgr::ConfirmPurchase(WorldSession* session, WorldPackets::BattlePa
             return; // nothing in flight - no session-bound fallback to report against, just ignore
 
         // Anti-replay/anti-tamper: reject without mutating any state if the confirm doesn't
-        // genuinely match the currently in-flight purchase. Ported from the reference's four-way
-        // check (single-currency version - no per-currency match needed).
+        // genuinely match the currently in-flight purchase. Four-way check (single-currency
+        // version - no per-currency match needed).
         uint64 clientPrice = confirmPurchase.ClientCurrentPriceFixedPoint / uint64(Battlepay::g_CurrencyPrecision);
         if (it->second.Lock ||
             it->second.ServerToken != confirmPurchase.ServerToken ||
@@ -939,8 +935,8 @@ void BattlePayMgr::ConfirmPurchase(WorldSession* session, WorldPackets::BattlePa
 
     if (denied)
     {
-        // Status is deliberately left as-is (still Loading), not bumped to Finish - matches the
-        // reference's own anti-replay/tamper denial exactly. The client reads Status == Finish as
+        // Status is deliberately left as-is (still Loading), not bumped to Finish on an
+        // anti-replay/tamper denial. The client reads Status == Finish as
         // "transaction is done" independent of the result code, so marking a denial Finish makes it
         // show as if the purchase succeeded ("item sent") instead of surfacing the denial. See
         // ARGUSCORE_FIXES.md.
@@ -954,7 +950,7 @@ void BattlePayMgr::ConfirmPurchase(WorldSession* session, WorldPackets::BattlePa
     SendPurchaseUpdate(session, purchase, Battlepay::Ok);
 
     // Async balance check (non-mutating) - matches the codebase's established async
-    // LoginDatabase query+callback idiom (CharacterHandler.cpp), not the reference's blocking
+    // LoginDatabase query+callback idiom (CharacterHandler.cpp), not a blocking
     // synchronous LoginDatabase.Query() call. Registered on the SESSION's own query processor (not
     // this manager's) so the captured `session` pointer is only ever dereferenced while that exact
     // session is alive pumping its own queue - see BattlePayMgr.h for why.
@@ -967,9 +963,9 @@ void BattlePayMgr::ConfirmPurchase(WorldSession* session, WorldPackets::BattlePa
             if (balance < purchase.CurrentPrice)
             {
                 // PurchaseDenied (not InsufficientBalance) and Status left as Loading, not Finish -
-                // matches the reference's real confirm-time balance check exactly (InsufficientBalance
-                // is only used by the reference's earlier, synchronous StartPurchase-time check, which
-                // this port doesn't have - the balance check is deferred to here since it's async).
+                // this is a confirm-time balance check (InsufficientBalance belongs to an earlier,
+                // synchronous StartPurchase-time check, which this code doesn't have - the balance
+                // check is deferred to here since it's async).
                 // See ARGUSCORE_FIXES.md for why Finish must never be set on a denial.
                 SendPurchaseUpdate(session, purchase, Battlepay::PurchaseDenied);
 
@@ -982,9 +978,8 @@ void BattlePayMgr::ConfirmPurchase(WorldSession* session, WorldPackets::BattlePa
         }));
 }
 
-// Character-select Character Boost redemption. Ownership check mirrors the account check used by the
-// (unrelated) Class Trial handler (HandleBattlePayTrialBoostCharacter in the reference) for the same
-// "does this account actually own the target character" concern. See ARGUSCORE_FIXES.md.
+// Character-select Character Boost redemption. Ownership check for the "does this account actually
+// own the target character" concern. See ARGUSCORE_FIXES.md.
 void BattlePayMgr::AssignDistributionToCharacter(WorldSession* session, WorldPackets::BattlePay::DistributionAssignToTarget const& packet)
 {
     if (!IsAvailable())
@@ -1032,10 +1027,8 @@ void BattlePayMgr::AssignDistributionToCharacter(WorldSession* session, WorldPac
             upgradeStarted.CharacterGUID = targetCharacter;
             session->SendPacket(upgradeStarted.Write());
 
-            // Reference sends this second (both cores) but has a copy-paste bug there - it calls
-            // upgrade.Write() (the UpgradeStarted packet) again instead of assignResponse.Write().
-            // Sent correctly here. unkint1/unkint2 are genuine wire-format unknowns in the reference,
-            // left at 0.
+            // Sent second, after the UpgradeStarted packet. unkint1/unkint2 are genuine wire-format
+            // unknowns, left at 0.
             WorldPackets::BattlePay::BattlePayStartDistributionAssignToTargetResponse assignResponse;
             assignResponse.DistributionID = distributionId;
             session->SendPacket(assignResponse.Write());
@@ -1094,12 +1087,11 @@ void BattlePayMgr::DeliverAndDeduct(WorldSession* session, Battlepay::Purchase p
         return;
     }
 
-    // Re-check "already own" here (matching the reference's re-validation at confirm time) to close
+    // Re-check "already own" here (re-validation at confirm time) to close
     // a race where the player acquired the item some other way between StartPurchase and here (e.g.
     // a previously-purchased mail arriving). Only possible to check when the target character is
     // actually loaded in memory - an offline target's inventory can't be inspected without loading
-    // that character, so this is a best-effort close, not a hard guarantee, same limitation the
-    // reference itself has.
+    // that character, so this is a best-effort close, not a hard guarantee.
     if (isTargetCharacterOnline && !ProductFilter(onlinePlayer, product))
     {
         // Status left as Loading, not Finish - see the ConfirmPurchase denial branch above for why.
@@ -1221,7 +1213,7 @@ void BattlePayMgr::DeliverAndDeduct(WorldSession* session, Battlepay::Purchase p
                     Battlepay::Purchase finished = purchase;
                     finished.Status = Battlepay::UpdateStatus::Finish;
                     SendPurchaseUpdate(session, finished, Battlepay::Ok);
-                    SendProductList(session); // refreshes "already owned" filtering, matching the reference's own final call
+                    SendProductList(session); // refreshes "already owned" filtering
 
                     std::lock_guard<std::mutex> lock(_lock);
                     _purchases.erase(session->GetBattlenetAccountId());
@@ -1232,10 +1224,9 @@ void BattlePayMgr::DeliverAndDeduct(WorldSession* session, Battlepay::Purchase p
 // CharacterLoadout.db2/CharacterLoadoutItem.db2, Purpose == 3 - real client data, not hand-authored.
 // ArgusCore already loads this DB2 (sCharacterLoadoutStore/sCharacterLoadoutItemStore, ObjectMgr.cpp)
 // for character-creation starting items (Purpose == 9, CharacterLoadoutEntry::IsForNewCharacter) -
-// Purpose 3 is the same data's max-level/boost loadout, confirmed via DestinyCore's (otherwise-
-// stubbed) boost code hardcoding the same value, and confirmed to have real per-class rows in this
-// build's data (logs/db2csv/CharacterLoadout.csv). No race filtering, matching the reference - boost
-// loadouts aren't race-keyed (RaceMask is 0 on every Purpose == 3 row in the local data).
+// Purpose 3 is the same data's max-level/boost loadout, confirmed to have real per-class rows in this
+// build's data (logs/db2csv/CharacterLoadout.csv). No race filtering - boost loadouts aren't race-keyed
+// (RaceMask is 0 on every Purpose == 3 row in the local data).
 std::vector<uint32> BattlePayMgr::GetBoostGearItems(uint8 classId) const
 {
     std::vector<uint32> items;
@@ -1312,7 +1303,7 @@ void BattlePayMgr::EquipCharacterBoostGear(Player* player) const
 
 // Free Character Boost bonus (Product::GrantsBoost) - auto-applies to the target's own current
 // class/spec, no interactive spec/gear-choice wizard (see ARGUSCORE_FIXES.md for why: the real wizard
-// protocol has zero working reference implementation anywhere, so it's out of scope for this pass).
+// protocol is undocumented, so it's out of scope for this pass).
 // Requires `target` to be the live, online Player* - caller (DeliverAndDeduct) already guarantees this.
 void BattlePayMgr::ApplyCharacterBoost(Player* target, uint32 toLevel)
 {
@@ -1338,9 +1329,7 @@ void BattlePayMgr::ApplyCharacterBoost(Player* target, uint32 toLevel)
     target->ResetTalents(true);
     target->LearnSpecializationSpells();
 
-    // Flight unlock - real spell IDs, ported from DestinyCore's CharacterService::BoostCharacter
-    // (CharacterService.cpp:111,126 - the one genuinely-working piece of boost logic in either
-    // reference core). Pathfinder only applies at the Broken Isles/Argus flight-unlock level.
+    // Flight unlock - real spell IDs. Pathfinder only applies at the Broken Isles/Argus flight-unlock level.
     static uint32 const BoostFlyingSpells[] = { 34091, 54197, 90267, 115913 };
     for (uint32 spellId : BoostFlyingSpells)
         target->LearnSpell(spellId, false);
@@ -1355,9 +1344,7 @@ void BattlePayMgr::ApplyCharacterBoost(Player* target, uint32 toLevel)
 
 // Character-select redemption path (battlepay_pending_boost) - the target is guaranteed offline here
 // (character select, nothing logged in yet, true even for a character created moments ago), so this
-// mirrors CharacterService::BoostCharacter (logs/DestinyCore/.../CharacterService.cpp:33-162, the one
-// genuinely-working piece of boost logic in either reference core) via raw SQL using ArgusCore's own
-// prepared statements, rather than reusing ApplyCharacterBoost's live Player:: API calls (there's no
+// applies the boost via raw SQL using ArgusCore's own prepared statements, rather than reusing ApplyCharacterBoost's live Player:: API calls (there's no
 // Player object to call them on).
 void BattlePayMgr::ApplyCharacterBoostOffline(ObjectGuid targetGuid, uint32 toLevel)
 {

@@ -1049,7 +1049,7 @@ struct npc_siegecrafter_blackfuse_sawblade : public ScriptedAI
         }
         _checkTimer = 1000;
 
-        // The blade's areatrigger (1021) is in no 7.3.5 dump: hit what stands in it every second
+        // The blade's areatrigger (1021) is in no 7.3.5 data: hit what stands in it every second
         std::list<Unit*> targets;
         Trinity::AnyUnitInObjectRangeCheck check(me, SERRATED_SLASH_RANGE);
         Trinity::UnitListSearcher<Trinity::AnyUnitInObjectRangeCheck> searcher(me, targets, check);
@@ -1637,7 +1637,7 @@ private:
         }
     }
 
-    // The crush areatriggers (1038 pull, 1286 push) are in no 7.3.5 dump: pull (or push) the players on the platform and
+    // The crush areatriggers (1038 pull, 1286 push) are in no 7.3.5 data: pull (or push) the players on the platform and
     // apply the Magnetic Crush damage. The boss removes both when the magnet despawns.
     void ApplyCrush()
     {
@@ -1918,7 +1918,7 @@ class spell_siegecrafter_blackfuse_laser_ground_effect : public AuraScript
 // 144008 - Crawler Mine Jump
 class spell_siegecrafter_blackfuse_crawler_mine_jump : public SpellScript
 {
-    // The jump target is a creature picked by conditions no source has: land on the reference's spot on the platform
+    // The jump target is a creature picked by conditions no source has: land on a fixed spot on the platform
     void SetDest(SpellDestination& dest)
     {
         dest.Relocate(CrawlerMineJumpPos);

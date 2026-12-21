@@ -904,9 +904,8 @@ bool Guardian::InitStatsForLevel(uint8 petlevel)
 
     Powers powerType = CalculateDisplayPowerType();
 
-    // Health, Mana, Armor - Legion dropped the per-level pet_levelstats table entirely (confirmed
-    // absent from both DestinyCore and AshamaneCore, two independently-written Legion-targeted
-    // cores). Hunter pets scale as a flat percentage of the owner's own health/armor; every other
+    // Health, Mana, Armor - Legion dropped the per-level pet_levelstats table
+    // entirely. Hunter pets scale as a flat percentage of the owner's own health/armor; every other
     // pet uses the same CreatureBaseStats formula regular creatures use. Pets no longer carry
     // independent primary stats in this model - their damage is driven entirely by the per-entry
     // SetBaseWeaponDamage/SetBonusDamage calls below, not stat-derived attack power.

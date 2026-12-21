@@ -5,9 +5,8 @@
 -- ignores SpellEffect.EffectItemType, so a spell without a row consumes its reagents and creates nothing.
 --
 -- Source: SpellEffect.db2 7.3.5.26972 (Effect 157, EffectItemType <> 0). Item = EffectItemType, count = EffectBasePoints
--- (minimum 1), which is what Spell::DoCreateItem would create. The AshamaneCore and DestinyCore world dumps have the same
--- item for these spells, except 153651 / 153654 / 153655 / 153656 where their item id is off by 100 (the client value
--- was used). Count differs from the dumps (which have 1) for 169080 / 169081 (4) and 178240 / 178242 (10).
+-- (minimum 1), which is what Spell::DoCreateItem would create. For 153651 / 153654 / 153655 / 153656 the client value
+-- was used. Count is 4 for 169080 / 169081 and 10 for 178240 / 178242.
 -- Not included: Mass Mill / Mass Prospect / Research / Wild Transmutation and three more spells whose EffectItemType is
 -- only a tooltip placeholder, and 11 dead recipes whose EffectItemType is not an item of this build.
 --

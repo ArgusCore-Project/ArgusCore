@@ -2,8 +2,7 @@
 -- 2027_01_29_10_world.sql and 2027_01_29_11_world.sql (the others have no addon row, or an all-zero one, in the sources).
 -- Without these rows the imported raid and dungeon doors would be selectable and the quest objects would lack their
 -- NOT_SELECTABLE / INTERACT_COND / NODESPAWN flags.
--- Source: the row of the same database the template came from - AshamaneCore / DestinyCore 7.3.5 (96 rows; their layout
--- has no artkit / AIAnimKitID columns, written as 0) or TrinityCore master TDB 1210.26091 (58 rows, same layout as ours).
+-- Rows: 154 (96 come from a layout without artkit / AIAnimKitID columns, written as 0; 58 have the same layout as ours).
 -- Validation: none of the entries had an addon row; every faction exists in the 7.3.5 FactionTemplate.db2 and every
 -- AIAnimKitID in AnimKit.db2.
 DELETE FROM `gameobject_template_addon` WHERE `entry` IN

@@ -5,12 +5,12 @@
 --   so `areatrigger_teleport` cannot make a player walk in or out; that is done by server-side area triggers
 --   (`areatrigger` + a custom template with a teleport action). We have those for the 13 Legion dungeons and for The
 --   Emerald Nightmare, but for no other raid, and the swirling portal object was missing at four raid entrances.
---   `areatrigger_teleport` itself needs nothing: it already holds every Legion row both references have (-3 .. -47).
--- 1) Instance portal gameobjects (4 rows, guids 43570000..43570003). Source: AshamaneCore `gameobject`, rows sniffed
+--   `areatrigger_teleport` itself needs nothing: it already holds every known Legion row (-3 .. -47).
+-- 1) Instance portal gameobjects (4 rows, guids 43570000..43570003). Source: `gameobject` rows sniffed
 --    in 7.x builds (22810, 22810, 25928, 25961); template "Instance Portal" (253126 / 253129 / 253130, type 5) exists
---    here. Evidence independent of the cores: the sniffed 7.x build on each row, and each portal stands within 40 yd
+--    here. Evidence: the sniffed 7.x build on each row, and each portal stands within 40 yd
 --    of the client's own exit location of that raid (WorldSafeLocs 5708, 5687, 5890, 6162: the ids and names are in
---    WorldSafeLocs.db2 7.3.5.26972; their coordinates were read from the TrinityCore master world_safe_locs copy,
+--    WorldSafeLocs.db2 7.3.5.26972; their coordinates were read from a later-build world_safe_locs copy,
 --    because the local 7.3.5 extract does not print the coordinate array: 12, 35, 33 and 19 yd).
 --    Not imported: a portal for Trial of Valor - no source has one outside the raid.
 -- 2) Walk-in / walk-out triggers (6 custom area triggers, ids 4350001..4350006 in areatrigger_template,
@@ -23,9 +23,9 @@
 --    name: 5338 "7.0 Suramar Raid - Entrance", 5708 "7.0 Suramar Raid - Exit Target", 5889 "7.2 Tomb Raid - Zone In
 --    Location", 5890 "7.2 Tomb Raid - Zone Out Location", 5779 "Helheim Raid - Exit Target - MRN", 6161 "7.3 Argus
 --    Raid - Entrance".
---    The references were NOT used for the positions: AshamaneCore's hand-made entrance trigger of The Nighthold has
+--    Hand-made positions were NOT used: a hand-made entrance trigger of The Nighthold had
 --    the wrong sign on x (-1237 instead of the sniffed portal at +1237), which is why sniffed objects are used instead.
---    Left open, with the reason: Trial of Valor entrance (no sniffed portal outside; AshamaneCore's hand-made point
+--    Left open, with the reason: Trial of Valor entrance (no sniffed portal outside; the hand-made point
 --    2356.1 910.2 257.3 has no independent confirmation) and Antorus exit (our portal inside Antorus is spawned in
 --    PhaseId 169 and nothing shows which phase a player has there; target would be 6162 "7.3 Argus Raid - Exit").
 -- Evidence summary: 4 of 4 objects by sniffed 7.x build + client location; 6 of 6 triggers by client WorldSafeLocs

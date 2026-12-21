@@ -3,12 +3,11 @@
 --
 -- What was wrong: these templates have no equipment, so the NPCs stand unarmed (and a spawn with equipment_id 1 logs an
 -- error).
--- Source: AshamaneCore ADB_world_735.02 `creature_equip_template`; a row is taken only if DestinyCore DB_world_735.02 has
--- the identical row. Column mapping 1:1 (same 12 columns); VerifiedBuild kept when it is a 7.x build up to 26972, else 0.
--- Evidence independent of the two cores:
+-- Column mapping 1:1 (same 12 columns); VerifiedBuild kept when it is a 7.x build up to 26972, else 0.
+-- Evidence for each row:
 --   * 17 rows: sniffed 7.x VerifiedBuild (22000-26972) on the row;
---   * 1473 rows: the TrinityCore master dump (later-build sniff) has the same three item ids for this (creature, id).
--- Left out: 564 rows with no such evidence, 120 that differ between the references, 0 with an item that
+--   * 1473 rows: later-build sniffed data has the same three item ids for this (creature, id).
+-- Left out: 564 rows with no such evidence, 120 with conflicting data, 0 with an item that
 -- is not in 7.3.5 Item.db2. Entries that already have equipment rows are not touched.
 -- INSERT IGNORE: other import files add equipment for the templates of their spawns; an existing row is never replaced.
 -- Validated: every item id is in Item.db2 7.3.5.26972; every creature template exists; rolled-back dry run.

@@ -10,7 +10,7 @@
 --   0:32  "Discovered The Underbelly", Circle of Wills: the grated arena floor.
 -- So: the portal's script summons Ritssyn 103506 (as the warlock's summon; the data's 204860 cannot find the portal on
 -- this core); that Ritssyn offers the quest (our own data), says his two lines and walks back into the portal; a click on the portal casts
--- 204857 Risstyn's Portal, whose spell_target_position (TDB) is the Circle of Wills, -856.05, 4453.25, 696.67.
+-- 204857 Risstyn's Portal, whose spell_target_position is the Circle of Wills, -856.05, 4453.25, 696.67.
 -- The quest is turned in to Ritssyn Flamescowl 101456 there; its reward spell 210908 triggers 192190
 -- (spell_order_hall_founding: a non-DH founds site 161 through 185506) and 210839 (solo-experience prompt).
 --
@@ -33,7 +33,7 @@ DELETE FROM `npc_spellclick_spells` WHERE `npc_entry`=103505;
 INSERT INTO `npc_spellclick_spells` (`npc_entry`, `spell_id`, `cast_flags`, `user_type`) VALUES
 (103505, 204857, 3, 0); -- Demonic Portal: Risstyn's Portal, to the Circle of Wills
 
--- Ritssyn 103506 offers The Sixth (our own data); 101456 already ends it (creature_questender, TDB)
+-- Ritssyn 103506 offers The Sixth (our own data); 101456 already ends it (creature_questender)
 DELETE FROM `creature_queststarter` WHERE `id`=103506 AND `quest`=40716;
 INSERT INTO `creature_queststarter` (`id`, `quest`, `VerifiedBuild`) VALUES
 (103506, 40716, 0); -- Ritssyn Flamescowl (portal copy): The Sixth

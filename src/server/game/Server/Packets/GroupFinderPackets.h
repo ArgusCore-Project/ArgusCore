@@ -15,13 +15,10 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-// Group Finder ("LFG List" / premade groups) network packets. Ported from reference-core
-// sources (3/4-corroborated feature) at the user's explicit direction to port everything
-// including fields the reference itself was never certain about, rather than silently omit
-// them. Every field below prefixed "Unk" is UNVERIFIED - the reference source didn't know what
-// these contain either (not an ArgusCore naming gap, a genuine wire-format unknown in the best
-// available reference). See ARGUSCORE_FIXES.md for the full writeup before relying on any Unk*
-// field.
+// Group Finder ("LFG List" / premade groups) network packets. Fields whose meaning is not
+// certain are kept rather than silently omitted. Every field below prefixed "Unk" is
+// UNVERIFIED - a genuine wire-format unknown, not an ArgusCore naming gap.
+// See ARGUSCORE_FIXES.md for the full writeup before relying on any Unk* field.
 
 #ifndef ARGUSCORE_GROUP_FINDER_PACKETS_H
 #define ARGUSCORE_GROUP_FINDER_PACKETS_H
@@ -79,7 +76,7 @@ namespace WorldPackets
             GuidList BNetFriendsGuids;
             GuidList NumCharFriendsGuids;
             GuidList NumGuildMateGuids;
-            // Unverified (see file header) - the reference source has 5 unexplained guids here.
+            // Unverified (see file header) - 5 unexplained guids here.
             ObjectGuid UnkGuid1;
             ObjectGuid UnkGuid2;
             ObjectGuid UnkGuid3;
@@ -103,7 +100,7 @@ namespace WorldPackets
 
         struct ApplicantMember
         {
-            // Unverified (see file header) - the reference source has this unexplained
+            // Unverified (see file header) - unexplained
             // per-member stat-pair list, name and fields both guessed.
             struct ACStatInfo
             {
@@ -377,7 +374,7 @@ namespace WorldPackets
             LFG::RideTicket ApplicationTicket;
             ListRequest JoinRequest;
             Optional<ObjectGuid> LeaderGuid;
-            // Unverified (see file header) - 3 more unexplained optional guids in the reference.
+            // Unverified (see file header) - 3 more unexplained optional guids.
             Optional<ObjectGuid> UnkGuid;
             Optional<ObjectGuid> UnkGuid2;
             Optional<ObjectGuid> UnkGuid3;

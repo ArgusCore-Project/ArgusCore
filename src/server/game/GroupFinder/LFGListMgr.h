@@ -15,11 +15,10 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-// Group Finder manager. Business logic translated from the reference LFGListMgr (3/4-corroborated
-// feature) to ArgusCore's own APIs - notably GetAverageItemLevel() (no PvP-offset overload exists
+// Group Finder manager. Business logic uses ArgusCore's own APIs - notably GetAverageItemLevel() (no PvP-offset overload exists
 // in ArgusCore's AvgItemLevelCategory system; the plain accessor is the same idiom already used by
 // the real LFG dungeon matchmaker in LFGMgr.cpp) and Group::GetMembers() range-for iteration
-// instead of the reference's GroupReference::next() traversal. See ARGUSCORE_FIXES.md.
+// instead of a GroupReference::next() traversal. See ARGUSCORE_FIXES.md.
 
 #pragma once
 

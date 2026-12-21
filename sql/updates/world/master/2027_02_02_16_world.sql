@@ -3,9 +3,9 @@
 -- 56 of the 60 creature types of the raid (Odyn, Guarm and Helya included) were level 1,
 -- and only a DifficultyID 0 row existed, so every raid size used the same health.
 --
--- Source: TrinityCore master creature_template_difficulty (sniffed HealthModifier and
+-- Source: later-build sniffed creature_template_difficulty data (HealthModifier and
 -- level delta per difficulty: 14 Normal, 15 Heroic, 16 Mythic, 17 Looking For Raid).
--- Reconstructed: the level itself. TrinityCore master stores it as ContentTuning + delta,
+-- Reconstructed: the level itself. The later builds store it as ContentTuning + delta,
 -- which 7.3.5 does not have; here it is 110 + delta (110 trash, 111-112 elites, 113 bosses).
 -- Rows whose difficulty was never sniffed there (ContentTuningID 0) use the delta of a
 -- sniffed difficulty of the same creature.

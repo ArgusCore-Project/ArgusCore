@@ -253,7 +253,7 @@ enum SOOGameObjectIds
     GO_SHA_ENERGY_WALL                  = 221602, // Fallen Protectors
     GO_MYSTERIOUS_ORNATE_DOOR           = 221620,
 
-    // Immerseus chest: one entry per pre-6.0 difficulty in the reference; 232092/232093/233028 are not in the 7.3.5 data
+    // Immerseus chest: one entry per pre-6.0 difficulty; 232092/232093/233028 are not in the 7.3.5 data
     GO_TEARS_OF_THE_VALE_10N            = 221776,
     GO_TEARS_OF_THE_VALE_25N            = 223236,
     GO_TEARS_OF_THE_VALE_10H            = 223237,

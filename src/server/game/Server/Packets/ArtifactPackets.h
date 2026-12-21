@@ -79,9 +79,8 @@ namespace WorldPackets
             uint32 RelicSlotIndex = 0;
         };
 
-        // Field shape matches the reference sources (3/4 corroborated) - their own
-        // Result field is commented "not 100% sure" even in the reference, and no reference
-        // core implements the actual relic-attunement mechanic this would report on (see
+        // The meaning of the Result field is not certain, and the actual relic-attunement
+        // mechanic this would report on is not implemented (see
         // ArtifactHandler.cpp). Kept as a plain echo rather than inventing a meaning for it.
         class ArtifactAttuneSocketedRelicData final : public ServerPacket
         {

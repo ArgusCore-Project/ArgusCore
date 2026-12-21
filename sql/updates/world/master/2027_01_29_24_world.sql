@@ -4,17 +4,16 @@
 -- 47 ids): the guard still answers, but no marker is put on the map. Menus: Orgrimmar 3284, Thunder Bluff 3330,
 -- Undercity 3355 / 10767 / 10768 / 10769, Azure Watch 8138, Eversong 8205, Dalaran 10097.
 --
--- Source: AshamaneCore and DestinyCore 7.3.5 dumps (identical rows under the same ids). The ids are the
--- TrinityCore 4.3.4 TDB ids + 10000 and every row was compared with that TDB too (same name, same position), so
--- three dumps agree. Exception: 10347 - both 7.3.5 dumps have overwritten it with "Orgrimmar Auction House", while
+-- The ids are the 4.3.4 ids + 10000 and every row matches its 4.3.4 row (same name, same position).
+-- Exception: 10347 - the 7.3.5 data has overwritten it with "Orgrimmar Auction House", while
 -- the option that uses it opens menu 10756 ("If you want to learn to mine, talk to Brom Killian..."); the 4.3.4
 -- row 347 "Undercity Mining Trainer" is used instead.
 -- Each marker was checked against the text of the submenu the same option opens (ActionMenuID); they agree.
 -- NOT fixed here: in the Undercity guard menus 10767 / 10768 / 10769 the option LABELS are shifted against their
--- (ActionMenuID, ActionPoiID) pair in every dump (e.g. "Guild Master & Vendor" opens the battlemaster text and
+-- (ActionMenuID, ActionPoiID) pair in all the data (e.g. "Guild Master & Vendor" opens the battlemaster text and
 -- marker). The marker rows are right for the submenu; the labels need a sniff of those menus.
 -- Rows: 47 inserted.
--- Validation: none of the ids exists in points_of_interest; column layout identical to the reference; dry run in a
+-- Validation: none of the ids exists in points_of_interest; dry run in a
 -- rolled-back transaction.
 
 DELETE FROM `points_of_interest` WHERE `ID` IN (

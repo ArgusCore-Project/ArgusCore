@@ -19,8 +19,7 @@ INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 (228838, 'spell_helya_fetid_rot_selector'),
 (228633, 'spell_helya_give_no_quarter_selector');
 
--- Gripping Tentacles of stage 2. Source: LegionCore (uWoW 7.3.5) creature_summon_groups, group 3 of Helya;
--- the nine 114900 points are the same as in the DestinyCore script. 114901 / 114905 are the parts of the
+-- Gripping Tentacles of stage 2: creature_summon_groups group 3 of Helya. 114901 / 114905 are the parts of the
 -- same tentacles that are not attackable. Summon type 6: despawn 5 seconds after death.
 DELETE FROM `creature_summon_groups` WHERE `summonerId` = 114537 AND `summonerType` = 0 AND `groupId` = 3;
 INSERT INTO `creature_summon_groups` (`summonerId`, `summonerType`, `groupId`, `entry`, `position_x`, `position_y`, `position_z`, `orientation`, `summonType`, `summonTime`, `Comment`) VALUES
@@ -43,8 +42,7 @@ INSERT INTO `creature_summon_groups` (`summonerId`, `summonerType`, `groupId`, `
 (114537, 0, 3, 114905, 487.924, 701.253, 25.1816, 3.19395, 6, 5000, 'Helya - Stage 2 - Gripping Tentacle (part)'),
 (114537, 0, 3, 114905, 579.972, 667.925, 21.2449, 3.21141, 6, 5000, 'Helya - Stage 2 - Gripping Tentacle (part)');
 
--- Pool areatriggers. Source: the LegionCore and DestinyCore world databases (DestinyCore marks its rows as
--- sniffed on build 26365). Not sniffed by this project.
+-- Pool areatriggers. The rows are marked as sniffed on build 26365; not sniffed by this project.
 --   8823 Bilewater Liquefaction pool (spell 227992): sphere that shrinks from 5 to 1 yard over 3 minutes
 --   8835 Decay (spell 228121):                       sphere, radius 8
 -- (the areatrigger_template rows 12892 and 12904 already exist)

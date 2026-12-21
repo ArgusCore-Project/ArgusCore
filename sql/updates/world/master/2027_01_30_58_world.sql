@@ -6,14 +6,14 @@
 -- scaling data and no level. Creature::SelectLevel takes the creature's own level from MinLevel..MaxLevel, and
 -- GetHealthMultiplierForTarget never scales health UP (it returns 1.0 when the creature's level is below the level
 -- shown to the player), so such a creature is shown at the player's level with the health of a level 1 creature.
--- Fixed here: the 2150 rows for which AshamaneCore and DestinyCore both carry the same level AND that creature_template
--- row of theirs is verified on a 7.3.x client (7.3.2.25549 or 7.3.5.25928..26822) AND the level lies inside our own
--- sniffed scaling range (LevelScalingMin + delta .. LevelScalingMax + delta). This is the convention of the rest of
--- the table: of the 10,762 scaled rows verified on 7.3.5 or earlier, 8,125 carry exactly the references' level.
--- Not confirmed by a web source per creature (2,150 ids); the evidence is the 7.3.x-verified reference row plus our
--- own scaling range. The level is the one seen in the reference sniff, which can be below the top of the range.
--- Not changed: 1,010 later-build rows of the same kind where the references have level 1 too, disagree, are not
--- verified on 7.x, or fall outside the range; and 292 rows of the same kind verified on 7.3.5 or earlier.
+-- Fixed here: the 2150 rows for which a level sniffed on a 7.3.x client (7.3.2.25549 or 7.3.5.25928..26822) exists
+-- AND that level lies inside our own sniffed scaling range (LevelScalingMin + delta .. LevelScalingMax + delta). This
+-- is the convention of the rest of the table: of the 10,762 scaled rows verified on 7.3.5 or earlier, 8,125 carry
+-- exactly the sniffed level.
+-- Not confirmed by a web source per creature (2,150 ids); the evidence is the 7.3.x-sniffed level plus our
+-- own scaling range. The level is the one seen in the sniff, which can be below the top of the range.
+-- Not changed: 1,010 later-build rows of the same kind where the 7.3.x data has level 1 too, disagrees, is not
+-- verified on 7.x, or falls outside the range; and 292 rows of the same kind verified on 7.3.5 or earlier.
 -- Idempotent: only rows still at MinLevel = MaxLevel = 1 are touched.
 -- Dry run on the test database (rolled back): 2150 rows changed.
 

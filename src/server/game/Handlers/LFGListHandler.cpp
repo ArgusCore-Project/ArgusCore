@@ -15,13 +15,11 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-// Group Finder (LFG List / premade groups) opcode handlers. Business logic translated from
-// reference-core sources (3/4-corroborated feature). Two deviations from the reference,
-// both defensive/correctness fixes rather than reinterpretation:
-//  - HandleLfgListJoin deletes the new LFGListEntry when LFGListMgr::Insert() rejects it - the
-//    reference leaks it on every rejected join.
+// Group Finder (LFG List / premade groups) opcode handlers. Two defensive/correctness details:
+//  - HandleLfgListJoin deletes the new LFGListEntry when LFGListMgr::Insert() rejects it, so a
+//    rejected join does not leak it.
 //  - HandleLfgListDeclineApplicant/HandleLfgListInviteApplicant null-check GetPlayer()->GetGroup()
-//    before dereferencing it - the reference dereferences unconditionally, which is a client-
+//    before dereferencing it - dereferencing unconditionally would be a client-
 //    triggerable null-pointer crash if the packet arrives while the player isn't grouped.
 // See ARGUSCORE_FIXES.md.
 
@@ -73,8 +71,8 @@ void WorldSession::HandleLfgListSearch(WorldPackets::GroupFinder::LfgListSearch&
         result.ApplicationTicket.Type = WorldPackets::LFG::RideType::LfgListApplication;
         result.ApplicationTicket.Time = lfgEntry->CreationTime;
 
-        // Unverified (see GroupFinderPackets.h) - the reference source fills all 4 of the
-        // known Unk guid slots with the group leader's guid.
+        // Unverified (see GroupFinderPackets.h) - all 4 of the
+        // known Unk guid slots are filled with the group leader's guid.
         result.UnkGuid1 = group->GetLeaderGUID();
         result.UnkGuid2 = group->GetLeaderGUID();
         result.UnkGuid3 = group->GetLeaderGUID();

@@ -765,7 +765,7 @@ class spell_kezan_summon_gasbot : public SpellScript
 {
     void HandleScript(SpellEffIndex /*effIndex*/)
     {
-        // 447: Summon Gasbot (70252) targets a nearby entry no reference confirms, so the gasbot is summoned directly
+        // 447: Summon Gasbot (70252) targets a nearby entry no data confirms, so the gasbot is summoned directly
         Unit* caster = GetCaster();
         caster->SummonCreature(NPC_GASBOT, caster->GetPosition(), TEMPSUMMON_TIMED_DESPAWN, 60s);
         caster->CastSpell(caster, SPELL_GASBOT_MASTER, true);
@@ -1020,7 +1020,7 @@ struct npc_kezan_fourth_and_goal_target : public ScriptedAI
 // chapter phase (phase_area 378 to 383) without the default phase and cannot see a phaseless creature: the trace of a test
 // (2026-12-06) found the summon cast OK and no Deathwing the player could see. He takes the summoner's phase instead.
 // He appears above the pitch (ELM General Purpose Bunny 37490, the spell's target) and flies over it and away. His flight
-// is reconstructed: no sniff or reference core has it (AshamaneCore: "TODO waypoints"); without one he landed and stood.
+// is reconstructed: no sniff has it; without one he landed and stood.
 std::array<Position, 5> const FourthAndGoalDeathwingPath =
 { {
     { -8285.0f, 1475.0f, 130.0f },
@@ -1080,9 +1080,9 @@ private:
 // arrow, vanishes there and Deathwing appears (player report). Here the shredder's aim is the client's, and the trace of a
 // test (2026-12-06) showed every kick leaving at the upper pitch limit of vehicle 579 (45 degrees) and coming down 150 yards
 // past and above the target, which the missile would only meet at about 32 degrees; the target has no
-// CREATURE_TYPE_FLAG_COLLIDE_WITH_MISSILES (TDB has none either) to stop it on the way. So a kick whose line passes within
+// CREATURE_TYPE_FLAG_COLLIDE_WITH_MISSILES to stop it on the way. So a kick whose line passes within
 // KickAimTolerance of the target lands on it, whatever its pitch. Reconstructed: the exact retail rule is not known (no
-// sniff), AshamaneCore credits every kick without the footbomb going anywhere near the target.
+// sniff); crediting every kick without the footbomb going anywhere near the target would be wrong.
 float constexpr KickAimTolerance = 12.0f;
 
 class spell_kezan_kick_footbomb_launch : public SpellScript

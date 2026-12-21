@@ -193,7 +193,7 @@ struct boss_lord_rhyolith : public BossAI
 
         if (Creature* controller = me->SummonCreature(NPC_MOVEMENT_CONTROLLER, RhyolithMovePos[_curMove]))
         {
-            // The reference never stored the controller, which left him walking straight to the edge whatever the raid did
+            // Store the controller; without it he walks straight to the edge whatever the raid does
             _controllerGUID = controller->GetGUID();
             me->SetWalk(true);
             me->GetMotionMaster()->MoveFollow(controller, 0.0f, 0.0f);
@@ -689,7 +689,7 @@ struct npc_lord_rhyolith_volcano : public ScriptedAI
 
     void IsSummonedBy(WorldObject* /*summoner*/) override
     {
-        // The reference only ran this once the volcano entered combat, which a non attackable summon never does
+        // Run this on summon, not on entering combat, which a non attackable summon never does
         DoCastSelf(SPELL_VOLCANO_SMOKE, true);
         _events.ScheduleEvent(EVENT_CHECK_RHYOLITH, 3s);
     }

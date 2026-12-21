@@ -1,5 +1,5 @@
 -- ArgusCore DB Error Cleanup (part 2) — bulk generic referential noise from the
--- TDB community dump, triaged against logs/databaseErrors/DBErrors.log. See
+-- base world database, triaged against the captured startup error log. See
 -- ARGUSCORE_FIXES.md, "DB Startup Error Log Triage" section, for the full
 -- category breakdown and per-item verdicts this migration implements.
 --

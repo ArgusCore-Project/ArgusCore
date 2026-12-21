@@ -380,7 +380,7 @@ static Position const AcherusTeleporterDeck = { -1464.00f, 1124.00f, 270.50f, 0.
 static Position const AcherusTeleporterUpper = { -1460.06f, 1130.99f, 314.70f, 0.0f };
 static constexpr float AcherusTeleporterSplitZ = 285.0f; // between the deck end and the upper end
 
-// 1220002 - Acherus Teleporter: our own object (not client data); the reference data has no working Legion teleporter here
+// 1220002 - Acherus Teleporter: our own object (not client data); no Legion teleporter data exists here
 // One object at each end; a click sends the death knight to the other end. Going up credits Keeping Your Edge
 struct go_acherus_hall_teleporter : GameObjectAI
 {

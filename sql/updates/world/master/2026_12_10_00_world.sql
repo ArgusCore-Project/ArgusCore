@@ -3,7 +3,7 @@
 -- Instance script
 UPDATE `instance_template` SET `script`='instance_blackwing_descent' WHERE `map`=669;
 
--- Stale DestinyCore binding: the Sonic Breath script belongs to 78075, not to the channel 78098
+-- Stale binding: the Sonic Breath script belongs to 78075, not to the channel 78098
 DELETE FROM `spell_script_names` WHERE `spell_id`=78098 AND `ScriptName`='spell_atramedes_sonic_breath';
 
 -- Magmaw: boss, heroic Nefarian, Lava Parasites and Blazing Bone Construct

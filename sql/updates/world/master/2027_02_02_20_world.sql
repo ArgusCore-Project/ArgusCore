@@ -14,7 +14,7 @@ INSERT INTO `creature_text` (`CreatureID`, `GroupID`, `ID`, `Text`, `Type`, `Lan
 (114881, 1, 0, '|TInterface\\Icons\\inv_misc_monsterhorn_03.blp:20|t A %s emerges far from Helya!', 41, 0, 100, 0, 0, 0, 0, 125012, 3, 'Striking Tentacle - far from Helya');
 
 -- Odyn's chest "Spoils" (260526). He does not die, so his loot is in the chest that appears in front of the
--- throne. Name, display, size and lock: TrinityCore master gameobject_template (sniffed); the remaining
+-- throne. Name, display, size and lock: sniffed gameobject_template data; the remaining
 -- columns follow our "Spoils of the Nightmare" (254168), with dungeon encounter 1958 and its own loot id.
 DELETE FROM `gameobject_template` WHERE `entry` = 260526;
 INSERT INTO `gameobject_template`
@@ -26,7 +26,7 @@ SELECT 260526, `type`, 8685, 'Spoils', '', `castBarCaption`, `unk1`, 2, `Data0`,
    `Data27`, `Data28`, `Data29`, `Data30`, `Data31`, `Data32`, `Data33`, `RequiredLevel`, `AIName`, `ScriptName`, `StringId`, 0
 FROM `gameobject_template` WHERE `entry` = 254168;
 
--- Loot. Item lists: LegionCore (uWoW 7.3.5) world database, every item checked against the 7.3.5 client data.
+-- Loot. Every item of the lists is checked against the 7.3.5 client data.
 -- Laid out the way the Legion dungeon bosses already are here: the equipment is one group with equal chances,
 -- so one piece per kill. How many pieces a raid of a given size gets, and personal loot, are not modelled.
 -- Left out: the two Vantus Rune techniques of Odyn (their drop chance is not known).

@@ -6,9 +6,8 @@
 -- 2 / 3 contested, 4 "Horde Controlled", 5 "Alliance Controlled" - the values a capture point writes into its worldState1.
 -- The classic banners 180087 - 180091 name the spells 23932 - 23938, which are not in Spell.db2 26972, and the classic node
 -- world states (1767 - 1795, 1842 - 1846) are not in WorldStateUI.db2 / AreaPOI.db2 26972 any more.
--- The five templates were missing here. Source: the gameobject_template rows of AshamaneCore and DestinyCore (identical in the
--- two dumps, sniffed on 6.0.3.19243, French client), which are the objects BattlegroundAB.h of both 7.3.5 cores spawns
--- (BG_AB_OBJECTID_NODE_BANNER_0 .. 4). Checked field by field against 7.3.5 data:
+-- The five templates were missing here. Source: gameobject_template rows sniffed on 6.0.3.19243 (French client), the
+-- node banners of the battleground. Checked field by field against 7.3.5 data:
 --   displayId 21202: GameObjectDisplayInfo.db2 26972, the display of the Battle for Gilneas capture points 228050 / 228052 /
 --     228053 that are already in this table from a 7.0.3.22624 sniff, with the same layout;
 --   Data4 - Data9 (assault / capture / defend texts): the 30 BroadcastText ids are in hotfixes.broadcast_text with VerifiedBuild
@@ -22,7 +21,7 @@
 --     156098 "Capturing" with a 6 second cast, the capture time patch 6.2.0 (2015-06-23) gave Arathi Basin ("Capturing a point in
 --     Arathi Basin now takes 6 seconds"). No 7.x sniff of these five entries is available, so this value is an inference from the
 --     sister objects: if a 7.x row turns up, Data3 is the field to compare.
--- VerifiedBuild is therefore 0. The addon rows (faction 0, flags 0) are those of both references and of 228050.
+-- VerifiedBuild is therefore 0. The addon rows (faction 0, flags 0) are those of 228050.
 -- Rows: 5 gameobject_template, 5 gameobject_template_addon. Validated with a rolled back dry run on the test database.
 
 DELETE FROM `gameobject_template` WHERE `entry` IN (227420, 227522, 227536, 227538, 227544);

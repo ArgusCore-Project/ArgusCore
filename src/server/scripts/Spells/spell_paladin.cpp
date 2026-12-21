@@ -1753,8 +1753,8 @@ class spell_pal_holy_shock : public SpellScript
 // 25912 - Holy Shock
 // FIXME: PALADIN_VISUAL_SPELL_HOLY_SHOCK_DAMAGE/_CRIT (83731/83881) are confirmed absent from
 // this build's SpellVisual.db2 (spot-checked 83731), so Validate() always fails and this
-// purely-cosmetic hit-visual script never attaches - not present in either reference core to
-// cross-check real ids against, and SpellVisual.db2 has no name field to search by. Real Holy
+// purely-cosmetic hit-visual script never attaches - there is no source to cross-check real
+// ids against, and SpellVisual.db2 has no name field to search by. Real Holy
 // Shock damage/healing is unaffected (handled elsewhere); only the crit-specific visual effect is
 // missing. Left unresolved rather than guess at replacement visual kit ids.
 class spell_pal_holy_shock_damage_visual : public SpellScript
@@ -2485,9 +2485,8 @@ private:
 // on this spell (all 5 real effects have EffectAuraPeriod = 0), so the previous
 // OnEffectPeriodic/PERIODIC_DUMMY-based "scan for nearby allies" approach could never fire
 // regardless of index - it wasn't a simple hook rebind, the whole mechanic needed to move to the
-// AreaTrigger's own OnUnitEnter/OnUnitExit. DestinyCore/AshamaneCore (byte-identical to each
-// other here) independently confirm the same enter/exit + same-raid-check shape, though both use
-// a made-up "custom" AreaTrigger id (100102) rather than this build's real MiscValue (6777).
+// AreaTrigger's own OnUnitEnter/OnUnitExit (enter/exit + same-raid check), using this build's
+// real MiscValue (6777) rather than a made-up "custom" AreaTrigger id.
 // The radius is the base value of 183416 EFFECT_1 ("allies within $s2 yds", 10): see the
 // areatrigger_create_properties row.
 struct areatrigger_pal_aura_of_sacrifice : AreaTriggerAI
@@ -2962,7 +2961,7 @@ class spell_pal_blessed_hammer_absorb : public AuraScript
 // 204019 - Blessed Hammer
 // 6006 - AreaTrigger Create Properties
 // "Throws a Blessed Hammer that spirals outward, dealing $204301s1 Holy damage to enemies that it hits". The hammer hits
-// what enters its sphere. Its spiral movement is not in the reference data: it stays where it was thrown.
+// what enters its sphere. Its spiral movement is not in the data: it stays where it was thrown.
 struct areatrigger_pal_blessed_hammer : AreaTriggerAI
 {
     areatrigger_pal_blessed_hammer(AreaTrigger* areatrigger) : AreaTriggerAI(areatrigger) { }
@@ -2978,7 +2977,7 @@ struct areatrigger_pal_blessed_hammer : AreaTriggerAI
 // 183425 - Devotion Aura
 // "Allies within $s2 yards take $s1% reduced damage, split over the number of allies in the aura. While Aura Mastery is
 // active, all affected allies gain the full damage reduction." The reduction is 210320, with the share as its value.
-// The talent is an areatrigger aura (EFFECT_0) whose shape is not in the reference data, so the allies are looked up
+// The talent is an areatrigger aura (EFFECT_0) whose shape is not in the data, so the allies are looked up
 // from the paladin instead: when the talent is applied and on every heartbeat. An ally that left the aura drops the
 // buff on its own heartbeat (spell_pal_devotion_aura_buff).
 class spell_pal_devotion_aura : public AuraScript
@@ -3062,7 +3061,7 @@ class spell_pal_devotion_aura_buff : public AuraScript
 // 204150 - Aegis of Light
 // "Channels an Aegis of Light that protects you and all allies standing within 10 yards behind you for $d, reducing
 // all damage taken by $s1%." The reduction is 204335. The talent is an areatrigger aura whose shape is not in the
-// reference data: the allies behind the paladin are picked when the channel starts (the paladin cannot move or turn
+// data: the allies behind the paladin are picked when the channel starts (the paladin cannot move or turn
 // while channeling) and again on a heartbeat, and lose the reduction when the channel ends.
 class spell_pal_aegis_of_light : public AuraScript
 {

@@ -28,7 +28,7 @@ UPDATE `areatrigger_create_properties` SET `ScriptName`='at_mage_rune_of_power' 
 -- Cinderstorm (spell 198929): six SPELL_EFFECT_CREATE_AREATRIGGER effects, create properties 5487 and 5489 - 5493,
 -- one cinder each, all areatrigger 10194 (a cylinder of radius 1.5, height 8). None of them existed, so the spell
 -- created nothing. Curves, shape, flags (10, kept on the create properties in the current layout) and spline
--- points are the 7.3.5 sniff data both reference dumps carry (build 25549). `Speed` replaces their TimeToTarget
+-- points are 7.3.5 sniff data (build 25549). `Speed` replaces the sniffed TimeToTarget
 -- (1521 / 1662 / 2489 / 1709 / 2738 / 2211 ms): length of the spline divided by that time.
 INSERT IGNORE INTO `areatrigger_template` (`Id`, `IsCustom`, `Flags`, `ActionSetId`, `ActionSetFlags`, `VerifiedBuild`) VALUES
 (10194, 0, 0, 0, 0, 25549);

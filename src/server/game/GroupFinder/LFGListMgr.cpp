@@ -347,8 +347,7 @@ void LFGListMgr::ChangeApplicantStatus(LFGListEntry::LFGListApplicationEntry* ap
 
 void LFGListMgr::RemoveAllApplicationsByPlayer(ObjectGuid::LowType playerGuid, bool notify /* = false */)
 {
-    // The reference source is marked "@TODO: totally wrong" here - it looks applications up
-    // by application ID instead of player GUID. Fixed to actually collect this player's
+    // Applications must not be looked up by application ID instead of player GUID. Collect this player's
     // applications across every open listing before changing their status.
     std::vector<LFGListEntry::LFGListApplicationEntry*> applications;
     for (auto const& [guid, entry] : _lfgListQueue)
@@ -445,9 +444,8 @@ bool LFGListMgr::IsActivityPvP(GroupFinderActivityEntry const* activity) const
 
 float LFGListMgr::GetPlayerItemLevelForActivity(GroupFinderActivityEntry const* /*activity*/, Player* player) const
 {
-    // The reference source adds a PvP/PvE offset (PlayerAvgItemLevelOffsets::PLAYER_AVG_ITEM_LEVEL_UNK3/4)
-    // on top of GetAverageItemLevelEquipped() - ArgusCore has no equivalent overload or offset
-    // table for that; its own real LFG matchmaker (LFGMgr.cpp) compares requiredItemLevel against
+    // No PvP/PvE offset is added on top of GetAverageItemLevelEquipped() - ArgusCore has no
+    // overload or offset table for that; its own real LFG matchmaker (LFGMgr.cpp) compares requiredItemLevel against
     // the plain Player::GetAverageItemLevel() accessor, so that's the idiom used here too.
     if (!player)
         return 0.0f;
@@ -543,8 +541,8 @@ void LFGListMgr::SendLfgListApplyForGroupResult(LFGListEntry const* lfgEntry, LF
     responce.SearchResult.ApplicationTicket.Type = WorldPackets::LFG::RideType::LfgListApplication;
     responce.SearchResult.ApplicationTicket.Time = lfgEntry->CreationTime;
 
-    // Unverified (see GroupFinderPackets.h) - the reference source fills all 4 of the
-    // known Unk guid slots with the group leader's guid; left as-is since no better source exists.
+    // Unverified (see GroupFinderPackets.h) - all 4 of the known Unk guid slots are filled
+    // with the group leader's guid, since no better source exists.
     responce.SearchResult.UnkGuid1 = group->GetLeaderGUID();
     responce.SearchResult.UnkGuid2 = group->GetLeaderGUID();
     responce.SearchResult.UnkGuid3 = group->GetLeaderGUID();

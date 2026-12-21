@@ -24,14 +24,13 @@
  * around it (ten stacks of one mark put a player to sleep), breathes on its tank, and uses its own ability when
  * its energy is full; Taerar and Lethon also have an ability they use from the air on Heroic and Mythic.
  *
- * Sources: 7.3.5 client data (spells, texts), the BigWigs module (timers, the energy rates follow from its bars),
- * the LegionCore script and database (positions, which spell belongs to which step, areatriggers).
+ * Sources: 7.3.5 client data (spells, texts), the BigWigs module (timers, the energy rates follow from its bars).
  *
  * Reconstructed, not from a sniff:
  *  - which two dragons take part. Retail changed the pair every week; here the week number picks it.
- *  - the dragon waiting in the air is hidden and idle until its first landing (LegionCore).
+ *  - the dragon waiting in the air is hidden and idle until its first landing.
  *  - Nightmare Blast first cast, Seeping Fog timers, Shadow Burst interval, the Nightmare Bloom lifetime,
- *    Unrelenting interval (LegionCore), Corruption of an Essence (BigWigs bar of 15 seconds, first cast assumed).
+ *    Unrelenting interval, Corruption of an Essence (BigWigs bar of 15 seconds, first cast assumed).
  * Not implemented: Corruption of the Dream (Emeriss in the air, the Corrupted Mushrooms), the Lumbering
  * Mindgorgers of Mythic, the intro conversation (3608).
  */
@@ -201,7 +200,6 @@ enum DragonPoints
 constexpr float ENERGY_PER_SECOND_SHORT = 100.0f / 30.0f;
 constexpr float ENERGY_PER_SECOND_LONG = 100.0f / 45.0f;
 
-// LegionCore
 Position const GroundStartPosition = { 617.51f, -12807.0f, 4.84f, 3.39f };
 Position const LandingPosition = { 623.48f, -12845.71f, 4.13f, 2.47f };
 Position const AirPositions[2] =
@@ -829,7 +827,7 @@ struct npc_nightmare_bloom : public ScriptedAI
         DoCastSelf(SPELL_NIGHTMARE_BLOOM_AREA, true);
         DoCastSelf(SPELL_NIGHTMARE_BLOOM_PERIODIC, true);
 
-        // LegionCore: 30 seconds on Mythic, else 20 below 20 players and 40 from there
+        // 30 seconds on Mythic, else 20 below 20 players and 40 from there
         Milliseconds lifetime = 20s;
         if (IsMythic())
             lifetime = 30s;

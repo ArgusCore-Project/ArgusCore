@@ -2,10 +2,9 @@
 --
 -- Startup error: "Table 'spell_loot_template' Entry N does not exist but it is used by Spell N".
 --
--- Source: spell_loot_template of the AshamaneCore and DestinyCore 7.3.5 world dumps (identical for every row taken),
--- converted from (Item, Reference) to (ItemType, Item). Only rows where the item plainly belongs to the spell were taken
--- (same or matching name, see the comment on each row). Left out and still reported at startup: the spells for which both
--- dumps only hold item 128630 "Raw Scrap", a placeholder that silences the error, and 5 rows with an unrelated item.
+-- Rows converted from (Item, Reference) to (ItemType, Item). Only rows where the item plainly belongs to the spell were taken
+-- (same or matching name, see the comment on each row). Left out and still reported at startup: the spells whose only known
+-- loot is item 128630 "Raw Scrap", a placeholder that silences the error, and 5 rows with an unrelated item.
 --
 -- Validation: every spell is in Spell.db2 7.3.5.26972 and had no spell_loot_template row, every item is in Item.db2 and
 -- ItemSparse.db2.

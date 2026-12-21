@@ -5,13 +5,12 @@
 --      12022 Lorelae Wintersong  14483 Pattern: Felcloth Pants, 16224 Formula: Enchant Cloak - Superior Defense
 --      56069 Tatia Brine         6533 Aquadynamic Fish Attractor
 --    The rows came from a later-build sniff (VerifiedBuild 47213); a sniff shows the stock, not the restock time.
---    Source: AshamaneCore and DestinyCore 7.3.5 dumps have incrtime 3600 for all three (the 4.3.4 TDB has 2400 /
---    7200 for Lorelae's two). The restock time cannot be sniffed, so 3600 is the reference value, not a measured one.
+--    The restock time cannot be sniffed, so 3600 is used for all three; it is not a measured value.
 --    3 rows updated.
 -- 2. Startup log: "Table `(game_event_)npc_vendor` for Vendor (Entry: 1291) have in item list non-existed item
 --    (23349, type 1), ignore" (1 line). Item 23349 "Battleworn Shoes" has an Item.db2 row but no ItemSparse row in
 --    7.3.5.26972 (neither in the client table nor in hotfixes.item_sparse), so it cannot be created or shown. The
---    vendor row carries VerifiedBuild 48001 (10.0.5) and neither 7.3.5 dump nor the 4.3.4 TDB sells it from Carla
+--    vendor row carries VerifiedBuild 48001 (10.0.5) and neither 7.3.5 nor 4.3.4 data sells it from Carla
 --    Granger. Later-build data: 1 row deleted.
 -- Validation: keys taken from the log; dry run in a rolled-back transaction.
 

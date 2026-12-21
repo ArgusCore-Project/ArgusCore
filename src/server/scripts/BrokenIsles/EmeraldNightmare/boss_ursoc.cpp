@@ -24,8 +24,7 @@
  * Mythic every roar leaves a Nightmare Image that roars with him from then on, and on Mythic the images come to
  * life one by one. Blood Frenzy at 30% health, berserk after five minutes.
  *
- * Sources: 7.3.5 client data (spells, texts), the BigWigs module (timers), the LegionCore script (which spell
- * belongs to which step, the 10 yard width of the charge path, the miasma areatrigger).
+ * Sources: 7.3.5 client data (spells, texts), the BigWigs module (timers).
  */
 
 #include "AreaTrigger.h"

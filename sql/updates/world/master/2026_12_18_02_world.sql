@@ -1,5 +1,5 @@
 -- Siege of Orgrimmar, The Underhold (Malkorok, Spoils of Pandaria, Thok the Bloodthirsty): creature and gameobject spawns
--- No 7.3.5 dump spawns any creature on map 1136. These are the 5.4.8 (SkyFire) spawns of the third wing (below z -150, north of y -5400),
+-- No 7.3.5 data spawns any creature on map 1136. These are the 5.4.8 spawns of the third wing (below z -150, north of y -5400),
 -- restricted to entries present in the 7.3.5 templates, exact duplicates dropped, with the 5.4.8 all-difficulty mask mapped
 -- to 14,15,16,17 and heroic-only to 16 (mythic), as in 2026_12_15_01 (the Vale wing).
 -- Left out: creatures the scripts summon themselves (Malkorok's Arcing Smash 71455 and

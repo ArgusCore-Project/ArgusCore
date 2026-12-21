@@ -14,7 +14,7 @@
 -- movement / static-flag overrides, vehicle_accessory or game_event_* per-guid tables were left alone, and so were
 -- copies whose addon row differs from the kept row's. No guid of this file occurs in src/server (checked).
 -- This is a pure de-duplication: nothing is removed from the world, so no "is it Legion content" question arises -
--- every kept row is the same entry at the same point. Reference cores were not used as evidence.
+-- every kept row is the same entry at the same point.
 -- Left in place: 1 block creature whose addon differs from its twin's.
 -- Dry run on the test database (rolled back): creature_addon 0, game_event_creature 85, creature 85.
 

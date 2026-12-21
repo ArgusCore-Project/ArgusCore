@@ -5,8 +5,8 @@
 --    does not exist!" (93) and "... but quest objective does not exist!" (15).
 --
 -- Check: every one of the 75 objective ids is above the highest objective id of the 7.3.5 quest data
--- (quest_objectives max ID = 334767, the ids here start at 406058), none is in `quest_objectives` and none is in the
--- AshamaneCore / DestinyCore 7.3.5 dumps. They were imported with the build 60822 spawn tracking data. 93 of the
+-- (quest_objectives max ID = 334767, the ids here start at 406058), and none is in `quest_objectives`.
+-- They were imported with the build 60822 spawn tracking data. 93 of the
 -- rows also lost their spawn_tracking_template when 2026_08_01_02 removed the templates on maps that are not in 7.3.5.
 -- No row of a quest objective that exists is touched.
 --

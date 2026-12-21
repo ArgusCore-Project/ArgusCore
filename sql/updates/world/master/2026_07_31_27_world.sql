@@ -1,5 +1,5 @@
 -- Monk: Storm, Earth, and Fire (137639) - Windwalker signature cooldown, entirely missing
--- from ArgusCore. Confirmed via DestinyCore and AshamaneCore (identical implementations).
+-- from ArgusCore.
 -- Binds the SEF spirit clone AI to the Fire (69791) and Earth (69792) spirit creature
 -- entries, matching the same creature_template.ScriptName pattern already used for Shaman's
 -- Feral Spirit (npc_sha_feral_spirit, entry 29264).

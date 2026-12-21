@@ -1,30 +1,30 @@
 -- gameobject: Broken Isles (map 1220) spawns of Broken Shore, Eye of Azshara and the small Broken Isles zones
 --
 -- What was wrong: a gap audit found that the server has almost no Legion gameobjects (about 1,770 on all Legion maps
---   against about 9,600 in the 7.3.5 reference databases): no herb or ore nodes, no fishing schools, few chests.
--- Source: `gameobject` / `gameobject_addon` of the AshamaneCore world dump (ADB_world_735.02); DestinyCore (DB_world_735.02)
---   holds the same rows under the same guids and is used only for the few rows AshamaneCore lacks.
+--   against about 9,600 in 7.3.5): no herb or ore nodes, no fishing schools, few chests.
+-- Source: sniffed 7.3.5 `gameobject` / `gameobject_addon` data; a second copy that holds the same rows under the same
+--   guids is used only for the few rows the first copy lacks.
 -- Rows: 568 gameobject (guids 41600000-41600567), 244 gameobject_addon, 127 game_event_gameobject.
--- Evidence that this is 7.3.5 content (independent of the two cores): every imported row carries a sniffed 7.x VerifiedBuild
+-- Evidence that this is 7.3.5 content (independent of the source): every imported row carries a sniffed 7.x VerifiedBuild
 --   (22624: 59, 22810: 192, 23222: 4, 25928: 312, 26972: 1); rows with VerifiedBuild 0 or a non-Legion build were left out.
---   224 distinct entries; for 223 of them our own gameobject_template row (TrinityCore TDB) also has a sniffed build <= 26972.
--- Reference rows of this file's zones (7543 Broken Shore, 7578 Eye of Azshara, 7679 Acherus: The Ebon Hold, 7731 Thunder Totem, 7846 The Dreamgrove, 8392 Dalaran Sewers, 8445 The Great Sea): 657. Skipped / rejected:
---   duplicate inside reference (same entry within 1 yd): 48
+--   224 distinct entries; for 223 of them our own gameobject_template row also has a sniffed build <= 26972.
+-- Source rows of this file's zones (7543 Broken Shore, 7578 Eye of Azshara, 7679 Acherus: The Ebon Hold, 7731 Thunder Totem, 7846 The Dreamgrove, 8392 Dalaran Sewers, 8445 The Great Sea): 657. Skipped / rejected:
+--   duplicate inside the source (same entry within 1 yd): 48
 --   already present (same entry within 5 yd): 7
 --   row not sniffed 7.x (VerifiedBuild 0): 3
 --   template missing: 31
 -- By type: gathering nodes (50) 50, fishing schools (25) 12, chests (3) 64, goobers (10) 86, generic (5) 267, chairs (7) 38, spell foci (8) 13, mailboxes (19) 1, other 37.
--- Pools: neither reference has pool_gameobject / pool_pool rows for any Legion spawn, so nodes and schools are imported unpooled.
+-- Pools: the source has no pool_gameobject / pool_pool rows for any Legion spawn, so nodes and schools are imported unpooled.
 -- Validation: template exists in our gameobject_template; zone and area exist in AreaTable.db2 7.3.5.26972; state and rotation
---   pass ObjectMgr::LoadGameObjectRow; no existing spawn of the same entry within 5 yards (those reference rows were skipped);
---   reference duplicates (same entry within 1 yard) collapsed to one; dry run in a rolled-back transaction on the test database.
--- Column mapping (reference -> ours): guid -> new guid in block 41000000-41999999; id, map, zoneId, areaId, position_*, orientation,
+--   pass ObjectMgr::LoadGameObjectRow; no existing spawn of the same entry within 5 yards (those source rows were skipped);
+--   source duplicates (same entry within 1 yard) collapsed to one; dry run in a rolled-back transaction on the test database.
+-- Column mapping (source -> ours): guid -> new guid in block 41000000-41999999; id, map, zoneId, areaId, position_*, orientation,
 --   rotation0-3, spawntimesecs, animprogress, state, VerifiedBuild copied; spawnDifficulties '0', phaseUseFlags 0, PhaseId 0, PhaseGroup 0,
---   terrainSwapMap -1 (all reference rows have exactly these values); isActive dropped (0 everywhere, no such column here);
---   ScriptName '' (empty in the reference); StringId NULL (our default). gameobject_addon: parent_rotation0-3 copied, only rows whose
---   parent rotation is not the identity; invisibilityType / invisibilityValue / WorldEffectID are 0 in every reference row; AIAnimKitID
---   and Flags (not in the reference) get our default 0.
--- Holiday objects: 127 rows are Hallow's End / Brewfest decorations (game events 12 / 24: {12: 122, 24: 5}). The reference has no event link for
+--   terrainSwapMap -1 (all source rows have exactly these values); isActive dropped (0 everywhere, no such column here);
+--   ScriptName '' (empty in the source); StringId NULL (our default). gameobject_addon: parent_rotation0-3 copied, only rows whose
+--   parent rotation is not the identity; invisibilityType / invisibilityValue / WorldEffectID are 0 in every source row; AIAnimKitID
+--   and Flags (not in the source) get our default 0.
+-- Holiday objects: 127 rows are Hallow's End / Brewfest decorations (game events 12 / 24: {12: 122, 24: 5}). The source has no event link for
 --   them, which would leave them up all year; they are linked to the event that every existing spawn of the same entry in our
 --   database is linked to.
 

@@ -46,8 +46,8 @@ INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 (202347, 'spell_dru_stellar_empowerment');
 
 -- Areatriggers of Starfall (191034, create properties 4756), Solar Beam (78675, 983) and Ursol's Vortex (102793, 314).
--- Rows that already exist keep their shape; only the script name is set. Shapes of missing rows are the ones of the
--- 7.3.5 reference data: Starfall cylinder radius 15 height 7, Solar Beam cylinder radius 5 height 30, Ursol's Vortex
+-- Rows that already exist keep their shape; only the script name is set. Shapes of missing rows are the 7.3.5 ones:
+-- Starfall cylinder radius 15 height 7, Solar Beam cylinder radius 5 height 30, Ursol's Vortex
 -- sphere radius 8.
 INSERT IGNORE INTO `areatrigger_template` (`Id`, `IsCustom`, `Flags`, `ActionSetId`, `ActionSetFlags`, `VerifiedBuild`) VALUES
 (9482, 0, 0, 0, 0, 0),

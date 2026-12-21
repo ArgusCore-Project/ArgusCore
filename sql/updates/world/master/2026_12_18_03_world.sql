@@ -1,5 +1,5 @@
 -- Siege of Orgrimmar, Downfall (Siegecrafter Blackfuse, Paragons of the Klaxxi, Garrosh Hellscream): creature and gameobject spawns
--- No 7.3.5 dump spawns any creature on map 1136. These are the 5.4.8 (SkyFire) spawns of the fourth wing (below z -150, south of y -5400, and Garrosh's realm at x < 0),
+-- No 7.3.5 data spawns any creature on map 1136. These are the 5.4.8 spawns of the fourth wing (below z -150, south of y -5400, and Garrosh's realm at x < 0),
 -- restricted to entries present in the 7.3.5 templates, exact duplicates dropped, with the 5.4.8 all-difficulty mask mapped
 -- to 14,15,16,17 and heroic-only to 16 (mythic), as in 2026_12_15_01 (the Vale wing).
 -- Left out: creatures the scripts summon themselves (Laser Array Bunny 71910, the Mantid

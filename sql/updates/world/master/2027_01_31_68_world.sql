@@ -2,14 +2,14 @@
 -- Tanaan Jungle (patch 6.2 content that is still live in 7.3.5; creature entries 89695-92517) - 9 rows.
 --
 -- What was wrong: no creature above entry 88000 awards reputation on kill here; these nine are the only such rows in
--- the two 7.3.5 reference databases (AshamaneCore ADB_world_735.02 and DestinyCore DB_world_735.02, identical rows).
--- The references have NO kill-reputation rows for Broken Isles / Argus creatures, and none is added: Legion reputations
+-- 7.3.5 data.
+-- 7.3.5 data has NO kill-reputation rows for Broken Isles / Argus creatures, and none is added: Legion reputations
 -- come from quests, world quests and tokens, not from kills.
 -- Column mapping: 1:1 (same ten columns).
--- Evidence independent of the two cores: faction 1850 "The Saberstalkers" is in Faction.db2 7.3.5.26972; the faction's
+-- Evidence: faction 1850 "The Saberstalkers" is in Faction.db2 7.3.5.26972; the faction's
 -- page on warcraft.wiki.gg lists exactly these mobs - Blackfang Hunter / Prowler / Savage / Shaman at 25 reputation each
 -- and the rare elites Soulslicer, Gloomtalon, Krell the Serene and The Blackfang at 500 each; all nine templates are
--- in our sniffed creature_template (build 25549). MaxStanding1 7 (exalted) is the references' value.
+-- in our sniffed creature_template (build 25549). MaxStanding1 7 (exalted) is the 7.3.5 data's value.
 -- Validated by a rolled-back dry run on the test database.
 
 DELETE FROM `creature_onkill_reputation` WHERE `creature_id` IN (92465,92495,92517,92508,89747,89695,92481,92466,89746);

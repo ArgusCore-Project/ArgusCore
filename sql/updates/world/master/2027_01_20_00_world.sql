@@ -44,7 +44,7 @@ INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 (210689, 'spell_sha_lightning_rod'),                      -- Lightning Rod
 (255234, 'spell_sha_totemic_revival_available');          -- Totemic Revival (aura): offers the resurrection to the dead ally
 
--- spell_sha_healing_stream_totem_heal (52042, one injured ally per pulse) is in the core and bound in both reference dumps,
+-- spell_sha_healing_stream_totem_heal (52042, one injured ally per pulse) is in the core,
 -- but no update of ours binds it.
 DELETE FROM `spell_script_names` WHERE `spell_id`=52042 AND `ScriptName`='spell_sha_healing_stream_totem_heal';
 INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES

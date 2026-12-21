@@ -1,6 +1,5 @@
--- English quest texts for rows the reference 7.3.5 dumps hold in Russian: only the ones whose English text is in a
--- reference core's world update (DestinyCore 2019_01_20_04 / 2019_01_21_06). The rest stay without a text rather than get one
--- that cannot be confirmed.
+-- English quest texts for rows that only had Russian text: only the ones whose English text could be confirmed.
+-- The rest stay without a text rather than get one that cannot be confirmed.
 DELETE FROM `quest_offer_reward` WHERE `ID` IN (42670, 42671, 42679, 42697);
 INSERT INTO `quest_offer_reward` (`ID`, `Emote1`, `Emote2`, `Emote3`, `Emote4`, `EmoteDelay1`, `EmoteDelay2`, `EmoteDelay3`, `EmoteDelay4`, `RewardText`, `VerifiedBuild`) VALUES
 (42670, 1, 0, 0, 0, 0, 0, 0, 0, 'You have selected your first two champions. There are great things ahead of us, $n.', 23222),

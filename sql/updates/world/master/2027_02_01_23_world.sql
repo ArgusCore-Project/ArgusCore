@@ -3,8 +3,8 @@
 -- graveyard_zone links the node graveyards 893 (Farm), 894 (Blacksmith), 895 (Stables), 896 (Gold Mine) and 897 (Lumber Mill)
 -- to the zone, but their conditions were static: 893 Horde only, 895 Alliance only, 894 / 896 / 897 open to everybody. A dead
 -- player was sent to the nearest of them whoever held the node, where no spirit guide of his side stands.
--- In the 7.3.5 references a team resurrects at the nodes it controls and at its base graveyard (BattlegroundAB::
--- GetClosestGraveYard, BG_AB_GraveyardIds = 895, 894, 893, 897, 896, 898, 899). The same rule as conditions, in the form the
+-- In 7.3.5 a team resurrects at the nodes it controls and at its base graveyard (graveyards 895, 894, 893, 897, 896,
+-- 898, 899). The same rule as conditions, in the form the
 -- Battle for Gilneas graveyards 1735 / 1736 / 1738 already use: Alliance while the world state of the node is 5 (Alliance
 -- controlled), or Horde while it is 4 (Horde controlled). The world state is the one the capture point of the node writes
 -- (2027_02_01_20, Data10). The base graveyards 898 / 899 keep their team conditions.

@@ -1,27 +1,27 @@
 -- creature: Argus (map 1669) spawns of Krokuun (zone 8574), with creature_addon
 --
--- What was wrong: the Argus zones had no creature spawns at all (0 against about 5,570 in the 7.3.5 reference databases).
--- Source: `creature` / `creature_addon` of the AshamaneCore world dump (ADB_world_735.02); DestinyCore holds the same rows under the same
---   guids. Neither reference has waypoint paths, formations, pools, game event links or linked respawns for any Argus spawn.
+-- What was wrong: the Argus zones had no creature spawns at all (0 against about 5,570 in 7.3.5).
+-- Source: sniffed 7.3.5 `creature` / `creature_addon` data. It has no waypoint paths, formations, pools, game event links or
+--   linked respawns for any Argus spawn.
 -- Rows: 1471 creature (guids 42000000-42001470, 238 distinct entries), 732 creature_addon.
--- Evidence that this is 7.3.5 content (independent of the two cores): every imported row carries the sniffed VerifiedBuild 25961 (7.3.2);
---   the reference rows of this map with VerifiedBuild 0 (hand-placed by the cores) were left out. All entries are below 133934.
--- Reference rows of this zone: 1556. Skipped / rejected: duplicate inside reference (same entry within 1 yd): 37; row not sniffed 7.x (VerifiedBuild 0): 48.
+-- Evidence that this is 7.3.5 content (independent of the source): every imported row carries the sniffed VerifiedBuild 25961 (7.3.2);
+--   the source rows of this map with VerifiedBuild 0 (hand-placed) were left out. All entries are below 133934.
+-- Source rows of this zone: 1556. Skipped / rejected: duplicate inside source (same entry within 1 yd): 37; row not sniffed 7.x (VerifiedBuild 0): 48.
 -- Validation: creature_template, creature_template_model and creature_template_difficulty exist for every entry; zone and area exist in
 --   AreaTable.db2 7.3.5.26972; no creature existed on map 1669 before; mount display ids, emotes and anim kits of the addon rows exist in
 --   the 7.3.5 client data; auras that are not in Spell.db2 7.3.5, that have a duration or that control a vehicle are dropped (the loader
 --   rejects them); addon rows that end up all-default are not written; dry run in a rolled-back transaction on the test database.
--- Column mapping (reference -> ours): guid -> new guid in block 42000000-42999999; id, map, zoneId, areaId, position_*, orientation,
+-- Column mapping (source -> ours): guid -> new guid in block 42000000-42999999; id, map, zoneId, areaId, position_*, orientation,
 --   spawntimesecs, wander_distance, MovementType, VerifiedBuild copied; spawnDifficulties '0', phaseUseFlags 0, PhaseId 0, PhaseGroup 0,
---   terrainSwapMap -1, modelid 0, currentwaypoint 0 (the reference has exactly these values in every row); curhealth / curmana dropped
---   (curHealthPct keeps our default 100); npcflag / unit_flags / unit_flags2 / unit_flags3 are 0 in the reference = "use the template",
+--   terrainSwapMap -1, modelid 0, currentwaypoint 0 (the source has exactly these values in every row); curhealth / curmana dropped
+--   (curHealthPct keeps our default 100); npcflag / unit_flags / unit_flags2 / unit_flags3 are 0 in the source = "use the template",
 --   which is NULL in our layout; dynamicflags dropped (no such column); ScriptName '' ; StringId NULL.
---   equipment_id: the reference has 0 everywhere although it has equipment for these creatures; here it is 1 where the creature has
+--   equipment_id: the source has 0 everywhere although it has equipment for these creatures; here it is 1 where the creature has
 --   exactly one creature_equip_template row (ID 1, see 2027_01_31_40_world.sql) and 0 otherwise (374 rows set to 1).
---   MovementType 1 with wander_distance 10 (292 rows) is the reference cores' own blanket setting, not sniffed data.
+--   MovementType 1 with wander_distance 10 (292 rows) is a hand-made blanket setting, not sniffed data.
 --   creature_addon: mount, StandState, AnimTier, VisFlags, SheathState, PvPFlags, emote, aiAnimKit, movementAnimKit, meleeAnimKit,
---   visibilityDistanceType, auras copied; PathId 0 (no reference path); MountCreatureID (not in the reference) 0.
--- Phasing: every reference spawn of Argus is in the default phase (PhaseId 0, PhaseGroup 0), so quest-phased NPCs are all visible at once.
+--   visibilityDistanceType, auras copied; PathId 0 (no source path); MountCreatureID (not in the source) 0.
+-- Phasing: every source spawn of Argus is in the default phase (PhaseId 0, PhaseGroup 0), so quest-phased NPCs are all visible at once.
 
 DELETE FROM `creature` WHERE `guid` BETWEEN 42000000 AND 42001470;
 INSERT INTO `creature` (`guid`,`id`,`map`,`zoneId`,`areaId`,`spawnDifficulties`,`phaseUseFlags`,`PhaseId`,`PhaseGroup`,`terrainSwapMap`,`modelid`,`equipment_id`,`position_x`,`position_y`,`position_z`,`orientation`,`spawntimesecs`,`wander_distance`,`currentwaypoint`,`curHealthPct`,`MovementType`,`npcflag`,`unit_flags`,`unit_flags2`,`unit_flags3`,`ScriptName`,`StringId`,`VerifiedBuild`) VALUES

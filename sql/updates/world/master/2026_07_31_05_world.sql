@@ -7,11 +7,9 @@
 -- capped at 12) and spell_dk_blood_tap (active cast: consumes 5 Blood Charges to instantly
 -- ready a random fully-depleted rune) are bound to the same spell id (45529), matching the
 -- single combined tooltip describing both facets as one ability. See the in-code comments on
--- both classes: none of the four reference cores implement the 7.0.3-redesigned mechanic (all
--- four still carry the pre-7.0.3 "2 charges per damaging Death Coil/Frost Strike/Rune Strike
--- hit" version verbatim, confirmed stale via patch history), and none of them implement the
--- active cast/consume side at all - both were written fresh against the confirmed Legion
--- tooltip rather than ported.
+-- both classes: they implement the 7.0.3-redesigned mechanic, not the pre-7.0.3 "2 charges per
+-- damaging Death Coil/Frost Strike/Rune Strike hit" version (confirmed stale via patch history),
+-- and both were written fresh against the confirmed Legion tooltip.
 DELETE FROM `spell_script_names` WHERE `spell_id` = 45529 AND `ScriptName` IN ('spell_dk_blood_charge', 'spell_dk_blood_tap');
 INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 (45529, 'spell_dk_blood_charge'),

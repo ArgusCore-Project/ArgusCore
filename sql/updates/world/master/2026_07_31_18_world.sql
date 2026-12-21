@@ -1,6 +1,6 @@
 -- Demon Hunter/Havoc: Fel Barrage (211053/211052) and its Fel Mastery charge-builder passive
 -- (222703) were entirely non-functional - all 3 constants were declared but never referenced.
--- Confirmed via DestinyCore/AshamaneCore (identical implementations). See in-code comments on
+-- See in-code comments on
 -- spell_dh_fel_barrage/spell_dh_fel_barrage_damage/spell_dh_fel_barrage_proc for the API
 -- translations (no direct "current charge count" getter in ArgusCore's SpellHistory; the
 -- damage spell's charge-count payload is carried via GetSpellValue()->EffectBasePoints[1]

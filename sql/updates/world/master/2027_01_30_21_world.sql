@@ -6,19 +6,17 @@
 --
 -- Sources:
 --  Jace Darkweaver 100675 -> menu 19134, text 28003 (broadcast 103350 "Do not be deceived by your mortal eyes! The Legion
---     is already among us!"), option "Show me the proof." (broadcast 103351): creature_template.gossip_menu_id in the
---     AshamaneCore and DestinyCore 7.3.5 dumps, menu rows sniffed in build 27843; the menu is already in our data. The
---     summoned Jace 101858 has no gossip in any dump: he gets the same menu (he is the same Jace in the same quest), which
+--     is already among us!"), option "Show me the proof." (broadcast 103351): menu rows sniffed in build 27843; the
+--     menu is already in our data. The summoned Jace 101858 has no sniffed gossip: he gets the same menu (he is the same Jace in the same quest), which
 --     is our assumption.
 --  Duke Lankral 101441 -> menu 19169, text 28097 (broadcast 103822 "We did not start this war, but we will end it."),
---     option "I've changed my mind. Let me pick a different artifact." (broadcast 103823): TrinityCore master dump
---     (creature_template_gossip build 48676, menu / text / option build 27219); the DestinyCore 7.3.5 dump binds the same
---     menu 19169 to him. Both broadcast texts are in the 7.3.5 client.
---  Prince Farondis 89009: his text "Listen well, $n." (broadcast 93574) is npc_text 26279 (sniffed, build 22566, in all
---     three dumps and already in our data), part of the real Farondis menu 17377. The menu 1220530 itself stays: 17377
+--     option "I've changed my mind. Let me pick a different artifact." (broadcast 103823): sniffed data
+--     (creature_template_gossip build 48676, menu / text / option build 27219). Both broadcast texts are in the 7.3.5 client.
+--  Prince Farondis 89009: his text "Listen well, $n." (broadcast 93574) is npc_text 26279 (sniffed, build 22566, already in
+--     our data), part of the real Farondis menu 17377. The menu 1220530 itself stays: 17377
 --     is shared with Farondis 88115 and carries other options and conditions.
 --
--- That these are Legion (7.3.5 or earlier) data, independent of the reference cores: gossip menu and npc_text ids are
+-- That these are Legion (7.3.5 or earlier) data: gossip menu and npc_text ids are
 -- not client data and no website lists them, so the evidence is (a) all six broadcast texts (103350, 103351, 103822,
 -- 103823, 93574, 91808) are in our hotfixes.broadcast_text with VerifiedBuild 26365 (7.3.5), (b) npc_text 26279 is a 7.0.3
 -- sniff (22566), (c) the ids were allocated before Legion's release: npc_text 28098 and 28102 (above 28003 and 28097)
@@ -27,11 +25,11 @@
 -- Lankral is therefore dated by the id order and the 7.3.5 texts, not by a 7.x sniff of the rows.
 -- The conditions and the SmartAI gossip events move with the menus; nothing in C++ refers to these menu ids.
 --
--- Not replaced, no real data found (no menu for these creatures in the three dumps, and no broadcast_text with the
+-- Not replaced, no real data found (no sniffed menu for these creatures, and no broadcast_text with the
 -- wording): 1220701 / 1220702 (Marogh, Zubashi), 1519010 / 1519011 / 1519012 (Loramus, Gaardoun, Malevolence),
 -- 7334001 / 7334002 (Allari, Arev'naal), 7502001 (Kayn / Altruis: the option text 101848 is real, the menu id is not
--- known; DestinyCore's 20014 for Altruis is unsniffed), 1539001..1539004 (Slaghammer: real broadcast texts 104106..104112,
--- no menu or npc_text holds them in any dump).
+-- known), 1539001..1539004 (Slaghammer: real broadcast texts 104106..104112,
+-- no sniffed menu or npc_text holds them).
 --
 -- Rows: 1 npc_text added, 3 removed; 1 menu and 1 option added; 2 menus with 2 options removed; 3 creature bindings,
 -- 3 conditions and 2 SmartAI events re-keyed. Rolled-back dry run on the test database; not tested in game.

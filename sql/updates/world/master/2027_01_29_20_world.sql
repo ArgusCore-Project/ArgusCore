@@ -5,16 +5,16 @@
 -- dropped, so the NPC falls back to the default greeting and loses the options of that menu.
 --
 -- Source: data sniffed on 7.3.5 or earlier builds only.
---   * TrinityCore 4.3.4 TDB (TDB_full_world_434.22011): its npc_text still stores the text itself next to the
+--   * 4.3.4 sniffed world data: its npc_text still stores the text itself next to the
 --     BroadcastTextID. A row is taken only when every text slot of it is found, by BroadcastTextID and by exact text
 --     comparison, in our 7.3.5 hotfixes.broadcast_text (the text is therefore unchanged in 7.3.5).
---   * AshamaneCore / DestinyCore 7.3.5 dumps and DestinyCore sql/test (VerifiedBuild 25996 - 26365): 16330, 23141,
+--   * 7.3.5 sniffed data (VerifiedBuild 25996 - 26365): 16330, 23141,
 --     28414, 28419, 30445.
 --   * 2368 (menu 1964, Jangdor Swiftstrider 7854): the 4.3.4 text is "Welcome to Camp Mojache, brave $C. How may I
 --     assist you this day?"; 7.3.5 has the same sentence only as BroadcastText 4957 "Welcome to Stonemaul Hold, brave
 --     $c. ..." and the NPC stands in Stonemaul Hold since 4.0.3, so 4957 is used.
---   The reference cores' own rows for most of these ids are a placeholder (Probability0 = 1, BroadcastTextID0 = 4957,
---   VerifiedBuild -15211, "2018_05_01_02_world_More fixes.sql") and were NOT used.
+--   Placeholder rows for most of these ids (Probability0 = 1, BroadcastTextID0 = 4957, VerifiedBuild -15211) were
+--   NOT used.
 -- Rows: 27 inserted, 1 updated (11128 exists with all slots empty).
 -- Validation: every BroadcastTextID exists in hotfixes.broadcast_text of the test database; dry run in a rolled-back
 -- transaction.

@@ -2,9 +2,8 @@
 --
 -- Entries 311580 (Gnomish Mayhem Detector), 351981, 364426, 364428 - 364435, 364437 - 364439 (Chair), 367977 / 367978
 -- (Standing, Interior, Small 2 / 3 - Brewfest) and 376257 (Orb of Translocation), all with VerifiedBuild 0.
--- Check: gameobject ids grow with the patches. The highest template id of this database below these is 281339, and
--- neither AshamaneCore nor DestinyCore (7.3.5 dumps) has any of the 17 ids; the ids between 300000 and 1000000 those
--- dumps do have are their own custom blocks. This project's own custom templates start at 1107001 and are not touched.
+-- Check: gameobject ids grow with the patches. The highest template id of this database below these is 281339.
+-- This project's own custom templates start at 1107001 and are not touched.
 -- No source file, no smart script, condition, loot, quest relation, pool or spawn group refers to any of the 17.
 --
 -- Spawned: only 367977, 8 times (guid 500518, 500519, 500528, 500535, 500538, 500543, 500549, 500555, sniffed on build

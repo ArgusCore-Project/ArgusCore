@@ -6,15 +6,15 @@
 --   "Table `creature_template` lists creature (Entry: N) with disallowed `unit_flags` 32768, removing incorrect flag." (22)
 --   "SmartAIMgr::LoadSmartAIFromDB: Creature entry (N) is not using SmartAI, skipped loading." (12)
 --
--- 1. UNIT_NPC_FLAG_QUESTGIVER (2) is added to 16 friendly NPCs that start or end 7.3.5 quests. AshamaneCore and
---    DestinyCore both have the bit set for every one of them; all other npcflag bits are left as they are.
+-- 1. UNIT_NPC_FLAG_QUESTGIVER (2) is added to 16 friendly NPCs that start or end 7.3.5 quests.
+--    All other npcflag bits are left as they are.
 --    Deliberately not changed (15 lines stay): the hostile creatures 15273, 15294, 15298, 20870, 20885, 20886, 20912,
---    for which the relation row itself is the doubtful part, and 109854 / 126332, which have the flag in neither
---    reference.
+--    for which the relation row itself is the doubtful part, and 109854 / 126332, whose flag is not
+--    confirmed.
 -- 2. 0x8000 is UNIT_FLAG_CAN_SWIM, part of UNIT_FLAG_DISALLOWED: the core derives it from the movement data and strips
 --    it from the template at every start. Clearing it in the table changes nothing in game.
 -- 3. Eight creatures have waypoint-driven SmartAI rows (emote state / timed action list on waypoint reached) but an
---    empty AIName, so the loader dropped the scripts. They have no ScriptName here or in the references. Setting
+--    empty AIName, so the loader dropped the scripts. They have no ScriptName. Setting
 --    AIName turns those cosmetic scripts on - needs an in-game look.
 --    Not changed: 49869, which has C++ script npc_stormwind_infantry_northshire; its 15 per-spawn SmartAI rows stay
 --    unused (15 lines stay).

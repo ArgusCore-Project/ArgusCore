@@ -4,14 +4,14 @@ INSERT INTO `instance_template` (`map`, `parent`, `script`) VALUES (1008, 870, '
 -- ---- boss_stone_guard ----
 -- Mogu'shan Vaults: The Stone Guard
 
--- Creature scripts (the reference left the Cobalt Guardian unbound)
+-- Creature scripts (the Cobalt Guardian was unbound)
 UPDATE `creature_template` SET `ScriptName`='boss_stone_guard_controller' WHERE `entry`=60089;
 UPDATE `creature_template` SET `ScriptName`='boss_stone_guard_guardian' WHERE `entry` IN (59915, 60043, 60047, 60051);
 UPDATE `creature_template` SET `ScriptName`='npc_stone_guard_cobalt_mine' WHERE `entry`=65803;
 UPDATE `creature_template` SET `ScriptName`='npc_stone_guard_living_crystal' WHERE `entry` IN (60304, 60306, 60307, 60308);
 UPDATE `creature_template` SET `ScriptName`='npc_stone_guard_tiling_creature' WHERE `entry`=62026;
 
--- Spell scripts (also drop the reference core's names, which are not used here)
+-- Spell scripts (also drop the old script names, which are not used here)
 DELETE FROM `spell_script_names` WHERE (`spell_id`, `ScriptName`) IN (
 (115852, 'spell_petrification'),
 (116006, 'spell_petrification'),
@@ -57,7 +57,7 @@ INSERT INTO `npc_spellclick_spells` (`npc_entry`, `spell_id`, `cast_flags`, `use
 (60307, 116304, 3, 0),
 (60308, 116322, 3, 0);
 
--- Amethyst Pool (116235 creates areatrigger 465): sphere of 3.5 yards, the radius the reference script used
+-- Amethyst Pool (116235 creates areatrigger 465): sphere of 3.5 yards
 -- (the client has no shape data; calibrate in game). Custom template id = the spell id.
 DELETE FROM `areatrigger_template` WHERE `Id`=116235 AND `IsCustom`=1;
 INSERT INTO `areatrigger_template` (`Id`, `IsCustom`, `Flags`, `ActionSetId`, `ActionSetFlags`, `VerifiedBuild`) VALUES
@@ -75,7 +75,7 @@ UPDATE `creature_template` SET `ScriptName`='npc_feng_wildfire_spark' WHERE `ent
 UPDATE `creature_template` SET `ScriptName`='npc_feng_siphoning_shield' WHERE `entry`=60627;
 UPDATE `creature_template` SET `ScriptName`='npc_feng_soul_fragment' WHERE `entry`=60781;
 
--- Feng spell scripts (also clears the reference core's names for the same spells)
+-- Feng spell scripts (also clears the old script names of the same spells)
 DELETE FROM `spell_script_names` WHERE `spell_id` IN (115817, 116040, 116365, 116417, 116434, 116583, 116711, 116784, 116816, 116821, 118300, 118302, 118304, 118305, 118307, 118308, 118471, 118530, 132296, 132297, 132298) AND `ScriptName` IN ('spell_feng_nullification_barrier', 'spell_nullification_barrier', 'at_nullification_barrier', 'spell_feng_epicenter', 'spell_mogu_epicenter', 'spell_feng_arcane_velocity', 'spell_mogu_arcane_velocity', 'spell_feng_single_target', 'spell_feng_arcane_resonance', 'spell_mogu_arcane_resonance', 'spell_feng_wildfire_spark_explosion', 'spell_mogu_wildfire_spark', 'spell_draw_flame', 'spell_wildfire_spark', 'spell_feng_wildfire_infusion', 'spell_mogu_wildfire_infusion', 'spell_feng_wildfire_infusion_stacks', 'spell_wildfire_infusion_stacks', 'spell_feng_reversal', 'spell_mogu_inversion', 'spell_feng_spirit_bolt', 'spell_spirit_bolt');
 INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 (115817, 'spell_feng_nullification_barrier'),
@@ -116,7 +116,7 @@ UPDATE `creature_template` SET `ScriptName`='npc_garajal_severer_of_souls' WHERE
 UPDATE `creature_template` SET `ScriptName`='npc_garajal_player_mirror_image' WHERE `entry`=60266;
 UPDATE `creature_template` SET `ScriptName`='npc_garajal_spirit_totem_intro' WHERE `entry` IN (60512, 60513);
 
--- Spell scripts (also drop the reference core's names, which are not used here)
+-- Spell scripts (also drop the old script names, which are not used here)
 DELETE FROM `spell_script_names` WHERE (`spell_id`, `ScriptName`) IN (
 (118469, 'spell_final_destination'),
 (120715, 'spell_soul_back'),
@@ -164,7 +164,7 @@ UPDATE `creature_template` SET `ScriptName`='boss_spirit_kings' WHERE `entry` IN
 UPDATE `creature_template` SET `ScriptName`='npc_spirit_kings_pinning_arrow' WHERE `entry`=60958;
 UPDATE `creature_template` SET `ScriptName`='npc_spirit_kings_undying_shadow' WHERE `entry`=60731;
 
--- Spell scripts (reference names were generic: spell_massive_attacks, spell_volley, ...)
+-- Spell scripts (old names were generic: spell_massive_attacks, spell_volley, ...)
 DELETE FROM `spell_script_names` WHERE `spell_id` IN (117921, 118094, 118105, 118106, 118145, 117708, 117558) AND `ScriptName` IN
 ('spell_massive_attacks', 'spell_volley', 'spell_pinned_down', 'spell_maddening_shout', 'spell_coalescing_shadow',
  'spell_spirit_kings_massive_attacks', 'spell_spirit_kings_volley', 'spell_spirit_kings_pinned_down', 'spell_spirit_kings_maddening_shout',
@@ -233,7 +233,7 @@ UPDATE `creature_template` SET `ScriptName`='mob_woe_titan_spark' WHERE `entry`=
 UPDATE `creature_template` SET `ScriptName`='mob_ancient_mogu_machine' WHERE `entry`=60648;
 UPDATE `gameobject_template` SET `ScriptName`='go_ancient_control_console' WHERE `entry`=211584;
 
--- Will of the Emperor: drop the reference cores' bindings of spell scripts that were not ported (they only re-applied their own aura)
+-- Will of the Emperor: drop the old bindings of spell scripts that do not exist here (they only re-applied their own aura)
 DELETE FROM `spell_script_names` WHERE (`spell_id`, `ScriptName`) IN
 ((116550, 'spell_energizing_smash'), (116556, 'spell_energizing_visual'), (116605, 'spell_energized'), (116779, 'spell_titan_gas'),
 (116818, 'spell_magnetized_qin'), (116968, 'spell_arc_visual'), (117006, 'spell_devastating_arc'), (117195, 'spell_magnetized_jan'),

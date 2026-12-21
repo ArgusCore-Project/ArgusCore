@@ -17,7 +17,7 @@ UPDATE `creature` SET `spawntimesecs` = 604800 WHERE `guid` IN (6003702, 6003724
 UPDATE `creature_template_addon` SET `auras` = '202146' WHERE `entry` = 91784;
 UPDATE `creature_template_addon` SET `auras` = '' WHERE `entry` = 91797;
 
--- The Wrath of Azshara has no TDB spawn. Provisional spot: the Bubble object (guid 6002449)
+-- The Wrath of Azshara has no spawn in the base data. Provisional spot: the Bubble object (guid 6002449)
 -- at the island's centre; position and facing are a measured input (user's or a video read).
 DELETE FROM `creature` WHERE `guid` = 6005486;
 INSERT INTO `creature` (`guid`, `id`, `map`, `zoneId`, `areaId`, `spawnDifficulties`, `phaseUseFlags`, `PhaseId`, `PhaseGroup`, `terrainSwapMap`, `modelid`, `equipment_id`, `position_x`, `position_y`, `position_z`, `orientation`, `spawntimesecs`, `wander_distance`, `currentwaypoint`, `curHealthPct`, `MovementType`, `VerifiedBuild`) VALUES
@@ -48,7 +48,7 @@ UPDATE `creature_template_difficulty` SET `MinLevel` = 112, `MaxLevel` = 112
  WHERE `DifficultyID` = 0 AND `Entry` = 97844;
 
 -- Rule L5, faction 16: the five bosses, the 30 spawned Enemy Forces entries of scenario 1169
--- that TDB has at 35 (97170 is already 16), and the five adds boss spells summon.
+-- that the base data has at 35 (97170 is already 16), and the five adds boss spells summon.
 -- Stalker factions are decided by each boss task.
 UPDATE `creature_template` SET `faction` = 16 WHERE `entry` IN
 (91784, 91789, 91797, 91808, 96028,

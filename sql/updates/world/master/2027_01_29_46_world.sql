@@ -3,8 +3,8 @@
 -- Startup errors removed (13 lines):
 --   "Creature (Entry: N) does not have any existing display id in creature_template_model."
 --
--- Source: AshamaneCore and DestinyCore creature_template.modelid1 = 14732 for all thirteen entries (modelid2-4 are 0 in
--- both). Display 14732 is in CreatureDisplayInfo.db2 7.3.5.26972 and is the display the existing Saurfang templates
+-- 7.3.5 creature_template.modelid1 = 14732 for all thirteen entries (modelid2-4 are 0).
+-- Display 14732 is in CreatureDisplayInfo.db2 7.3.5.26972 and is the display the existing Saurfang templates
 -- use. Only templates that have no model row get one. One of the thirteen (73716) is spawned.
 --
 -- Rows: 13 inserted. Validated with a rolled back dry run on the test database.

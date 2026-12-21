@@ -37,7 +37,7 @@ ObjectData const creatureData[] =
 // All doors are spawned closed. Several rows for one door must all allow it to open.
 DoorData const doorData[] =
 {
-    // Antechamber, in front of the Oratorium: shut only while Zor'lok fights (as in the reference)
+    // Antechamber, in front of the Oratorium: shut only while Zor'lok fights
     { GOB_ANTECHAMBER_DOOR_ENTRANCE,    DATA_ZORLOK,    EncounterDoorBehavior::OpenWhenNotInProgress    },
     { GOB_ANTECHAMBER_DOOR_EXIT,        DATA_ZORLOK,    EncounterDoorBehavior::OpenWhenNotInProgress    },
     // Oratorium of the Voice (Zor'lok)

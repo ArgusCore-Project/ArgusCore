@@ -1,17 +1,17 @@
 -- Legion raids (Emerald Nightmare, Nighthold, Tomb of Sargeras, Antorus; factions also for Trial of Valor):
 -- creature levels, per-difficulty health and hostile factions.
 --
--- The raid creature data came from TrinityCore master without the parts that 7.3.5 stores differently:
+-- The raid creature data lacked the parts that 7.3.5 stores differently:
 --   * level: left at the default of 1, or at a flat 110 where it is really 111 - 113
 --   * health: one DifficultyID 0 row for all four raid difficulties
 --   * faction: left at the friendly default 35 for creatures that are hostile
 --
 -- Sources:
---   level and faction:  LegionCore (uWoW 7.3.5) creature_template
---   HealthModifier:     TrinityCore master creature_template_difficulty (sniffed) where it has the row,
---                       otherwise LegionCore creature_difficulty_stat
--- Covers every creature spawned in one of these raids here or in LegionCore. A level is only changed when ours
--- was 1 (or 110 against 111 - 113 in LegionCore); creatures with level scaling are left alone. Existing rows
+--   level and faction:  7.3.5 creature_template data
+--   HealthModifier:     sniffed creature_template_difficulty data where it has the row,
+--                       otherwise 7.3.5 per-difficulty creature stat data
+-- Covers every creature spawned in one of these raids. A level is only changed when ours
+-- was 1 (or 110 against 111 - 113 in the source data); creatures with level scaling are left alone. Existing rows
 -- for the difficulties 14 - 17 are not touched.
 
 UPDATE `creature_template_difficulty` SET `MinLevel` = 100, `MaxLevel` = 100 WHERE `LevelScalingMin` = 0 AND `Entry` IN (11822);

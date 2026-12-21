@@ -10,7 +10,7 @@ Modernize an old Legion-based TrinityCore source into a modern, stable, maintain
 - Modernize the codebase slowly
 - Upgrade dependencies safely
 - Improve maintainability
-- Add modular architecture similar to AzerothCore
+- Add a modular architecture
 - Improve threading and map handling carefully
 - Keep gameplay behavior identical
 - **NEVER** break core mechanics, gameplay logic, combat, movement, networking, or scripting behavior
@@ -299,7 +299,7 @@ reading the code and removes the implicit "these are second-class citizens" sign
 
 ### Database Update Layering
 
-Introduce AzerothCore-style update layers so modules, pending changes, and server-local overrides each have their own tracked directory and state. All four databases (world, auth, characters, hotfixes) are covered.
+Introduce update layers so modules, pending changes, and server-local overrides each have their own tracked directory and state. All four databases (world, auth, characters, hotfixes) are covered.
 
 **Update layers:**
 
@@ -343,7 +343,7 @@ modules/mod-myfeature/
 
 ### First Modular Targets (future)
 
-- [x] Move `world_solo_lfg.cpp` into `modules/mod-solo-lfg/` and `modules/mod-solocraft/` — merged AzerothCore mod-solocraft feature set (per-dungeon tables Classic→Legion, class balance, XP balancing, group offset balancing) with ArgusCore TrinityCore API; old core file deleted
+- [x] Move `world_solo_lfg.cpp` into `modules/mod-solo-lfg/` and `modules/mod-solocraft/` — merged the mod-solocraft feature set (per-dungeon tables Classic→Legion, class balance, XP balancing, group offset balancing) with ArgusCore TrinityCore API; old core file deleted
 - [ ] Custom commands module
 - [ ] QoL systems module
 
@@ -557,39 +557,35 @@ NPCs regenerate resources, conserve energy, build rage on hits, and adjust abili
 
 ## Phase 12 — Class Spell Restoration
 
-**Goals:** Port Legion-era spell scripts from `logs/LegionCore-7.3.5-merged` into ArgusCore one spell at a time. Each spell is verified in-game before the next begins.
+**Goals:** Implement the missing Legion-era spell scripts in ArgusCore one spell at a time. Each spell is verified in-game before the next begins.
 
 ### Why
 
-ArgusCore's `src/server/scripts/Spells/` has post-Legion (BfA/Shadowlands) implementations for several classes, but is missing a large body of 7.3.5-era implementations that existed in original Legion-era codebases. LegionCore contains those original scripts. Porting them restores correct Legion behavior for spells that currently do nothing or behave incorrectly.
+ArgusCore's `src/server/scripts/Spells/` has post-Legion (BfA/Shadowlands) implementations for several classes, but is missing a large body of 7.3.5-era implementations. Implementing them restores correct Legion behavior for spells that currently do nothing or behave incorrectly.
 
-### Source Reference
-
-All source scripts are in:
-`C:\Users\Administrator\Documents\GitHub\ArgusCore\logs\LegionCore-7.3.5-merged\src\server\scripts\Spells\`
+### Files
 
 Target files are in:
 `C:\Users\Administrator\Documents\GitHub\ArgusCore\src\server\scripts\Spells\`
 
 ### Rules
 
-- Port **one struct at a time** — compile and test before moving to the next
-- Do NOT copy blindly — read what the script does and confirm it matches 7.3.5 spell IDs in the DBC
+- Implement **one struct at a time** — compile and test before moving to the next
+- Confirm every spell ID against the 7.3.5 client data
 - If ArgusCore already has a newer (more complete) implementation of the same spell, skip it
-- Keep LegionCore comments intact where they explain a design decision
-- Priest and Shaman are skipped — ArgusCore already has more complete implementations than LegionCore
+- Priest and Shaman are skipped — ArgusCore already has complete implementations
 
 ### Commit format
 
 ```
-feat(scripts/spell): port spell_monk_chi_wave from LegionCore
+feat(scripts/spell): implement spell_monk_chi_wave
 ```
 
 ---
 
 ### Death Knight (36 missing)
 
-Source: `spell_dk.cpp` (LegionCore) → `spell_dk.cpp` (ArgusCore)
+File: `spell_dk.cpp`
 
 - [x] `spell_dk_marrowrend` — covered by `spell_dk_apply_bone_shield` (ArgusCore already has better version)
 - [x] `spell_dk_bone_shield` — ported 2026-05-25 (no proc-delay timer; OnEffectUpdate not available in ArgusCore)
@@ -604,8 +600,8 @@ Source: `spell_dk.cpp` (LegionCore) → `spell_dk.cpp` (ArgusCore)
 - [x] `spell_dk_scourge_strike` — already in ArgusCore
 - [x] `spell_dk_scourge_strike_trigger` — already in ArgusCore
 - [x] `spell_dk_frost_strike` — ported 2026-05-25 (Shattering Strikes bonus)
-- [ ] `spell_dk_glacial_advance` — **blocked**: requires `ClearSpellTargets` / `AddDelayedEvent` (LegionCore custom APIs)
-- [ ] `spell_dk_glacial_advance_damage` — **blocked**: requires `ExistSpellTarget` / `AddSpellTargets` (LegionCore custom APIs)
+- [ ] `spell_dk_glacial_advance` — **blocked**: requires `ClearSpellTargets` / `AddDelayedEvent` (custom APIs)
+- [ ] `spell_dk_glacial_advance_damage` — **blocked**: requires `ExistSpellTarget` / `AddSpellTargets` (custom APIs)
 - [x] `spell_dk_pillar_of_frost` — ported 2026-05-25 (MECHANIC_INCAPACITATE immunity)
 - [x] `spell_dk_will_of_the_necropolis` — ported 2026-05-25
 - [x] `spell_dk_purgatory` — ported 2026-05-25
@@ -632,7 +628,7 @@ Source: `spell_dk.cpp` (LegionCore) → `spell_dk.cpp` (ArgusCore)
 
 ### Monk (30 missing)
 
-Source: `spell_monk.cpp` (LegionCore) → `spell_monk.cpp` (ArgusCore)
+File: `spell_monk.cpp`
 
 - [ ] `spell_monk_enveloping_mist`
 - [ ] `spell_monk_guard`
@@ -669,14 +665,14 @@ Source: `spell_monk.cpp` (LegionCore) → `spell_monk.cpp` (ArgusCore)
 
 ### Demon Hunter
 
-Source: `spell_dh.cpp` (LegionCore) → `spell_dh.cpp` (ArgusCore)
+File: `spell_dh.cpp`
 
 - [x] `spell_dh_metamorphosis_main` — covered by `spell_dh_chaotic_transformation` + `spell_dh_demonic` in ArgusCore
 - [x] `spell_dh_metamorphosis` (200166 impact) — ported 2026-05-25 as `spell_dh_metamorphosis_impact`
 - [x] `spell_dh_blade_dance` — ArgusCore has a more complete version
 - [x] `spell_dh_fel_rush_main` — ArgusCore has a more complete version
 - [x] `spell_dh_fel_rush` (192611 Loramus talent) — artifact-only, not relevant in 7.3.5 fresh realm
-- [ ] `spell_dh_soul_cleave` — blocked: requires `GetAreaObjectList` (LegionCore custom API)
+- [ ] `spell_dh_soul_cleave` — blocked: requires `GetAreaObjectList` (custom API)
 - [ ] `spell_dh_soul_cleave_damage` — blocked: same as above
 - [x] `spell_dh_shatter_soul` — ported 2026-05-25
 - [ ] `spell_dh_spirit_bomb` — blocked: requires `GetAreaObjectList`
@@ -691,9 +687,9 @@ Source: `spell_dh.cpp` (LegionCore) → `spell_dh.cpp` (ArgusCore)
 - [x] `spell_dh_darkness` — ArgusCore has a more complete version
 - [ ] `spell_dh_empower_wards` — deferred: complex accumulator mechanic (218910/218713/218561 chain)
 - [x] `spell_dh_reverse_magic` — ported 2026-05-25
-- [ ] `spell_dh_nether_bond` — blocked: requires `GetAura()->GetRndEffectTarget()` (LegionCore custom API)
+- [ ] `spell_dh_nether_bond` — blocked: requires `GetAura()->GetRndEffectTarget()` (custom API)
 - [ ] `spell_dh_nether_bond_dummy` — blocked: same as above
-- [ ] `spell_dh_illidans_grasp_throw` — blocked: requires `m_whoHasMyAuras` (LegionCore custom API)
+- [ ] `spell_dh_illidans_grasp_throw` — blocked: requires `m_whoHasMyAuras` (custom API)
 - [ ] `spell_dh_illidans_grasp_visual` — blocked: same as above
 - [x] `spell_dh_eye_of_leotheras` — ported 2026-05-25
 - [x] `spell_dh_mana_break` — ported 2026-05-25
@@ -707,7 +703,7 @@ Source: `spell_dh.cpp` (LegionCore) → `spell_dh.cpp` (ArgusCore)
 
 ### Paladin (24 missing)
 
-Source: `spell_paladin.cpp` (LegionCore) → `spell_paladin.cpp` (ArgusCore)
+File: `spell_paladin.cpp`
 
 - [ ] `spell_pal_shield_of_the_righteous`
 - [ ] `spell_pal_divine_storm`
@@ -738,7 +734,7 @@ Source: `spell_paladin.cpp` (LegionCore) → `spell_paladin.cpp` (ArgusCore)
 
 ### Warlock (16 missing)
 
-Source: `spell_warlock.cpp` (LegionCore) → `spell_warlock.cpp` (ArgusCore)
+File: `spell_warlock.cpp`
 
 - [ ] `spell_warl_corruption`
 - [ ] `spell_warl_unstable_affliction`
@@ -761,7 +757,7 @@ Source: `spell_warlock.cpp` (LegionCore) → `spell_warlock.cpp` (ArgusCore)
 
 ### Hunter (15 missing)
 
-Source: `spell_hunter.cpp` (LegionCore) → `spell_hunter.cpp` (ArgusCore)
+File: `spell_hunter.cpp`
 
 - [ ] `spell_hun_kill_command`
 - [ ] `spell_hun_dire_beast`
@@ -783,7 +779,7 @@ Source: `spell_hunter.cpp` (LegionCore) → `spell_hunter.cpp` (ArgusCore)
 
 ### Warrior (12 missing)
 
-Source: `spell_warrior.cpp` (LegionCore) → `spell_warrior.cpp` (ArgusCore)
+File: `spell_warrior.cpp`
 
 - [ ] `spell_warr_execute`
 - [ ] `spell_warr_bloodthirst`
@@ -802,7 +798,7 @@ Source: `spell_warrior.cpp` (LegionCore) → `spell_warrior.cpp` (ArgusCore)
 
 ### Druid (12 missing)
 
-Source: `spell_druid.cpp` (LegionCore) → `spell_druid.cpp` (ArgusCore)
+File: `spell_druid.cpp`
 
 - [ ] `spell_dru_rip`
 - [ ] `spell_dru_rake`
@@ -821,7 +817,7 @@ Source: `spell_druid.cpp` (LegionCore) → `spell_druid.cpp` (ArgusCore)
 
 ### Mage (8 missing)
 
-Source: `spell_mage.cpp` (LegionCore) → `spell_mage.cpp` (ArgusCore)
+File: `spell_mage.cpp`
 
 - [ ] `spell_mage_cauterize`
 - [ ] `spell_mage_arcane_barrage`
@@ -836,7 +832,7 @@ Source: `spell_mage.cpp` (LegionCore) → `spell_mage.cpp` (ArgusCore)
 
 ### Rogue (1 missing)
 
-Source: `spell_rogue.cpp` (LegionCore) → `spell_rogue.cpp` (ArgusCore)
+File: `spell_rogue.cpp`
 
 - [ ] `spell_rog_shadowy_duel_main`
 

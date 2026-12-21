@@ -5,21 +5,21 @@
 -- 1519002) and invented looks, although the real objects exist.
 --
 -- Sources:
---  245004 Felblood Altar (type 47 artifact forge): template and spawn sniffed in build 22810 (AshamaneCore and DestinyCore
---         world dumps, gameobject guid 20372813 on map 1107, template addon flags 270336); the name is missing there and
---         comes from the TrinityCore master dump (build 46924, same data). The spawn moves to the sniffed place.
---  245924 Tome of Blighted Implements (type 3 chest, personal loot 64011): TrinityCore master dump, build 32305 (8.2.5);
---         the 7.3.5 dumps know the entry by name only. Open text 19676 is "Collecting" in broadcast_text. No spawn was
+--  245004 Felblood Altar (type 47 artifact forge): template and spawn sniffed in build 22810 (gameobject
+--         guid 20372813 on map 1107, template addon flags 270336); the name is missing there and
+--         comes from a later sniff (build 46924, same data). The spawn moves to the sniffed place.
+--  245924 Tome of Blighted Implements (type 3 chest, personal loot 64011): sniffed in build 32305 (8.2.5);
+--         the 7.3.5 data knows the entry by name only. Open text 19676 is "Collecting" in broadcast_text. No spawn was
 --         sniffed: ours stays where it was placed. Loot 64011 is the retail loot id; its content (item 132512, the
 --         quest's Tome) is what our stand-in dropped, the chance is not sniffed. The template addon flag 16 (not
 --         selectable) is ours: the scenario script lifts it when Nelach falls.
---  251699 Portal to Tol Barad (type 10 goober casting 218595 Teleport: Tol Barad as the player): TrinityCore master dump,
---         build 32305 (8.2.5); the 7.3.5 dumps know the entry by name only. No spawn was sniffed: ours stays.
+--  251699 Portal to Tol Barad (type 10 goober casting 218595 Teleport: Tol Barad as the player): sniffed in
+--         build 32305 (8.2.5); the 7.3.5 data knows the entry by name only. No spawn was sniffed: ours stays.
 --  250891 / 250892 Training Troops (type 45, shipment containers 137 / 138): the templates are already in our data
---         (build 22566). 250892 has a sniffed spawn (build 22810, guid 20375067 in both 7.3.5 dumps), which is used;
+--         (build 22566). 250892 has a sniffed spawn (build 22810, guid 20375067), which is used;
 --         250891 has none, ours stays where it was placed.
 --
--- That these are Legion (7.3.5 or earlier) content, independent of the reference cores:
+-- That these are Legion (7.3.5 or earlier) content:
 --  245004: the row itself is a 7.1 sniff (VerifiedBuild 22810); warcraft.wiki.gg "Felblood Altar" (the warlocks' artifact
 --          forge in Dreadscar Rift): "Patch 7.0.3 (2016-07-19): Added."
 --  250891 / 250892: our own base rows are 7.0.3 sniffs (VerifiedBuild 22566), the spawn a 7.1 sniff (22810).

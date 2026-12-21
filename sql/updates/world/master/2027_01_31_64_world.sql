@@ -1,22 +1,22 @@
 -- creature_trainer: profession trainers of Dalaran (Broken Isles) and the Legion zones - 42 templates.
 --
 -- What was wrong: these trainer templates (entries 88000-133934) have no `creature_trainer` row, so they teach nothing.
--- Source and conversion: AshamaneCore / DestinyCore keep these NPCs in the old `npc_trainer` layout (one spell row per
--- creature, or a negative SpellID pointing at a shared list); both dumps hold identical lists for every entry below.
+-- Source and conversion: the 7.3.5 data has these NPCs in the old `npc_trainer` layout (one spell row per
+-- creature, or a negative SpellID pointing at a shared list).
 -- Our layout is trainer / trainer_spell / creature_trainer (ObjectMgr::LoadTrainers, LoadCreatureTrainers). No spell row
 -- is imported: each creature is bound to the EXISTING trainer id (rows of the base dump, sniffed at 7.x builds) whose
--- holders in our data carry exactly the same reference list - e.g. the list of Alard Schmied 92183 is the list of the
+-- holders in our data carry exactly the same source list - e.g. the list of Alard Schmied 92183 is the list of the
 -- 16 older blacksmithing trainers that are bound to trainer 27 here. Inscription 786 and enchanting 125 have no such
--- twin and are bound by spell overlap (0.89 / 0.85) with the TrinityCore master dump naming the same trainer id.
+-- twin and are bound by spell overlap (0.89 / 0.85) with later-build sniff data naming the same trainer id.
 -- Row layout follows the existing rows for a trainer without a gossip menu: (CreatureID, TrainerID, MenuID 0, OptionID 0).
--- Evidence independent of the two cores: the profession is named by 40 templates' own sniffed subname ("Blacksmithing
+-- Evidence independent of the source: the profession is named by 40 templates' own sniffed subname ("Blacksmithing
 -- Trainer", "Master Herbalist", ...) and for 2 by the NPC's page on warcraft.wiki.gg; the trainer ids and their spell
 -- lists are our own 7.x-sniffed rows.
--- UNIT_NPC_FLAG_TRAINER (16) / UNIT_NPC_FLAG_TRAINER_PROFESSION (64) are OR-ed in where the template lacks them and both
--- references have them.
+-- UNIT_NPC_FLAG_TRAINER (16) / UNIT_NPC_FLAG_TRAINER_PROFESSION (64) are OR-ed in where the template lacks them and the
+-- source has them.
 -- Left out (see the import report): mining (93189, 93691: best match trainer 91 overlaps only 0.64), archaeology 93538,
--- fishing 108825 and first aid 133xxx (reference rows are from a build after 26972 or disagree with each other),
--- portal trainers 88254 / 88255 / 96786, engineering 92194 (no list in the references).
+-- fishing 108825 and first aid 133xxx (source rows are from a build after 26972 or disagree with each other),
+-- portal trainers 88254 / 88255 / 96786, engineering 92194 (no list in the source).
 -- Validated: every trainer id exists here with spells; every creature template exists; rolled-back dry run.
 
 UPDATE `creature_template` SET `npcflag`=`npcflag`|16 WHERE `entry` IN (93520,93522,93527,93531,98222,98223,98224,98931,100538);

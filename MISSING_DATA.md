@@ -922,7 +922,7 @@ Fishing schools (pools) also need loot: Black Barracuda School, Cursed Queenfish
 
 ## 8. Creatures left out of the Broken Isles
 
-### Hand-placed in one reference core only (19 open)
+### Hand-placed, not sniffed (19 open)
 
 Includes world bosses. **Was this NPC in the open world in Legion? Where (zone, coordinates from the map)?**
 

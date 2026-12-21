@@ -10,7 +10,7 @@
 -- those bindings so the database no longer references ScriptNames that no
 -- longer exist in the compiled binary. Two (the AreaTriggerAI classes) were
 -- never bound in this repo's SQL at all - included here defensively in case
--- they're bound elsewhere (e.g. a base TDB dump); harmless no-op otherwise.
+-- they're bound elsewhere (e.g. the base world dump); harmless no-op otherwise.
 
 DELETE FROM `spell_script_names` WHERE `ScriptName` IN (
     'spell_dh_army_unto_oneself', 'spell_dh_calcified_spikes_periodic', 'spell_dh_chaos_theory',

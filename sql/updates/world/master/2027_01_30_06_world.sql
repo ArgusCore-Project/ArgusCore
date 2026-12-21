@@ -1,8 +1,8 @@
 -- Gossip of later expansions: Innkeeper Brianna's menu and an orphaned option.
 --
 -- 1. Innkeeper Brianna (6727, Redridge) was bound to gossip menu 23691, a menu id sniffed on build 45745; the highest
---    7.3.5-sniffed menu id of this database is 22203 and neither AshamaneCore nor DestinyCore has menu 23691. Both
---    7.3.5 references give her gossip_menu_id 342. Menu 342 is here already with the same npc_text (820) and the same
+--    7.3.5-sniffed menu id of this database is 22203 and 7.3.5 data has no menu 23691; it gives her
+--    gossip_menu_id 342. Menu 342 is here already with the same npc_text (820) and the same
 --    two options (0 "Make this inn your home." binder, 1 "Let me browse your goods." vendor, broadcast texts 2822 /
 --    2823), so she keeps exactly the same dialogue. She is rebound to 342, then menu 23691 and its options go.
 --    npc_text 820 is used by menus 341, 342 and 1291 and stays.

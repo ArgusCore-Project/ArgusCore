@@ -89,7 +89,7 @@ INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry
 (13, 1, 143309, 0, 0, 31, 0, 3, 71550, 0, 0, 0, 0, '', 'Immerseus - Swirl - Swirl Target');
 
 -- Area triggers 1016 (Seeping Sha), 1017 (Sha Splash), 1018 (Swirl beam) and 1024 (ground Swirl) need
--- areatrigger_create_properties rows (AreaTriggerId and shape) that no 7.3.5 dump provides. Once they exist, bind
+-- areatrigger_create_properties rows (AreaTriggerId and shape) that no 7.3.5 data provides. Once they exist, bind
 -- at_immerseus_seeping_sha, at_immerseus_sha_splash, at_immerseus_swirl_target and at_immerseus_swirl in their ScriptName.
 
 -- ============================================================
@@ -155,7 +155,7 @@ DELETE FROM `spell_custom_attr` WHERE `entry`=143962;
 INSERT INTO `spell_custom_attr` (`entry`, `attributes`) VALUES
 (143962, 8);
 
--- No creature_text: neither 7.3.5 dump (DestinyCore, AshamaneCore) nor SkyFire 5.4.8 has rows for 71475/71479/71480,
+-- No creature_text: no data has rows for 71475/71479/71480,
 -- and the local BroadcastText extract does not contain the encounter lines, so the Talk() groups stay unbound.
 -- No areatrigger_create_properties for 1013 (Noxious Poison), 1032 (Dark Meditation) or 1053 (Defiled Ground):
 -- no source has their shape/size, so at_he_softfoot_noxious_poison, at_sun_tenderheart_dark_meditation and
@@ -225,9 +225,9 @@ INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry
 (13, 3, 147082, 0, 0, 32, 0, 16, 0, 0, '', 0, 'Manifestation of Corruption - Burst of Anger - only players'),
 (13, 3, 145073, 0, 0, 32, 0, 16, 0, 0, '', 0, 'Residual Corruption - Residual Corruption - only players');
 
--- No creature_text: neither 7.3.5 dump (nor the 5.4.8 data) has Norushen's lines (groups 0, 1, 2, 8, 9 are used by the script).
+-- No creature_text: no data has Norushen's lines (groups 0, 1, 2, 8, 9 are used by the script).
 -- No areatrigger_create_properties: the server-side area triggers 1080 (144479), 1106 (145064) and 1107 (145074) are in no
--- dump, so at_norushen_expel_corruption, at_norushen_expel_corruption_amalgam and at_norushen_residual_corruption stay unbound.
+-- 7.3.5 data, so at_norushen_expel_corruption, at_norushen_expel_corruption_amalgam and at_norushen_residual_corruption stay unbound.
 
 -- ============================================================
 -- Siege of Orgrimmar: Sha of Pride (boss_sha_of_pride.cpp)
@@ -317,8 +317,8 @@ INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry
 (13, 1, 149209, 0, 0, 31, 0, 4, 0, 0, 0, 0, 0, '', 'Corrupted Touch damage - players'),
 (13, 1, 144854, 0, 0, 31, 0, 4, 0, 0, 0, 0, 0, '', 'Final Gift - players');
 
--- Corrupted Prison teleports the prisoner into its prison (effect 0, TARGET_DEST_DB). No dump has these rows: the
--- positions are the prison centres used by the reference script for the Shadow Prison trigger.
+-- Corrupted Prison teleports the prisoner into its prison (effect 0, TARGET_DEST_DB). No data has these rows: the
+-- positions are the prison centres of the Shadow Prison trigger.
 DELETE FROM `spell_target_position` WHERE `ID` IN (144574, 144636, 144683, 144684) AND `EffectIndex`=0;
 INSERT INTO `spell_target_position` (`ID`, `EffectIndex`, `OrderIndex`, `MapID`, `PositionX`, `PositionY`, `PositionZ`, `Orientation`, `VerifiedBuild`) VALUES
 (144574, 0, 0, 1136, 764.30, 1137.92, 356.08, 4.17, 0),

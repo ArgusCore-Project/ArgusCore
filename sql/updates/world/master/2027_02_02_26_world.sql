@@ -7,8 +7,8 @@
 -- hot rod could be driven before the story gets to it.
 --
 -- RECONSTRUCTED from the quest's own text, not sniffed: it is offered while the player has no keys (bags or
--- bank) and has at least accepted "Rolling with my Homies". AshamaneCore gates it on "Megs in Marketing" (28349)
--- being rewarded instead, which still hands out a second set of keys next to the first.
+-- bank) and has at least accepted "Rolling with my Homies". Gating it on "Megs in Marketing" (28349)
+-- being rewarded instead would still hand out a second set of keys next to the first.
 DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId` = 19 AND `SourceGroup` = 0 AND `SourceEntry` = 28607;
 INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry`, `SourceId`, `ElseGroup`, `ConditionTypeOrReference`, `ConditionTarget`, `ConditionValue1`, `ConditionValue2`, `ConditionValue3`, `ConditionStringValue1`, `NegativeCondition`, `ErrorType`, `ErrorTextId`, `ScriptName`, `Comment`) VALUES
 (19, 0, 28607, 0, 0, 47, 0, 14071, 74, 0, '', 0, 0, 0, '', 'Quest The Keys to the Hot Rod (28607): Rolling with my Homies (14071) is in progress, complete or rewarded'),
@@ -21,7 +21,7 @@ INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry
 -- the bottom of the sea. From here on Sassy drives (she summons the hot rod of the ride to the docks, row 17).
 --
 -- RECONSTRUCTED: that the keys go when the quest is taken is this spell's name and reagent read together with
--- Sassy's script, not a sniff. No reference core casts the spell at all.
+-- Sassy's script, not a sniff.
 DELETE FROM `smart_scripts` WHERE `entryorguid` = 34668 AND `source_type` = 0 AND `id` = 18;
 -- Cast flags: triggered (2) with only "ignore mounted or on vehicle" (0x2000), so it also works from the seat of the
 -- hot rod and still takes the reagent (the full triggered mask would ignore reagents and leave the keys).
@@ -53,8 +53,7 @@ UPDATE `smart_scripts` SET `action_param2` = 2, `action_param3` = 8192 WHERE `so
 -- 1) The detection while the quest is in progress, anywhere on Kezan.
 -- 2) Clicking the parked shredder casts the summon 70015, which puts the player's own shredder (37179) where the
 --    parked one stands and seats the player, while the quest is in progress.
--- RECONSTRUCTED: neither the spell_area row nor the spell click is sniffed. AshamaneCore gives the detection from its
--- script when the player leaves the shredder and has no click.
+-- RECONSTRUCTED: neither the spell_area row nor the spell click is sniffed.
 DELETE FROM `spell_area` WHERE `spell` = 90161 AND `area` = 4737;
 INSERT INTO `spell_area` (`spell`, `area`, `quest_start`, `quest_end`, `aura_spell`, `racemask`, `gender`, `flags`, `quest_start_status`, `quest_end_status`) VALUES
 (90161, 4737, 24502, 0, 0, 0, 2, 3, 8, 11);
@@ -93,8 +92,8 @@ UPDATE `quest_template_addon` SET `PrevQuestID` = 0 WHERE `ID` = 14115;
 --     "Life of the Party", stands in 378 and 380 but not in 379, so it could not be handed in.
 -- The spawns say how it is meant: the party is added on top of chapter 1, and chapter 1 ends when "Life of the
 -- Party" is rewarded, which is exactly when phase 380 begins (Sassy's next spawn, same spot).
--- RECONSTRUCTED from where the spawns are (sniffed, TrinityCore master has the same) and what the chain needs; the
--- conditions themselves are not sniffed. TrinityCore master has the rules replaced here.
+-- RECONSTRUCTED from where the spawns are (sniffed) and what the chain needs; the
+-- conditions themselves are not sniffed.
 DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId` = 26 AND `SourceGroup` IN (378, 379) AND `SourceEntry` = 4737;
 INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry`, `SourceId`, `ElseGroup`, `ConditionTypeOrReference`, `ConditionTarget`, `ConditionValue1`, `ConditionValue2`, `ConditionValue3`, `ConditionStringValue1`, `NegativeCondition`, `ErrorType`, `ErrorTextId`, `ScriptName`, `Comment`) VALUES
 (26, 378, 4737, 0, 0, 8, 0, 14113, 0, 0, '', 1, 0, 0, '', 'Apply Phase 378 if Life of the Party (14113, Candy''s line) is not rewarded'),
@@ -110,7 +109,6 @@ INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry
 -- Macaroons?!", until the four heist quests are done). She stands at the same spot in 382 (spawn 252777) and in 384
 -- (253293), and nowhere in 383: the quest could be neither taken nor handed in, and chapter 7 needs it.
 -- RECONSTRUCTED: a copy of her chapter 5 spawn for chapter 6, not a sniffed spawn (VerifiedBuild -1).
--- TrinityCore master has the same gap.
 DELETE FROM `creature` WHERE `guid` = 1520010;
 INSERT INTO `creature` (`guid`, `id`, `map`, `zoneId`, `areaId`, `spawnDifficulties`, `phaseUseFlags`, `PhaseId`, `PhaseGroup`, `terrainSwapMap`, `modelid`, `equipment_id`, `position_x`, `position_y`, `position_z`, `orientation`, `spawntimesecs`, `wander_distance`, `currentwaypoint`, `curHealthPct`, `MovementType`, `npcflag`, `unit_flags`, `unit_flags2`, `unit_flags3`, `ScriptName`, `StringId`, `VerifiedBuild`)
 SELECT 1520010, `id`, `map`, `zoneId`, `areaId`, `spawnDifficulties`, `phaseUseFlags`, 383, 0, `terrainSwapMap`, `modelid`, `equipment_id`, `position_x`, `position_y`, `position_z`, `orientation`, `spawntimesecs`, `wander_distance`, `currentwaypoint`, `curHealthPct`, `MovementType`, `npcflag`, `unit_flags`, `unit_flags2`, `unit_flags3`, `ScriptName`, `StringId`, -1
@@ -131,13 +129,13 @@ INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 
 -- "Fourth and Goal": the Fourth And Goal Target (37203) is the invisible stalker model (31295) carrying the red
 -- "Cat's Mark" of 70086. Its second display, 31296, is the placeholder model and was picked half of the time, which
--- hid the mark. TDB (sniffed, build 69497) gives 31296 probability 0.
+-- hid the mark. Sniffed data (build 69497) gives 31296 probability 0.
 UPDATE `creature_template_model` SET `Probability` = 0 WHERE `CreatureID` = 37203 AND `CreatureDisplayID` = 31296;
 
 -- "Fourth and Goal": Deathwing (48572) takes the phase of the player who summoned him (npc_kezan_fourth_and_goal_deathwing)
 UPDATE `creature_template` SET `ScriptName` = 'npc_kezan_fourth_and_goal_deathwing' WHERE `entry` = 48572;
 
--- "Fourth and Goal": Summon Deathwing (66322) appears at the ELM General Purpose Bunny (37490) above the pitch. TDB has that
+-- "Fourth and Goal": Summon Deathwing (66322) appears at the ELM General Purpose Bunny (37490) above the pitch. The sniffed data has that
 -- bunny only in chapters 4 and 5 (phases 381, 382), so in chapter 1 (378), where the quest is done, the spell fell back to
 -- the player's own position. Reconstructed: the same sniffed bunny (spawn 252760) also in phase 378.
 DELETE FROM `creature` WHERE `guid` = 1520011;

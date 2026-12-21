@@ -30,7 +30,7 @@ INSERT INTO `graveyard_zone` (`ID`, `GhostZone`, `Comment`) VALUES
 
 -- Ael'Yith (90267), target of The Nightborne Prince (37861), had faction 35 and could not be attacked.
 -- Ishkaneth (90389) and Tyndrissen (90390), the lieutenants of Leyline Abuse (37960), were friendly and had no spawn.
--- 2635 is the hostile Nightborne faction; the spawns are the sniffed 7.3.5 positions from the DestinyCore data.
+-- 2635 is the hostile Nightborne faction; the spawns are the sniffed 7.3.5 positions.
 UPDATE `creature_template` SET `faction`=2635 WHERE `entry` IN (90267, 90389, 90390);
 
 DELETE FROM `creature` WHERE `guid` BETWEEN 12205320 AND 12205321;

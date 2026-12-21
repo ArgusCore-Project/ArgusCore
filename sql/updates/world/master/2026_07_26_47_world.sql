@@ -2,7 +2,7 @@
 -- ids: Outbreak (instant Virulent Plague application), Virulent Plague itself (periodic
 -- damage + chance to erupt), Virulent Eruption (the AoE burst on eruption/death), and Epidemic
 -- (single-target + AoE spender that consumes Virulent Plague). None of these ScriptNames have
--- an existing spell_script_names row anywhere in this repo's SQL or the base TDB dump - without
+-- an existing spell_script_names row anywhere in this repo's SQL or the base world dump - without
 -- this binding Unholy had no disease system at all.
 
 DELETE FROM `spell_script_names` WHERE `ScriptName` IN (

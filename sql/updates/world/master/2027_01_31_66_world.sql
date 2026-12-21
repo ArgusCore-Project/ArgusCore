@@ -1,16 +1,16 @@
 -- creature_text: lines of 342 Legion creatures (entries 88000-133934) that have no creature_text here - 1064 rows.
 --
 -- What was wrong: these creatures have no text rows, so a script or SmartAI "talk" for them says nothing.
--- Source: AshamaneCore ADB_world_735.02 `creature_text`; a row is taken only if DestinyCore DB_world_735.02 has the same
--- row (same group / id, text, type, language, BroadcastTextId, sound, emote).
+-- A row is taken only if two independent 7.3.5 sources have the same row (same group / id, text, type, language,
+-- BroadcastTextId, sound, emote).
 -- Column mapping: CreatureID, GroupID, ID, Text, Type, Language, Probability, Emote, Duration, Sound, BroadcastTextId,
 -- TextRange, comment 1:1; our extra column SoundPlayType keeps its default 0.
--- Evidence independent of the two cores: every row has a BroadcastTextId that exists in hotfixes.broadcast_text
+-- Evidence: every row has a BroadcastTextId that exists in hotfixes.broadcast_text
 -- (7.x-sniffed client hotfix data, builds 22950-26972) AND its Text is that BroadcastText's text, letter for letter:
 -- 1064 of 1064 rows. The line is therefore 7.3.5 client text; that this creature is its speaker, and the GroupID
--- numbering, come from the references (GroupIDs are script-side numbers, not client data).
--- Left out: reference rows without a BroadcastTextId (192), with a BroadcastText id that is not in 7.3.5 (15), differing
--- between the references (10) or from the client text (1); 0 entries that have a ScriptName / AIName here (their script
+-- numbering, come from those sources (GroupIDs are script-side numbers, not client data).
+-- Left out: rows without a BroadcastTextId (192), with a BroadcastText id that is not in 7.3.5 (15), differing
+-- between the sources (10) or from the client text (1); 0 entries that have a ScriptName / AIName here (their script
 -- defines its own group numbers: 0 rows); rows whose sound / emote is not in SoundKit / Emotes (0).
 -- Entries that already have creature_text rows are not touched.
 -- Validated by a rolled-back dry run on the test database.

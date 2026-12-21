@@ -1,8 +1,7 @@
 -- Rebind two Druid spell_script_names rows from modern-remake spell ids to the real Legion ids.
 -- Both scripts' C++ logic is genuine, correct Legion-era content; only the DB binding was wrong
--- (bound to a later-expansion rework id instead of the Legion-era one). Confirmed via DestinyCore's
--- live 735.02 world dump (spell_dru_berserk -> 106951) and via this file's own code comments,
--- which already documented the real id (194223) alongside the wrong one it was actually bound to.
+-- (bound to a later-expansion rework id instead of the Legion-era one). Confirmed via the
+-- scripts' own code comments, which already documented the real id (194223) alongside the wrong one it was actually bound to.
 -- See ARGUSCORE_FIXES.md for the full investigation (also found and removed 8 other Druid
 -- spell_script_names rows that turned out to be genuine post-Legion forward drift with no
 -- Legion equivalent at all, not a rebind case - see the C++ diff in the same commit).

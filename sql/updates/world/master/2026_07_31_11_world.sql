@@ -4,7 +4,7 @@
 -- doc ("no ArgusCore equivalent by name, purpose/trigger not identified"); resolved by
 -- confirming spell_dru_base_transformer is ArgusCore's own already-existing generic mechanism
 -- for exactly this (already used by Prowl and both Incarnation talents), reused here rather
--- than porting AshamaneCore's separate one-off implementation.
+-- than adding a separate one-off implementation.
 DELETE FROM `spell_script_names` WHERE `spell_id` IN (1850, 102280) AND `ScriptName` = 'spell_dru_activate_cat_form';
 INSERT INTO `spell_script_names` (`spell_id`, `ScriptName`) VALUES
 (1850, 'spell_dru_activate_cat_form'),

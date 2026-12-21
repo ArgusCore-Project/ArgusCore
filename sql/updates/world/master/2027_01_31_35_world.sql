@@ -1,28 +1,28 @@
 -- gameobject: Broken Isles (map 1220) spawns of Stormheim
 --
 -- What was wrong: a gap audit found that the server has almost no Legion gameobjects (about 1,770 on all Legion maps
---   against about 9,600 in the 7.3.5 reference databases): no herb or ore nodes, no fishing schools, few chests.
--- Source: `gameobject` / `gameobject_addon` of the AshamaneCore world dump (ADB_world_735.02); DestinyCore (DB_world_735.02)
---   holds the same rows under the same guids and is used only for the few rows AshamaneCore lacks.
+--   against about 9,600 in 7.3.5): no herb or ore nodes, no fishing schools, few chests.
+-- Source: sniffed 7.3.5 `gameobject` / `gameobject_addon` data; a second copy that holds the same rows under the same
+--   guids is used only for the few rows the first copy lacks.
 -- Rows: 1240 gameobject (guids 41300000-41301239), 1099 gameobject_addon, 0 game_event_gameobject.
--- Evidence that this is 7.3.5 content (independent of the two cores): every imported row carries a sniffed 7.x VerifiedBuild
+-- Evidence that this is 7.3.5 content (independent of the source): every imported row carries a sniffed 7.x VerifiedBuild
 --   (22810: 1170, 22996: 70); rows with VerifiedBuild 0 or a non-Legion build were left out.
---   360 distinct entries; for 360 of them our own gameobject_template row (TrinityCore TDB) also has a sniffed build <= 26972.
--- Reference rows of this file's zones (7541 Stormheim): 1288. Skipped / rejected:
---   duplicate inside reference (same entry within 1 yd): 36
+--   360 distinct entries; for 360 of them our own gameobject_template row also has a sniffed build <= 26972.
+-- Source rows of this file's zones (7541 Stormheim): 1288. Skipped / rejected:
+--   duplicate inside the source (same entry within 1 yd): 36
 --   already present (same entry within 5 yd): 2
 --   row not sniffed 7.x (VerifiedBuild 0): 10
 -- By type: gathering nodes (50) 228, fishing schools (25) 25, chests (3) 195, goobers (10) 345, generic (5) 314, chairs (7) 37, spell foci (8) 39, mailboxes (19) 3, other 54.
--- Pools: neither reference has pool_gameobject / pool_pool rows for any Legion spawn, so nodes and schools are imported unpooled.
+-- Pools: the source has no pool_gameobject / pool_pool rows for any Legion spawn, so nodes and schools are imported unpooled.
 -- Validation: template exists in our gameobject_template; zone and area exist in AreaTable.db2 7.3.5.26972; state and rotation
---   pass ObjectMgr::LoadGameObjectRow; no existing spawn of the same entry within 5 yards (those reference rows were skipped);
---   reference duplicates (same entry within 1 yard) collapsed to one; dry run in a rolled-back transaction on the test database.
--- Column mapping (reference -> ours): guid -> new guid in block 41000000-41999999; id, map, zoneId, areaId, position_*, orientation,
+--   pass ObjectMgr::LoadGameObjectRow; no existing spawn of the same entry within 5 yards (those source rows were skipped);
+--   source duplicates (same entry within 1 yard) collapsed to one; dry run in a rolled-back transaction on the test database.
+-- Column mapping (source -> ours): guid -> new guid in block 41000000-41999999; id, map, zoneId, areaId, position_*, orientation,
 --   rotation0-3, spawntimesecs, animprogress, state, VerifiedBuild copied; spawnDifficulties '0', phaseUseFlags 0, PhaseId 0, PhaseGroup 0,
---   terrainSwapMap -1 (all reference rows have exactly these values); isActive dropped (0 everywhere, no such column here);
---   ScriptName '' (empty in the reference); StringId NULL (our default). gameobject_addon: parent_rotation0-3 copied, only rows whose
---   parent rotation is not the identity; invisibilityType / invisibilityValue / WorldEffectID are 0 in every reference row; AIAnimKitID
---   and Flags (not in the reference) get our default 0.
+--   terrainSwapMap -1 (all source rows have exactly these values); isActive dropped (0 everywhere, no such column here);
+--   ScriptName '' (empty in the source); StringId NULL (our default). gameobject_addon: parent_rotation0-3 copied, only rows whose
+--   parent rotation is not the identity; invisibilityType / invisibilityValue / WorldEffectID are 0 in every source row; AIAnimKitID
+--   and Flags (not in the source) get our default 0.
 
 DELETE FROM `gameobject` WHERE `guid` BETWEEN 41300000 AND 41301239;
 INSERT INTO `gameobject` (`guid`,`id`,`map`,`zoneId`,`areaId`,`spawnDifficulties`,`phaseUseFlags`,`PhaseId`,`PhaseGroup`,`terrainSwapMap`,`position_x`,`position_y`,`position_z`,`orientation`,`rotation0`,`rotation1`,`rotation2`,`rotation3`,`spawntimesecs`,`animprogress`,`state`,`ScriptName`,`StringId`,`VerifiedBuild`) VALUES

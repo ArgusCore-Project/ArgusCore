@@ -3,8 +3,8 @@
 -- 2027_01_30_01 left them out because the battleground script then only knew the door entries of the 8.1.5 remake. The script
 -- now opens the 7.3.5 doors: 179918 - 179921 (Alliance base), 179916 / 179917 (Horde base) and four Ghost Gates 180322 (the
 -- collision behind a door: two per base). All seven templates are in this database from 7.x sniffs (VerifiedBuild 16992 / 22522).
--- Entries, positions and rotations are those of BattlegroundWS::SetupBattleground (BG_WS_OBJECT_DOOR_A_1 .. H_4), identical in
--- AshamaneCore and DestinyCore; the same lines are in TrinityCore-Cata and SkyFire 5.4.8. Facings are brought into 0..2pi and
+-- Entries, positions and rotations are those of BattlegroundWS::SetupBattleground (BG_WS_OBJECT_DOOR_A_1 .. H_4).
+-- Facings are brought into 0..2pi and
 -- the two quaternions with a negative w are written with the opposite sign (same rotation).
 -- The doors belong to the two flag rooms: 19 - 57 yards from the Alliance start 769 (1523.81 1481.76 352.01) and the Horde
 -- start 770 (933.33 1433.72 345.54) of WorldSafeLocs.db2 26972.

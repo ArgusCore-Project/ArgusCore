@@ -155,7 +155,7 @@ private:
 // lookup alone would have suggested). Periodically re-applies the redirect-absorb buff
 // (spell_sha_earthen_shield_absorb, in spell_shaman.cpp) to nearby grouped allies, matching
 // this project's own established periodic-scan idiom (Paladin's Aura of Sacrifice) rather than
-// the reference cores' AreaTrigger OnUnitEnter/OnUnitExit tracking.
+// AreaTrigger OnUnitEnter/OnUnitExit tracking.
 struct npc_pet_shaman_earthen_shield_totem : public ScriptedAI
 {
     npc_pet_shaman_earthen_shield_totem(Creature* creature) : ScriptedAI(creature) { }
@@ -323,7 +323,7 @@ private:
 // 104818 - Ancestral Protection Totem (207399)
 // "All allies within $207495s1 yards of the totem gain $207498s1% increased health. If an ally dies, the totem will be
 // consumed to allow them to Reincarnate with $207553s1% health and mana."
-// The client areatrigger of 207495 (SpellMiscId 6336) has no data in the reference dumps, so the totem looks for its allies
+// The client areatrigger of 207495 (SpellMiscId 6336) has no known data, so the totem looks for its allies
 // itself once per second and gives them a short Ancestral Protection (207498) that lapses on its own when they leave.
 // A protected ally who died gets Totemic Revival (255234, castable on the dead), which offers the resurrection
 // (spell_sha_totemic_revival_available), and the totem is gone.

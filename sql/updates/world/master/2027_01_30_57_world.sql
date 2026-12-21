@@ -14,7 +14,7 @@
 -- movement / static-flag overrides, vehicle_accessory or game_event_* per-guid tables were left alone, and so were
 -- copies whose addon row differs from the kept row's. No guid of this file occurs in src/server (checked).
 -- This is a pure de-duplication: nothing is removed from the world, so no "is it Legion content" question arises -
--- every kept row is the same entry at the same point. Reference cores were not used as evidence.
+-- every kept row is the same entry at the same point.
 -- Dry run on the test database (rolled back): gameobject_addon 4, game_event_gameobject 58, spawn_group 27, gameobject 194.
 
 DELETE FROM `gameobject_addon` WHERE `guid` IN (

@@ -2,14 +2,14 @@
 --
 -- Startup log: "Table gossip_menu: ID N is using non-existing TextID N" (and 12181: "probability sum 0").
 --
--- Source: TrinityCore master TDB (TDB_full_world_1210.26091). These rows were sniffed on builds AFTER 7.3.5
+-- Source: sniffed data. These rows were sniffed on builds AFTER 7.3.5
 -- (VerifiedBuild 27843 - 44325), no 7.3.5-or-earlier source has them. They are imported because the text id is
 -- referenced by a gossip menu that our 7.3.5 data already binds, and because every BroadcastText they point to
 -- exists in the 7.3.5 hotfixes.broadcast_text (so the sentence itself is 7.3.5 client data). VerifiedBuild is
 -- written as 0: the id -> BroadcastText link is not verified on 26972. Drop this file if only 7.3.5-verified
 -- links are wanted; the gossip_menu rows that depend on it then keep logging the missing TextID.
 --   * 19940 (menu 13816, Commander Bagran 61724): needed by the TextID correction in the gossip_menu file
---     (DestinyCore sql/test binds 13816 -> 19940; our row points at 61284, which is a BroadcastText id).
+--     (our row points at 61284, which is a BroadcastText id).
 -- Rows: 16 inserted, 1 updated.
 -- Validation: every BroadcastTextID exists in hotfixes.broadcast_text of the test database; the text was read
 -- against the NPC that uses the menu; dry run in a rolled-back transaction.
