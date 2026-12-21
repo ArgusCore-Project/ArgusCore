@@ -21,6 +21,7 @@
 #include "ScriptMgr.h"
 #include "Containers.h"
 #include "CrossPartitionGuard.h"
+#include "DB2Stores.h"
 #include "DB2Structure.h"
 #include "GameObject.h"
 #include "MotionMaster.h"
@@ -1027,24 +1028,34 @@ enum KezanFootball
     SPELL_THROW_FOOTBOMB                = 69993,
     SPELL_KICK_FOOTBOMB                 = 70052,
     SPELL_SUMMON_DEATHWING              = 66322,
+    SPELL_PERMANENT_FEIGN_DEATH         = 29266,
 
-    POINT_SHARK_RUN                     = 1
+    POINT_SHARK_WALK                    = 1
 };
 
 Position const FourthAndGoalStartPos = { -8250.910156f, 1484.290039f, 41.499901f, 3.124140f };
 
-std::array<Position, 8> const SharkPos =
-{ {
-    { -8278.00f, 1485.00f, 43.14f, 6.28f },
-    { -8285.00f, 1485.00f, 43.90f, 6.28f },
-    { -8285.61f, 1489.94f, 43.90f, 6.28f },
-    { -8285.76f, 1480.03f, 43.90f, 6.28f },
-    { -8290.68f, 1475.38f, 43.95f, 6.28f },
-    { -8291.06f, 1480.00f, 43.98f, 6.28f },
-    { -8290.98f, 1487.85f, 43.99f, 6.28f },
-    { -8290.90f, 1492.98f, 43.90f, 6.28f }
-} };
+// Necessary Roughness: Summon Steamwheedle Shark 000 to 007 and where each put its shark on a retail sniff (12.1.7.71586).
+// Their target (46, nearby entry) names a creature no data confirms, so the script summons the sharks itself.
+uint32 constexpr SUMMON_PROPERTIES_STEAMWHEEDLE_SHARK = 942;
 
+struct SharkSummon
+{
+    uint32 SpellId;
+    Position Pos;
+};
+
+std::array<SharkSummon, 8> const SharkSummons =
+{ {
+    { 69971, { -8281.1455f, 1490.3729f, 43.447678f, 6.0836840f } },
+    { 69976, { -8273.561f, 1484.4583f, 42.82412f, 6.2743964f } },
+    { 69977, { -8287.892f, 1487.7021f, 43.7884f, 6.1903162f } },
+    { 69978, { -8294.476f, 1474.72f, 44.151875f, 0.2155963f } },
+    { 69979, { -8294.427f, 1493.6301f, 44.244316f, 6.0704536f } },
+    { 69980, { -8288.43f, 1479.9913f, 43.77529f, 0.1134595f } },
+    { 69981, { -8280.856f, 1477.532f, 43.249065f, 0.2217436f } },
+    { 69982, { -8294.911f, 1484.9073f, 44.2247f, 6.2685380f } }
+} };
 // 24503, 28414 - Fourth and Goal
 class quest_kezan_fourth_and_goal : public QuestScript
 {
@@ -1105,27 +1116,75 @@ struct npc_kezan_bilgewater_buccaneer : public ScriptedAI
         if (apply)
         {
             me->SetControlled(true, UNIT_STATE_ROOT);
-            if (me->GetEntry() == NPC_BILGEWATER_BUCCANEER && player->GetQuestStatus(QUEST_NECESSARY_ROUGHNESS) == QUEST_STATUS_INCOMPLETE)
-            {
-                // Throw Footbomb (69992, 69993) only hits what has the same creator as its caster
-                // (SPELL_ATTR8_ONLY_TARGET_IF_SAME_CREATOR): each player's shredder knocks out that player's sharks only.
-                // On retail the player's own spells summon both (70015, 69971 to 69982). Here the shredder summons
-                // the sharks, and a temporary summon gets no creator, so shredder and sharks each counted as their own
-                // and no footbomb ever hit a shark.
-                me->SetCreatorGUID(player->GetGUID());
-                for (Position const& pos : SharkPos)
-                    if (Creature* shark = me->SummonCreature(NPC_STEAMWHEEDLE_SHARK, pos, TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 120s))
-                        shark->SetCreatorGUID(player->GetGUID());
-            }
             return;
         }
 
-        DoCastSelf(SPELL_DESPAWN_SHARKS, true);
         me->DespawnOrUnsummon(1s);
     }
 };
 
-// 37114 - Steamwheedle Shark: runs at the shredder until a footbomb hits it
+// 70016 - Bilgewater Buccaneer (the player rides the Necessary Roughness shredder)
+// As on a retail sniff (12.1.7.71586): 5 s after boarding the eight sharks appear (Summon Steamwheedle Shark 000 to 007);
+// leaving the shredder clears them (69987). Throw Footbomb (69992, 69993) only hits what has the same creator as its caster
+// (SPELL_ATTR8_ONLY_TARGET_IF_SAME_CREATOR), so shredder (70015) and sharks all have the player as creator.
+// This hangs on the ride aura, not on the shredder's PassengerBoarded: the seat charms the shredder
+// before boarding is reported, so its AI is then the generic vehicle AI and the script hears nothing.
+class spell_kezan_necessary_roughness_ride : public AuraScript
+{
+    void AfterApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/) const
+    {
+        Player* player = Object::ToPlayer(GetCaster());
+        if (!player || player->GetQuestStatus(QUEST_NECESSARY_ROUGHNESS) != QUEST_STATUS_INCOMPLETE)
+            return;
+
+        ObjectGuid shredderGuid = GetTarget()->GetGUID();
+        player->m_Events.AddEventAtOffset([player, shredderGuid]()
+        {
+            if (!player->GetVehicleBase() || player->GetVehicleBase()->GetGUID() != shredderGuid
+                || player->GetQuestStatus(QUEST_NECESSARY_ROUGHNESS) != QUEST_STATUS_INCOMPLETE)
+                return;
+
+            // The shredder's SummonProperties (3090) make it only visible to its summoner, but a vehicle summon is made public
+            // here. Its footbombs (69993) may only hit what it can see, and the sharks are private to the player, so the
+            // shredder is made the player's private object as well.
+            Unit* shredder = player->GetVehicleBase();
+            if (!shredder->IsPrivateObject())
+            {
+                shredder->SetPrivateObjectOwner(player->GetGUID());
+                shredder->UpdateObjectVisibility();
+            }
+
+            // As the summon spells would: summoned by the player, only visible to the player, the player as creator
+            SummonPropertiesEntry const* properties = sSummonPropertiesStore.LookupEntry(SUMMON_PROPERTIES_STEAMWHEEDLE_SHARK);
+            for (SharkSummon const& summon : SharkSummons)
+                if (TempSummon* shark = player->GetMap()->SummonCreature(NPC_STEAMWHEEDLE_SHARK, summon.Pos, properties, 0ms, player,
+                    summon.SpellId, 0, player->GetGUID()))
+                    shark->SetCreatorGUID(player->GetGUID());
+        }, 5s);
+    }
+
+    void AfterRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/) const
+    {
+        if (Unit* caster = GetCaster())
+            caster->CastSpell(caster, SPELL_DESPAWN_SHARKS, true);
+    }
+
+    void Register() override
+    {
+        AfterEffectApply += AuraEffectApplyFn(spell_kezan_necessary_roughness_ride::AfterApply, EFFECT_0, SPELL_AURA_CONTROL_VEHICLE,
+            AURA_EFFECT_HANDLE_REAL);
+        AfterEffectRemove += AuraEffectRemoveFn(spell_kezan_necessary_roughness_ride::AfterRemove, EFFECT_0, SPELL_AURA_CONTROL_VEHICLE,
+            AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+// 37114 - Steamwheedle Shark: walks at the player's shredder until a footbomb hits it
+// As on a retail sniff (12.1.7.71586): from its spawn each shark walks straight at the player in a fighting stance (emote
+// state 438) at 1.34 to 1.54 yards a second and stops 10 yards short. A hit footbomb stops it where it is, it drops in
+// Permanent Feign Death (29266) and is gone 6.5 s later. When the last one is down the player clears the rest (69987).
+float constexpr SharkWalkSpeed = 1.42f;
+float constexpr SharkStopDistance = 10.0f;
+
 struct npc_kezan_steamwheedle_shark : public ScriptedAI
 {
     npc_kezan_steamwheedle_shark(Creature* creature) : ScriptedAI(creature) { }
@@ -1134,39 +1193,61 @@ struct npc_kezan_steamwheedle_shark : public ScriptedAI
     {
         me->SetReactState(REACT_PASSIVE);
         me->SetUninteractible(true);
+    }
+
+    // Runs before JustAppeared (on the first update), so JustAppeared must not reset the motion
+    void IsSummonedBy(WorldObject* summoner) override
+    {
+        Player* player = summoner->ToPlayer();
+        if (!player || _hit)
+            return;
+
+        float dist = me->GetExactDist2d(player);
+        if (dist <= SharkStopDistance)
+            return;
+
+        float angle = player->GetAbsoluteAngle(me);
+        Position dest(player->GetPositionX() + SharkStopDistance * std::cos(angle),
+            player->GetPositionY() + SharkStopDistance * std::sin(angle), player->GetPositionZ());
+        me->UpdateGroundPositionZ(dest.m_positionX, dest.m_positionY, dest.m_positionZ);
+
+        me->SetEmoteState(EMOTE_STATE_ATTACK_UNARMED);
         me->SetWalk(true);
-        _scheduler.Schedule(3s, [this](TaskContext /*context*/)
-        {
-            me->GetMotionMaster()->MovePoint(POINT_SHARK_RUN, -8260.0f, me->GetPositionY(), me->GetPositionZ());
-        });
+        me->GetMotionMaster()->MovePoint(POINT_SHARK_WALK, dest, true, {}, SharkWalkSpeed);
     }
 
     void SpellHit(WorldObject* caster, SpellInfo const* spellInfo) override
     {
-        if (spellInfo->Id != SPELL_THROW_FOOTBOMB || !me->IsAlive() || !caster->IsUnit())
+        if (spellInfo->Id != SPELL_THROW_FOOTBOMB || _hit || !caster->IsUnit())
             return;
+
+        _hit = true;
+        me->SetEmoteState(EMOTE_ONESHOT_NONE);
+        me->GetMotionMaster()->Clear();
+        me->StopMoving();
+        me->SetControlled(true, UNIT_STATE_ROOT);
+        DoCastSelf(SPELL_PERMANENT_FEIGN_DEATH, true);
+        me->DespawnOrUnsummon(6500ms);
 
         if (Player* player = caster->IsPlayer() ? caster->ToPlayer() : GetPlayerPassenger(caster->ToUnit()))
         {
             ObjectGuid sharkGuid = me->GetGUID();
             DoWithPair(me, player, [sharkGuid](WorldObject* /*self*/, WorldObject* target)
             {
-                target->ToPlayer()->KilledMonsterCredit(NPC_STEAMWHEEDLE_SHARK, sharkGuid);
+                Player* player = target->ToPlayer();
+                player->KilledMonsterCredit(NPC_STEAMWHEEDLE_SHARK, sharkGuid);
+                if (player->GetQuestStatus(QUEST_NECESSARY_ROUGHNESS) == QUEST_STATUS_COMPLETE)
+                    player->CastSpell(player, SPELL_DESPAWN_SHARKS, true);
             });
         }
-
-        me->KillSelf();
     }
 
     void JustReachedHome() override { }
 
-    void UpdateAI(uint32 diff) override
-    {
-        _scheduler.Update(diff);
-    }
+    void UpdateAI(uint32 /*diff*/) override { }
 
 private:
-    TaskScheduler _scheduler;
+    bool _hit = false;
 };
 
 // 37203 - Fourth And Goal Target: the footbomb kicked through the smokestacks
@@ -1590,6 +1671,7 @@ void AddSC_kezan()
     RegisterCreatureAI(npc_kezan_fourth_and_goal_deathwing);
     RegisterSpellScript(spell_kezan_summon_deathwing);
     RegisterSpellScript(spell_kezan_despawn_sharks);
+    RegisterSpellScript(spell_kezan_necessary_roughness_ride);
     RegisterSpellScript(spell_kezan_kick_footbomb_launch);
     RegisterSpellScript(spell_kezan_kick_footbomb);
 
