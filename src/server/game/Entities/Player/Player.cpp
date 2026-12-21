@@ -14844,6 +14844,10 @@ void Player::RewardQuest(Quest const* quest, LootItemType rewardType, uint32 rew
                 if (nextQuest->IsAutoAccept() && CanAddQuest(nextQuest, true))
                     AddQuestAndCheckCompletion(nextQuest, questGiver);
 
+                // A quest completed from the quest log offers its follow-up with the player as giver: let it be accepted
+                if (questGiver == this)
+                    SetQuestStartSpellQuestId(nextQuest->GetQuestId());
+
                 PlayerTalkClass->SendQuestGiverQuestDetails(nextQuest, questGiver->GetGUID(), true, false);
             }
         }

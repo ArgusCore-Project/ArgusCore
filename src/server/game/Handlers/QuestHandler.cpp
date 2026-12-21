@@ -105,7 +105,7 @@ void WorldSession::HandleQuestgiverAcceptQuestOpcode(WorldPackets::Quest::QuestG
 
     if (object == _player)
     {
-        // only the quest a quest-start spell offered has the player as its own giver
+        // only the quest a quest-start spell or an auto-complete turn-in offered has the player as its own giver
         if (_player->GetQuestStartSpellQuestId() != uint32(packet.QuestID))
             return;
     }
