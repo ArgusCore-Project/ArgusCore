@@ -21,6 +21,7 @@
 #include "ScriptMgr.h"
 #include "Containers.h"
 #include "CrossPartitionGuard.h"
+#include "DB2Structure.h"
 #include "GameObject.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
@@ -110,6 +111,11 @@ enum RollingWithMyHomies
     SPELL_RESUMMON_IZZY                     = 66646,
     SPELL_HOT_ROD_KNOCKBACK                 = 66301,
 
+    // Client area triggers (radius 15, phase 378) around each homie; a sniff credits the pick up on entering them
+    AREATRIGGER_ACE                         = 5497,
+    AREATRIGGER_GOBBER                      = 5498,
+    AREATRIGGER_IZZY                        = 5499,
+
     SOUND_HOT_ROD_RADIO                     = 23406
 };
 
@@ -121,22 +127,15 @@ struct HomieData
     uint32 SummonSpell;
     uint32 ResummonSpell;
     uint32 DetectionSpell;
+    uint32 AreaTriggerId;
 };
 
 std::array<HomieData, 3> const Homies =
 { {
-    { NPC_ACE,    NPC_ACE_SUMMON,    OBJECTIVE_ACE_PICKED_UP,    SPELL_SUMMON_ACE,    SPELL_RESUMMON_ACE,    SPELL_GENERIC_INVISIBILITY_DETECTION_1 },
-    { NPC_GOBBER, NPC_GOBBER_SUMMON, OBJECTIVE_GOBBER_PICKED_UP, SPELL_SUMMON_GOBBER, SPELL_RESUMMON_GOBBER, SPELL_GENERIC_INVISIBILITY_DETECTION_2 },
-    { NPC_IZZY,   NPC_IZZY_SUMMON,   OBJECTIVE_IZZY_PICKED_UP,   SPELL_SUMMON_IZZY,   SPELL_RESUMMON_IZZY,   SPELL_GENERIC_INVISIBILITY_DETECTION_3 }
+    { NPC_ACE,    NPC_ACE_SUMMON,    OBJECTIVE_ACE_PICKED_UP,    SPELL_SUMMON_ACE,    SPELL_RESUMMON_ACE,    SPELL_GENERIC_INVISIBILITY_DETECTION_1, AREATRIGGER_ACE },
+    { NPC_GOBBER, NPC_GOBBER_SUMMON, OBJECTIVE_GOBBER_PICKED_UP, SPELL_SUMMON_GOBBER, SPELL_RESUMMON_GOBBER, SPELL_GENERIC_INVISIBILITY_DETECTION_2, AREATRIGGER_GOBBER },
+    { NPC_IZZY,   NPC_IZZY_SUMMON,   OBJECTIVE_IZZY_PICKED_UP,   SPELL_SUMMON_IZZY,   SPELL_RESUMMON_IZZY,   SPELL_GENERIC_INVISIBILITY_DETECTION_3, AREATRIGGER_IZZY }
 } };
-
-HomieData const* GetHomieData(uint32 entry)
-{
-    for (HomieData const& homie : Homies)
-        if (homie.StaticEntry == entry || homie.SummonEntry == entry)
-            return &homie;
-    return nullptr;
-}
 
 // 34840 - Hot Rod (summoned and boarded through the Keys to the Hot Rod, 66393)
 struct npc_kezan_hot_rod : public ScriptedAI
@@ -216,34 +215,36 @@ class spell_kezan_hot_rod_radio : public SpellScript
     }
 };
 
-// 34890 - Izzy, 34892 - Ace, 34954 - Gobber: picked up when the player drives up to them
-struct npc_kezan_homie : public ScriptedAI
+// 5497 - Ace, 5498 - Gobber, 5499 - Izzy: the homie is picked up when the player drives the Hot Rod into the trigger
+// around them. Runs from the area trigger packet handler, which never overlaps a map update, so no partition guard.
+class at_kezan_homie_pick_up : public AreaTriggerScript
 {
-    npc_kezan_homie(Creature* creature) : ScriptedAI(creature) { }
+public:
+    at_kezan_homie_pick_up() : AreaTriggerScript("at_kezan_homie_pick_up") { }
 
-    void MoveInLineOfSight(Unit* who) override
+    bool OnTrigger(Player* player, AreaTriggerEntry const* areaTrigger) override
     {
-        if (who->GetEntry() != NPC_HOT_ROD || !me->IsWithinDist(who, 10.0f))
-            return;
+        if (player->GetQuestStatus(QUEST_ROLLING_WITH_MY_HOMIES) != QUEST_STATUS_INCOMPLETE)
+            return false;
 
-        Player* player = GetPlayerPassenger(who);
-        if (!player || player->GetQuestStatus(QUEST_ROLLING_WITH_MY_HOMIES) != QUEST_STATUS_INCOMPLETE)
-            return;
+        Unit* car = player->GetVehicleBase();
+        if (!car || car->GetEntry() != NPC_HOT_ROD)
+            return false;
 
-        HomieData const* homie = GetHomieData(me->GetEntry());
-        if (!homie || player->IsQuestObjectiveComplete(QUEST_ROLLING_WITH_MY_HOMIES, homie->ObjectiveId))
-            return;
-
-        // Line of sight fires again before a deferred pick up has run: the summon check happens where it runs
-        DoWithPair(me, player, [homie](WorldObject* /*self*/, WorldObject* target)
+        for (HomieData const& homie : Homies)
         {
-            Player* player = target->ToPlayer();
-            if (FindSummonOf(player, homie->SummonEntry, player->GetGUID(), 50.0f))
-                return;
+            if (homie.AreaTriggerId != areaTrigger->ID)
+                continue;
 
-            player->RemoveAurasDueToSpell(homie->DetectionSpell);
-            player->CastSpell(player, homie->SummonSpell, true);
-        });
+            if (player->IsQuestObjectiveComplete(QUEST_ROLLING_WITH_MY_HOMIES, homie.ObjectiveId)
+                || FindSummonOf(player, homie.SummonEntry, player->GetGUID(), 50.0f))
+                return true;
+
+            player->RemoveAurasDueToSpell(homie.DetectionSpell);
+            player->CastSpell(player, homie.SummonSpell, true);
+            return true;
+        }
+        return false;
     }
 };
 
@@ -1292,7 +1293,7 @@ void AddSC_kezan()
     // Rolling with my Homies
     RegisterCreatureAI(npc_kezan_hot_rod);
     RegisterSpellScript(spell_kezan_hot_rod_radio);
-    RegisterCreatureAI(npc_kezan_homie);
+    new at_kezan_homie_pick_up();
     RegisterCreatureAI(npc_kezan_homie_summon);
     RegisterCreatureAI(npc_kezan_citizen);
 
