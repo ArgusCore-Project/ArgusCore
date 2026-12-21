@@ -129,14 +129,26 @@ struct HomieData
     uint32 ResummonSpell;
     uint32 DetectionSpell;
     uint32 AreaTriggerId;
+    int8 Seat;
 };
 
 std::array<HomieData, 3> const Homies =
 { {
-    { NPC_ACE,    NPC_ACE_SUMMON,    OBJECTIVE_ACE_PICKED_UP,    SPELL_SUMMON_ACE,    SPELL_RESUMMON_ACE,    SPELL_GENERIC_INVISIBILITY_DETECTION_1, AREATRIGGER_ACE },
-    { NPC_GOBBER, NPC_GOBBER_SUMMON, OBJECTIVE_GOBBER_PICKED_UP, SPELL_SUMMON_GOBBER, SPELL_RESUMMON_GOBBER, SPELL_GENERIC_INVISIBILITY_DETECTION_2, AREATRIGGER_GOBBER },
-    { NPC_IZZY,   NPC_IZZY_SUMMON,   OBJECTIVE_IZZY_PICKED_UP,   SPELL_SUMMON_IZZY,   SPELL_RESUMMON_IZZY,   SPELL_GENERIC_INVISIBILITY_DETECTION_3, AREATRIGGER_IZZY }
+    { NPC_ACE,    NPC_ACE_SUMMON,    OBJECTIVE_ACE_PICKED_UP,    SPELL_SUMMON_ACE,    SPELL_RESUMMON_ACE,
+      SPELL_GENERIC_INVISIBILITY_DETECTION_1, AREATRIGGER_ACE, 1 },
+    { NPC_GOBBER, NPC_GOBBER_SUMMON, OBJECTIVE_GOBBER_PICKED_UP, SPELL_SUMMON_GOBBER, SPELL_RESUMMON_GOBBER,
+      SPELL_GENERIC_INVISIBILITY_DETECTION_2, AREATRIGGER_GOBBER, 2 },
+    { NPC_IZZY,   NPC_IZZY_SUMMON,   OBJECTIVE_IZZY_PICKED_UP,   SPELL_SUMMON_IZZY,   SPELL_RESUMMON_IZZY,
+      SPELL_GENERIC_INVISIBILITY_DETECTION_3, AREATRIGGER_IZZY, 3 }
 } };
+
+HomieData const* GetHomieBySummon(uint32 summonEntry)
+{
+    for (HomieData const& homie : Homies)
+        if (homie.SummonEntry == summonEntry)
+            return &homie;
+    return nullptr;
+}
 
 // 34840 - Hot Rod (summoned and boarded through the Keys to the Hot Rod, 66393)
 struct npc_kezan_hot_rod : public ScriptedAI
@@ -153,7 +165,15 @@ struct npc_kezan_hot_rod : public ScriptedAI
 
         if (!apply)
         {
+            // The homies get out with the driver
             _driverGuid.Clear();
+            for (HomieData const& homie : Homies)
+                if (Creature* summon = FindSummonOf(me, homie.SummonEntry, player->GetGUID(), 50.0f))
+                    if (summon->GetVehicleBase() == me)
+                        DoWithPair(me, summon, [](WorldObject* /*car*/, WorldObject* target)
+                        {
+                            target->ToCreature()->ExitVehicle();
+                        });
             return;
         }
 
@@ -163,10 +183,11 @@ struct npc_kezan_hot_rod : public ScriptedAI
         {
             if (Creature* summon = FindSummonOf(me, homie.SummonEntry, player->GetGUID(), 50.0f))
             {
-                // Picked up earlier: back into the car
-                DoWithPair(me, summon, [](WorldObject* car, WorldObject* target)
+                // Picked up earlier: back into the car, on their own seat
+                int8 seat = homie.Seat;
+                DoWithPair(me, summon, [seat](WorldObject* car, WorldObject* target)
                 {
-                    target->ToCreature()->EnterVehicle(car->ToUnit());
+                    target->ToCreature()->EnterVehicle(car->ToUnit(), seat);
                 });
             }
             else if (rewarded)
@@ -253,7 +274,17 @@ public:
     }
 };
 
-// 34957 - Ace, 34958 - Gobber, 34959 - Izzy: the homie the player picked up, credits the pick up and gets in the car
+// 34957 - Ace, 34958 - Gobber, 34959 - Izzy: the homie the player picked up, credits the pick up and gets in the car.
+// As on a retail sniff (12.1.7.71586): each has a seat of its own (Ace 1, Gobber 2, Izzy 3) and, while seated, chatters
+// with a random one-shot emote every few seconds (median 5 s). When the player gets out they get out too, follow the
+// player and fight the player's target; back in the car they are passive again.
+std::array<Emote, 13> const HomieChatterEmotes =
+{ {
+    EMOTE_ONESHOT_YES, EMOTE_ONESHOT_TALK, EMOTE_ONESHOT_LAUGH, EMOTE_ONESHOT_POINT, EMOTE_ONESHOT_NO, EMOTE_ONESHOT_QUESTION,
+    EMOTE_ONESHOT_EXCLAMATION, EMOTE_ONESHOT_DANCE, EMOTE_ONESHOT_SPELL_CAST_OMNI, EMOTE_ONESHOT_WAVE, EMOTE_ONESHOT_DODGE,
+    EMOTE_ONESHOT_BEG, EMOTE_ONESHOT_ROAR
+} };
+
 struct npc_kezan_homie_summon : public ScriptedAI
 {
     npc_kezan_homie_summon(Creature* creature) : ScriptedAI(creature) { }
@@ -264,6 +295,9 @@ struct npc_kezan_homie_summon : public ScriptedAI
         if (!player)
             return;
 
+        _ownerGuid = player->GetGUID();
+        me->SetReactState(REACT_PASSIVE);
+
         uint32 entry = me->GetEntry();
         DoWithPair(me, player, [entry](WorldObject* /*self*/, WorldObject* target)
         {
@@ -272,13 +306,85 @@ struct npc_kezan_homie_summon : public ScriptedAI
                 player->KilledMonsterCredit(entry);
         });
 
+        HomieData const* homie = GetHomieBySummon(entry);
+        if (!homie)
+            return;
+
         if (Unit* car = player->GetVehicleBase())
             if (car->GetEntry() == NPC_HOT_ROD)
-                DoWithPair(me, car, [](WorldObject* self, WorldObject* target)
+            {
+                int8 seat = homie->Seat;
+                DoWithPair(me, car, [seat](WorldObject* self, WorldObject* target)
                 {
-                    self->ToCreature()->EnterVehicle(target->ToUnit());
+                    self->ToCreature()->EnterVehicle(target->ToUnit(), seat);
                 });
+            }
     }
+
+    void UpdateAI(uint32 diff) override
+    {
+        bool seated = me->GetVehicleBase() != nullptr;
+        if (seated != _seated)
+        {
+            _seated = seated;
+            if (seated)
+                GotIn();
+            else
+                GotOut();
+        }
+
+        if (_seated)
+        {
+            if (_chatterTimer <= diff)
+            {
+                me->HandleEmoteCommand(Trinity::Containers::SelectRandomContainerElement(HomieChatterEmotes));
+                _chatterTimer = urand(3000, 7000);
+            }
+            else
+                _chatterTimer -= diff;
+            return;
+        }
+
+        // Out of the car: help the player
+        if (!me->GetVictim())
+            if (Player* owner = ObjectAccessor::GetPlayer(*me, _ownerGuid))
+                if (Unit* victim = owner->GetVictim())
+                    if (me->IsValidAttackTarget(victim))
+                        DoWithPair(me, victim, [](WorldObject* self, WorldObject* target)
+                        {
+                            if (!self->ToCreature()->GetVictim())
+                                self->ToCreature()->AI()->AttackStart(target->ToUnit());
+                        });
+
+        UpdateVictim();
+    }
+
+private:
+    void GotIn()
+    {
+        me->SetReactState(REACT_PASSIVE);
+        _chatterTimer = urand(3000, 7000);
+        if (Unit* victim = me->GetVictim())
+            DoWithPair(me, victim, [](WorldObject* self, WorldObject* /*target*/)
+            {
+                self->ToCreature()->AttackStop();
+            });
+    }
+
+    void GotOut()
+    {
+        me->SetReactState(REACT_AGGRESSIVE);
+        if (Player* owner = ObjectAccessor::GetPlayer(*me, _ownerGuid))
+            DoWithPair(me, owner, [](WorldObject* self, WorldObject* target)
+            {
+                Creature* homie = self->ToCreature();
+                homie->GetMotionMaster()->MoveFollow(target->ToUnit(), PET_FOLLOW_DIST, homie->GetFollowAngle());
+            });
+    }
+
+    ObjectGuid _ownerGuid;
+    bool _seated = false;
+    uint32 _chatterTimer = 0;
 };
 
 /*######
