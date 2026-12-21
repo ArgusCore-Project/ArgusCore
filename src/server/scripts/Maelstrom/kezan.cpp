@@ -819,14 +819,76 @@ class spell_kezan_kablooey_bombs : public SpellScript
 ## Kezan Citizen
 ######*/
 
-// 35063 - Kezan Citizen: wanders the streets and shouts at a Hot Rod that runs it over
+// 35063, 35075 - Kezan Citizen
+// In the streets 35063 wanders and both shout at a Hot Rod that runs them over. As on a retail sniff (12.1.7.71586), the
+// crowd in the stands of the football pitch stays in place: every few seconds (median 5 s) each plays a one-shot emote
+// (cheer, jeer, point, dance, roar, ...), and most now and then (median 18 s) throw a Kaja'Cola can onto the field. The
+// citizens on the field carry Panicked Citizen Invis (90636), are hidden until Deathwing comes and do nothing here.
+enum KezanCitizen
+{
+    SPELL_THROW_KAJA_COLA_CAN       = 75133,
+    SPELL_PANICKED_CITIZEN_INVIS    = 90636
+};
+
+Position const KezanStadiumCenter = { -8268.4f, 1486.9f, 42.0f };
+float constexpr KezanStadiumRadius = 65.0f;
+float constexpr KezanStandsMinZ = 39.0f;
+float constexpr KezanStandsMaxZ = 47.0f;
+
+// The emotes of the crowd, weighted by how often the sniff shows each
+struct CrowdEmote
+{
+    Emote EmoteId;
+    double Weight;
+};
+
+std::array<CrowdEmote, 13> const KezanCrowdEmotes =
+{ {
+    { EMOTE_ONESHOT_EXCLAMATION, 180.0 }, { EMOTE_ONESHOT_POINT, 155.0 }, { EMOTE_ONESHOT_CHEER, 153.0 },
+    { EMOTE_ONESHOT_RUDE, 137.0 }, { EMOTE_ONESHOT_DANCE, 135.0 }, { EMOTE_ONESHOT_ROAR, 125.0 },
+    { EMOTE_ONESHOT_TALK, 106.0 }, { EMOTE_ONESHOT_EAT_NO_SHEATHE, 98.0 }, { EMOTE_ONESHOT_LAUGH, 28.0 },
+    { EMOTE_ONESHOT_QUESTION, 28.0 }, { EMOTE_ONESHOT_NO, 23.0 }, { EMOTE_ONESHOT_CHICKEN, 20.0 }, { EMOTE_ONESHOT_YES, 16.0 }
+} };
+
 struct npc_kezan_citizen : public ScriptedAI
 {
     npc_kezan_citizen(Creature* creature) : ScriptedAI(creature) { }
 
     void JustAppeared() override
     {
-        me->GetMotionMaster()->MoveRandom(20.0f);
+        if (me->HasAura(SPELL_PANICKED_CITIZEN_INVIS))
+            return;
+
+        Position const& home = me->GetHomePosition();
+        _inStands = home.GetExactDist2d(KezanStadiumCenter) <= KezanStadiumRadius
+            && home.GetPositionZ() >= KezanStandsMinZ && home.GetPositionZ() <= KezanStandsMaxZ;
+
+        if (_inStands)
+        {
+            me->GetMotionMaster()->MoveIdle();
+            _scheduler.Schedule(1500ms, 8500ms, [this](TaskContext context)
+            {
+                me->HandleEmoteCommand(Trinity::Containers::SelectRandomWeightedContainerElement(KezanCrowdEmotes,
+                    [](CrowdEmote const& emote) { return emote.Weight; })->EmoteId);
+                context.Repeat(1500ms, 8500ms);
+            });
+            _scheduler.Schedule(5s, 35s, [this](TaskContext context)
+            {
+                DoCastSelf(SPELL_THROW_KAJA_COLA_CAN);
+                context.Repeat(5s, 35s);
+            });
+        }
+        else if (me->GetEntry() == NPC_KEZAN_CITIZEN_WANDERER)
+            me->GetMotionMaster()->MoveRandom(20.0f);
+    }
+
+    bool OnGossipHello(Player* /*player*/) override
+    {
+        // As before for 35075 (SmartAI): talk, wave, exclamation or question, and the gossip menu opens as usual
+        static std::array<Emote, 4> const GossipEmotes =
+            { EMOTE_ONESHOT_TALK, EMOTE_ONESHOT_WAVE, EMOTE_ONESHOT_EXCLAMATION, EMOTE_ONESHOT_QUESTION };
+        me->HandleEmoteCommand(Trinity::Containers::SelectRandomContainerElement(GossipEmotes));
+        return false;
     }
 
     void SpellHit(WorldObject* caster, SpellInfo const* spellInfo) override
@@ -834,24 +896,33 @@ struct npc_kezan_citizen : public ScriptedAI
         if (spellInfo->Id != SPELL_HOT_ROD_KNOCKBACK || !caster->IsUnit())
             return;
 
-        if (roll_chance_i(50))
+        // Only 35063 has lines
+        if (me->GetEntry() == NPC_KEZAN_CITIZEN_WANDERER && roll_chance_i(50))
             Talk(urand(0, 7), caster->ToUnit()->GetCharmerOrOwnerPlayerOrPlayerItself());
 
-        _scheduler.CancelAll();
-        _scheduler.Schedule(3s, [this](TaskContext /*context*/)
+        _hitScheduler.CancelAll();
+        _hitScheduler.Schedule(3s, [this](TaskContext /*context*/)
         {
-            me->GetMotionMaster()->MoveRandom(20.0f);
+            if (me->GetEntry() == NPC_KEZAN_CITIZEN_WANDERER && !_inStands)
+                me->GetMotionMaster()->MoveRandom(20.0f);
+            else
+                me->GetMotionMaster()->MoveTargetedHome();
         });
     }
 
     void UpdateAI(uint32 diff) override
     {
         _scheduler.Update(diff);
+        _hitScheduler.Update(diff);
         ScriptedAI::UpdateAI(diff);
     }
 
 private:
+    static constexpr uint32 NPC_KEZAN_CITIZEN_WANDERER = 35063;
+
     TaskScheduler _scheduler;
+    TaskScheduler _hitScheduler;
+    bool _inStands = false;
 };
 
 /*######
