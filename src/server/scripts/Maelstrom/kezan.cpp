@@ -1087,6 +1087,12 @@ public:
     }
 };
 
+// 37213: boss whisper to the player as the field-goal shredder is boarded
+uint8 constexpr SAY_FOURTH_AND_GOAL_KICK = 0;
+
+// Aura vision 1, as SPELL_AURA_DETECT_AMORE with misc value 1 sets it
+PlayerFieldByte2Flags constexpr FourthAndGoalAuraVision = PlayerFieldByte2Flags(1 << 0);
+
 // 37179, 37213 - Bilgewater Buccaneer: the shredder of Necessary Roughness (with its sharks) and of Fourth and Goal
 struct npc_kezan_bilgewater_buccaneer : public ScriptedAI
 {
@@ -1096,14 +1102,22 @@ struct npc_kezan_bilgewater_buccaneer : public ScriptedAI
 
     void IsSummonedBy(WorldObject* summoner) override
     {
-        // 70075 has no ride spell of its own
+        // 70075 has no ride spell of its own. Retail seats the player with 70065, whose third effect is aura vision 1
+        // (SPELL_AURA_DETECT_AMORE): it makes the client draw the arrow above the Fourth And Goal Target (the visual of its
+        // aura 70086). Cast here, 70065 left the camera off the seat and the kicks without credit (2026-12-21), so the
+        // player boards as before and gets the aura vision of 70065 directly, until leaving the shredder.
         if (me->GetEntry() != NPC_BILGEWATER_BUCCANEER_2)
             return;
 
         if (Player* player = summoner->ToPlayer())
+            Talk(SAY_FOURTH_AND_GOAL_KICK, player);
+
+        if (Player* player = summoner->ToPlayer())
             DoWithPair(me, player, [](WorldObject* self, WorldObject* target)
             {
-                target->ToPlayer()->EnterVehicle(self->ToUnit());
+                Player* player = target->ToPlayer();
+                player->EnterVehicle(self->ToUnit());
+                player->AddAuraVision(FourthAndGoalAuraVision);
             });
     }
 
@@ -1118,6 +1132,9 @@ struct npc_kezan_bilgewater_buccaneer : public ScriptedAI
             me->SetControlled(true, UNIT_STATE_ROOT);
             return;
         }
+
+        if (me->GetEntry() == NPC_BILGEWATER_BUCCANEER_2 && !player->HasAuraType(SPELL_AURA_DETECT_AMORE))
+            player->RemoveAuraVision(FourthAndGoalAuraVision);
 
         me->DespawnOrUnsummon(1s);
     }
@@ -1309,8 +1326,31 @@ std::array<Position, 4> const DeathwingLeg4 =
 
 float constexpr DeathwingFlightSpeed = 50.0f;
 
+// Sounds of the flyover, all played to the player alone (the sniff has them as object sounds of the player). The crowd
+// cheers the score as he is summoned, he roars as legs 1 and 2 start and as he attacks (the fourth roar is 69988), and the
+// crowd screams every 3 seconds from the third second on, the last time as he leaves.
+enum FourthAndGoalSounds
+{
+    SOUND_CROWD_CHEER       = 8574,
+    SOUND_DEATHWING_ROAR_1  = 23227,
+    SOUND_DEATHWING_ROAR_2  = 23228,
+    SOUND_DEATHWING_ROAR_3  = 23229,
+    SOUND_CROWD_SCREAM_1    = 14556,
+    SOUND_CROWD_SCREAM_3    = 14558,
+    SOUND_CROWD_SCREAM_4    = 14559
+};
+
+std::array<uint32, 8> const DeathwingCrowdScreams =
+{
+    SOUND_CROWD_SCREAM_3, SOUND_CROWD_SCREAM_3, SOUND_CROWD_SCREAM_1, SOUND_CROWD_SCREAM_3,
+    SOUND_CROWD_SCREAM_3, SOUND_CROWD_SCREAM_1, SOUND_CROWD_SCREAM_4, SOUND_CROWD_SCREAM_3
+};
+
 enum FourthAndGoalDeathwing
 {
+    SAY_DEATHWING_SUN_HAS_SET   = 0,    // yell as he turns west over the pitch (leg 2)
+    SAY_DEATHWING_MOUNT_KAJARO  = 1,    // boss whisper to the player as he comes back (end of leg 3)
+
     POINT_DEATHWING_LEG_1 = 1,
     POINT_DEATHWING_LEG_2,
     POINT_DEATHWING_LEG_3,
@@ -1340,14 +1380,25 @@ struct npc_kezan_fourth_and_goal_deathwing : public ScriptedAI
     {
         PhasingHandler::InheritPhaseShift(me, summoner);
         me->UpdateObjectVisibility();
+        // The loop of leg 3 takes him about 450 yards from the pitch, out of the cells updated around the player: without
+        // this his spline stops there, leg 3 never ends and the player is never put out of the shredder
+        me->setActive(true);
 
         _summonerGuid = summoner->GetGUID();
         me->SetReactState(REACT_PASSIVE);
         me->SetCanFly(true);
         me->SetDisableGravity(true);
+        PlaySound(SOUND_CROWD_CHEER);
         _scheduler.Schedule(1500ms, [this](TaskContext /*context*/)
         {
+            PlaySound(SOUND_DEATHWING_ROAR_1);
             Fly(DeathwingLeg1, POINT_DEATHWING_LEG_1);
+        });
+        _scheduler.Schedule(3s, [this](TaskContext context)
+        {
+            PlaySound(DeathwingCrowdScreams[context.GetRepeatCounter()]);
+            if (context.GetRepeatCounter() + 1 < DeathwingCrowdScreams.size())
+                context.Repeat(3s);
         });
     }
 
@@ -1359,16 +1410,22 @@ struct npc_kezan_fourth_and_goal_deathwing : public ScriptedAI
         switch (id)
         {
             case POINT_DEATHWING_LEG_1:
+                Talk(SAY_DEATHWING_SUN_HAS_SET);
+                PlaySound(SOUND_DEATHWING_ROAR_2);
                 Fly(DeathwingLeg2, POINT_DEATHWING_LEG_2);
                 break;
             case POINT_DEATHWING_LEG_2:
+                PlaySound(SOUND_DEATHWING_ROAR_3);
                 DoCastAOE(SPELL_DEATHWINGS_ATTACK, true);
                 Fly(DeathwingLeg3, POINT_DEATHWING_LEG_3);
                 break;
             case POINT_DEATHWING_LEG_3:
+                if (Player* player = ObjectAccessor::GetPlayer(*me, _summonerGuid))
+                    Talk(SAY_DEATHWING_MOUNT_KAJARO, player);
                 DoCastSelf(SPELL_DEATHWING_SOUND_4, true);
                 _scheduler.Schedule(1200ms, [this](TaskContext /*context*/)
                 {
+                    PlaySound(SOUND_CROWD_SCREAM_4);
                     Fly(DeathwingLeg4, POINT_DEATHWING_LEG_4);
                     _scheduler.Schedule(800ms, [this](TaskContext /*context*/)
                     {
@@ -1406,6 +1463,19 @@ private:
             init.SetFly();
             init.SetVelocity(DeathwingFlightSpeed);
         }, pointId);
+    }
+
+    void PlaySound(uint32 soundKitId)
+    {
+        Player* player = ObjectAccessor::GetPlayer(*me, _summonerGuid);
+        if (!player)
+            return;
+
+        DoWithPair(me, player, [soundKitId](WorldObject* /*self*/, WorldObject* target)
+        {
+            Player* player = target->ToPlayer();
+            player->PlayObjectSound(soundKitId, player->GetGUID(), player);
+        });
     }
 
     void ReleasePlayer()
