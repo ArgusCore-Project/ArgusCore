@@ -110,3 +110,6 @@ sql/base/TDB_*.sql
 # Internal maintenance backlog/journal - not part of the shipped codebase
 ARGUSCORE_FIXES.md
 CLAUDE.md
+
+# Local-only analysis notes, not part of the repo
+/doc/arguscore-analysis-and-roadmap.md
