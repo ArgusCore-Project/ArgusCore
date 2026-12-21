@@ -24,6 +24,7 @@
 #include "DB2Structure.h"
 #include "GameObject.h"
 #include "MotionMaster.h"
+#include "MoveSplineInit.h"
 #include "ObjectAccessor.h"
 #include "PhasingHandler.h"
 #include "Player.h"
@@ -838,7 +839,10 @@ enum KezanFootball
 
     SPELL_DESPAWN_SHARKS                = 69987,
     SPELL_SUMMON_BILGWATER_BUCCANEER_2  = 70075,
-    SPELL_GROUND_RUMBLE_EARTHQUAKE      = 78607,
+    SPELL_DEATHWINGS_ATTACK             = 66858,
+    SPELL_DEATHWING_SOUND_4             = 69988,
+    SPELL_CHARACTER_EARTHQUAKE          = 90615,
+    NPC_ELM_BUNNY_INFINITE_X2_5         = 42196,
     SPELL_THROW_FOOTBOMB                = 69993,
     SPELL_KICK_FOOTBOMB                 = 70052,
     SPELL_SUMMON_DEATHWING              = 66322,
@@ -883,11 +887,7 @@ public:
                 }, 1s);
                 break;
             case QUEST_STATUS_COMPLETE:
-                player->CastSpell(player, SPELL_GROUND_RUMBLE_EARTHQUAKE, true);
                 player->CastSpell(player, SPELL_SUMMON_DEATHWING, true);
-                break;
-            case QUEST_STATUS_REWARDED:
-                player->CastSpell(player, SPELL_GROUND_RUMBLE_EARTHQUAKE, true);
                 break;
             default:
                 break;
@@ -1020,16 +1020,55 @@ struct npc_kezan_fourth_and_goal_target : public ScriptedAI
 // SummonProperties 3080 ignores the summoner's phase, so the summon has no phase at all. The player stands in a Kezan
 // chapter phase (phase_area 378 to 383) without the default phase and cannot see a phaseless creature: the trace of a test
 // (2026-12-06) found the summon cast OK and no Deathwing the player could see. He takes the summoner's phase instead.
-// He appears above the pitch (ELM General Purpose Bunny 37490, the spell's target) and flies over it and away. His flight
-// is reconstructed: no sniff has it; without one he landed and stood.
-std::array<Position, 5> const FourthAndGoalDeathwingPath =
+// Flight from a retail sniff (2026-12-21): he appears east of the pitch, flies over it westward and up, attacks the bunny
+// in the western sky (66858) on a loop back, roars (69988) above the pitch, then leaves east. When he turns to leave the
+// player's character feels the earthquake (90615) and is put out of the shredder. Each leg is one catmull-rom spline at
+// 50 yards a second; legs start at the sniffed point the previous one ended on.
+Position const FourthAndGoalDeathwingSpawn = { -8178.59f, 1482.14f, 83.99894f };
+
+std::array<Position, 1> const DeathwingLeg1 = { { { -8307.88f, 1483.6702f, 137.1013f } } };
+std::array<Position, 2> const DeathwingLeg2 = { { { -8357.739f, 1482.9305f, 150.9125f }, { -8544.15f, 1481.06f, 276.202f } } };
+std::array<Position, 6> const DeathwingLeg3 =
 { {
-    { -8285.0f, 1475.0f, 130.0f },
-    { -8240.0f, 1490.0f, 115.0f },
-    { -8215.0f, 1540.0f, 140.0f },
-    { -8290.0f, 1600.0f, 185.0f },
-    { -8480.0f, 1560.0f, 260.0f }
+    { -8562.12f, 1483.93f, 283.795f },
+    { -8644.45f, 1499.07f, 312.923f },
+    { -8707.98f, 1559.36f, 312.923f },
+    { -8689.69f, 1657.08f, 312.923f },
+    { -8565.21f, 1675.97f, 285.023f },
+    { -8311.69f, 1501.69f, 93.4831f }
 } };
+std::array<Position, 4> const DeathwingLeg4 =
+{ {
+    { -8262.02f, 1468.5f, 93.7929f },
+    { -8140.4f, 1405.29f, 89.0123f },
+    { -7904.96f, 1380.62f, 89.0123f },
+    { -7736.61f, 1402.56f, 89.0123f }
+} };
+
+float constexpr DeathwingFlightSpeed = 50.0f;
+
+enum FourthAndGoalDeathwing
+{
+    POINT_DEATHWING_LEG_1 = 1,
+    POINT_DEATHWING_LEG_2,
+    POINT_DEATHWING_LEG_3,
+    POINT_DEATHWING_LEG_4
+};
+
+// 66322 - Fourth and Goal: Summon Deathwing
+// The spell's destination is a nearby entry (the bunny of `conditions`), but retail creates him east of the pitch.
+class spell_kezan_summon_deathwing : public SpellScript
+{
+    void SetDest(SpellDestination& dest)
+    {
+        dest.Relocate(FourthAndGoalDeathwingSpawn);
+    }
+
+    void Register() override
+    {
+        OnDestinationTargetSelect += SpellDestinationTargetSelectFn(spell_kezan_summon_deathwing::SetDest, EFFECT_0, TARGET_DEST_NEARBY_ENTRY);
+    }
+};
 
 struct npc_kezan_fourth_and_goal_deathwing : public ScriptedAI
 {
@@ -1040,24 +1079,47 @@ struct npc_kezan_fourth_and_goal_deathwing : public ScriptedAI
         PhasingHandler::InheritPhaseShift(me, summoner);
         me->UpdateObjectVisibility();
 
+        _summonerGuid = summoner->GetGUID();
         me->SetReactState(REACT_PASSIVE);
         me->SetCanFly(true);
         me->SetDisableGravity(true);
-        _scheduler.Schedule(2s, [this](TaskContext /*context*/)
+        _scheduler.Schedule(1500ms, [this](TaskContext /*context*/)
         {
-            FlyTo(0);
+            Fly(DeathwingLeg1, POINT_DEATHWING_LEG_1);
         });
     }
 
     void MovementInform(uint32 type, uint32 id) override
     {
-        if (type != POINT_MOTION_TYPE)
+        if (type != EFFECT_MOTION_TYPE)
             return;
 
-        if (id + 1 < FourthAndGoalDeathwingPath.size())
-            FlyTo(id + 1);
-        else
-            me->DespawnOrUnsummon();
+        switch (id)
+        {
+            case POINT_DEATHWING_LEG_1:
+                Fly(DeathwingLeg2, POINT_DEATHWING_LEG_2);
+                break;
+            case POINT_DEATHWING_LEG_2:
+                DoCastAOE(SPELL_DEATHWINGS_ATTACK, true);
+                Fly(DeathwingLeg3, POINT_DEATHWING_LEG_3);
+                break;
+            case POINT_DEATHWING_LEG_3:
+                DoCastSelf(SPELL_DEATHWING_SOUND_4, true);
+                _scheduler.Schedule(1200ms, [this](TaskContext /*context*/)
+                {
+                    Fly(DeathwingLeg4, POINT_DEATHWING_LEG_4);
+                    _scheduler.Schedule(800ms, [this](TaskContext /*context*/)
+                    {
+                        ReleasePlayer();
+                    });
+                });
+                break;
+            case POINT_DEATHWING_LEG_4:
+                me->DespawnOrUnsummon();
+                break;
+            default:
+                break;
+        }
     }
 
     void JustReachedHome() override { }
@@ -1068,11 +1130,39 @@ struct npc_kezan_fourth_and_goal_deathwing : public ScriptedAI
     }
 
 private:
-    void FlyTo(uint32 point)
+    template <size_t N>
+    void Fly(std::array<Position, N> const& points, uint32 pointId)
     {
-        me->GetMotionMaster()->MovePoint(point, FourthAndGoalDeathwingPath[point], false);
+        me->GetMotionMaster()->LaunchMoveSpline([&points](Movement::MoveSplineInit& init)
+        {
+            // The first point is replaced by the current position when the spline is launched
+            Movement::PointsArray path(1);
+            for (Position const& point : points)
+                path.emplace_back(point.GetPositionX(), point.GetPositionY(), point.GetPositionZ());
+            init.MovebyPath(path);
+            init.SetSmooth();
+            init.SetFly();
+            init.SetVelocity(DeathwingFlightSpeed);
+        }, pointId);
     }
 
+    void ReleasePlayer()
+    {
+        Player* player = ObjectAccessor::GetPlayer(*me, _summonerGuid);
+        if (!player)
+            return;
+
+        DoWithPair(me, player, [](WorldObject* /*self*/, WorldObject* target)
+        {
+            Player* player = target->ToPlayer();
+            player->CastSpell(player, SPELL_CHARACTER_EARTHQUAKE, true);
+            if (Unit* shredder = player->GetVehicleBase())
+                if (shredder->GetEntry() == NPC_BILGEWATER_BUCCANEER_2)
+                    player->ExitVehicle();
+        });
+    }
+
+    ObjectGuid _summonerGuid;
     TaskScheduler _scheduler;
 };
 
@@ -1317,6 +1407,7 @@ void AddSC_kezan()
     RegisterCreatureAI(npc_kezan_steamwheedle_shark);
     RegisterCreatureAI(npc_kezan_fourth_and_goal_target);
     RegisterCreatureAI(npc_kezan_fourth_and_goal_deathwing);
+    RegisterSpellScript(spell_kezan_summon_deathwing);
     RegisterSpellScript(spell_kezan_despawn_sharks);
     RegisterSpellScript(spell_kezan_kick_footbomb_launch);
     RegisterSpellScript(spell_kezan_kick_footbomb);
