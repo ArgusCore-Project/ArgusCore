@@ -185,20 +185,24 @@ struct npc_kezan_hot_rod : public ScriptedAI
         if (_driverGuid.IsEmpty())
             return;
 
-        // Kezan citizens in front of a moving car jump out of the way
+        // Kezan citizens in front of a moving car jump out of the way. A retail sniff casts the knockback ten times a
+        // second for as long as the player drives (from a periodic aura the 7.3.5 data does not have); at 14 yards a
+        // second a slower check lets the car drive through a citizen between two casts.
         if (_knockbackTimer <= diff)
         {
             if (me->isMoving())
                 DoCastSelf(SPELL_HOT_ROD_KNOCKBACK, true);
-            _knockbackTimer = 500;
+            _knockbackTimer = HotRodKnockbackInterval;
         }
         else
             _knockbackTimer -= diff;
     }
 
 private:
+    static constexpr uint32 HotRodKnockbackInterval = 100;
+
     ObjectGuid _driverGuid;
-    uint32 _knockbackTimer = 500;
+    uint32 _knockbackTimer = HotRodKnockbackInterval;
 };
 
 // 66299 - Radio
