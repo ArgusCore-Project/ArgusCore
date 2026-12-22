@@ -501,6 +501,13 @@ int32 SpellEffectInfo::CalcValue(WorldObject const* caster /*= nullptr*/, int32 
     if (caster)
         casterUnit = caster->ToUnit();
 
+    // SPELL_ATTR0_SCALES_WITH_CREATURE_LEVEL: a non-player cast scales its impact with the caster's level. CalcBaseValue
+    // already did that, but a recalculated value started again from the raw BasePoints, so a level 4 NPC hit with the
+    // full value of a level 20 spell (Kezan: Bubble Blast for 182 against 165 player health)
+    if (!bp && casterUnit && !casterUnit->IsControlledByPlayer() && Scaling.Coefficient == 0.0f &&
+        _spellInfo->HasAttribute(SPELL_ATTR0_SCALES_WITH_CREATURE_LEVEL))
+        value = basePoints;
+
     if (Scaling.Variance)
     {
         float delta = fabs(Scaling.Variance * 0.5f);
