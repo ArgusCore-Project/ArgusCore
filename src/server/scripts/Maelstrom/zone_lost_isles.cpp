@@ -16,7 +16,7 @@
  */
 
 // The Lost Isles (map 648, zone 4720), the second half of the goblin starting zone: the first island, from the crash
-// on the beach (Don't Go Into the Light!) to It's a Town-In-A-Box.
+// on the beach (Don't Go Into the Light!) to Trading Up.
 
 #include "ScriptMgr.h"
 #include "CrossPartitionGuard.h"
@@ -626,16 +626,74 @@ class spell_lost_isles_ctu_bind_sight : public SpellScript
 enum WeedWhacker
 {
     QUEST_WEED_WHACKER          = 14236,
-    SPELL_WEED_WHACKER_AURA     = 68212
+    SPELL_WEED_WHACKER_AURA     = 68212,
+
+    NPC_POISON_SPITTER          = 35896,
+    NPC_FREEZYA                 = 35897,
+
+    SPELL_POISON_SPIT           = 68207,
+    SPELL_SHOOT_THORNS          = 68208,
+    SPELL_FREEZYA_FROSTBOLT     = 68209
 };
 
-// 35896 - Poison Spitter, 35897 - Freezya, 35995 - Strangle Vine: plants do not fight back
+// 35896 - Poison Spitter, 35897 - Freezya, 35995 - Strangle Vine: the plants stay rooted. Poison Spitters shoot thorns
+// (every 2-3 s) and spit poison (every 12-50 s), Freezyas cast Frostbolt (every 3-4 s), at the orc scouts shooting at
+// them and at players alike; the Strangle Vine only holds its orc.
 struct npc_lost_isles_weed : public ScriptedAI
 {
-    npc_lost_isles_weed(Creature* creature) : ScriptedAI(creature) { }
+    npc_lost_isles_weed(Creature* creature) : ScriptedAI(creature)
+    {
+        SetCombatMovement(false);
+        _scheduler.SetValidator([this] { return !me->HasUnitState(UNIT_STATE_CASTING); });
+    }
 
-    void AttackStart(Unit* /*who*/) override { }
-    void UpdateAI(uint32 /*diff*/) override { }
+    void Reset() override
+    {
+        _scheduler.CancelAll();
+    }
+
+    void AttackStart(Unit* who) override
+    {
+        if (me->GetEntry() == NPC_POISON_SPITTER || me->GetEntry() == NPC_FREEZYA)
+            AttackStartNoMove(who);
+    }
+
+    void JustEngagedWith(Unit* /*who*/) override
+    {
+        if (me->GetEntry() == NPC_POISON_SPITTER)
+        {
+            _scheduler
+                .Schedule(0s, 1s, [this](TaskContext context)
+                {
+                    DoCastVictim(SPELL_SHOOT_THORNS);
+                    context.Repeat(2s, 3s);
+                })
+                .Schedule(5s, 15s, [this](TaskContext context)
+                {
+                    DoCastVictim(SPELL_POISON_SPIT);
+                    context.Repeat(12s, 50s);
+                });
+        }
+        else if (me->GetEntry() == NPC_FREEZYA)
+        {
+            _scheduler.Schedule(0s, 1s, [this](TaskContext context)
+            {
+                DoCastVictim(SPELL_FREEZYA_FROSTBOLT);
+                context.Repeat(3s, 4s);
+            });
+        }
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        _scheduler.Update(diff);
+    }
+
+private:
+    TaskScheduler _scheduler;
 };
 
 // 68211 - Weed Whacker (item 49108): switches the whirling blades on and off
@@ -1145,6 +1203,100 @@ class spell_lost_isles_town_in_a_box_plunger : public SpellScript
     }
 };
 
+/*######
+## Trading Up (24741)
+######*/
+
+enum TradingUp
+{
+    NPC_SPINY_RAPTOR                    = 38187,
+    GO_RAPTOR_TRAP                      = 201972,
+    SPELL_BLOODY_EXPLOSION              = 35309,
+    SPELL_PERMANENT_FEIGN_DEATH         = 29266,
+    SPELL_SUMMON_RAPTOR_EGG_MASTER      = 66723,
+    SPELL_SUMMON_SPINY_RAPTOR_EGG       = 66726,
+    POINT_RAPTOR_TRAP                   = 1
+};
+
+// 38195 - Wild Clucker Egg, put into the nearest Raptor Trap by Wild Clucker Eggs (56576). The nearest Spiny Raptor runs
+// to it and the trap kills it; the egg then makes the player summon a Raptor Egg in the trap (66726), which holds the
+// Spiny Raptor Egg. Timings from the retail sniff: egg gone 2 s and raptor 3 s after the trap shuts, trap back later.
+struct npc_lost_isles_wild_clucker_egg : public ScriptedAI
+{
+    npc_lost_isles_wild_clucker_egg(Creature* creature) : ScriptedAI(creature) { }
+
+    void IsSummonedBy(WorldObject* summoner) override
+    {
+        _summonerGuid = summoner->GetGUID();
+        me->SetReactState(REACT_PASSIVE);
+
+        Creature* raptor = me->FindNearestCreature(NPC_SPINY_RAPTOR, 30.0f);
+        if (!raptor)
+            return;
+
+        _raptorGuid = raptor->GetGUID();
+        Position const pos = me->GetPosition();
+        DoWithPair(me, raptor, [pos](WorldObject* /*egg*/, WorldObject* other)
+        {
+            other->ToCreature()->GetMotionMaster()->MovePoint(POINT_RAPTOR_TRAP, pos);
+        });
+
+        _scheduler.Schedule(250ms, [this](TaskContext context)
+        {
+            Creature* raptor = ObjectAccessor::GetCreature(*me, _raptorGuid);
+            if (!raptor || !raptor->IsAlive())
+                return;
+
+            if (raptor->GetExactDist2d(me) > 3.0f)
+            {
+                context.Repeat(250ms);
+                return;
+            }
+
+            SpringTrap(raptor);
+        });
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _scheduler.Update(diff);
+    }
+
+private:
+    void SpringTrap(Creature* raptor)
+    {
+        DoWithPair(me, raptor, [](WorldObject* /*egg*/, WorldObject* other)
+        {
+            Creature* raptor = other->ToCreature();
+            raptor->GetMotionMaster()->Clear();
+            raptor->StopMoving();
+            raptor->CastSpell(raptor, SPELL_BLOODY_EXPLOSION, true);
+            raptor->CastSpell(raptor, SPELL_PERMANENT_FEIGN_DEATH, true);
+            raptor->DespawnOrUnsummon(3s);
+        });
+
+        DoCastSelf(SPELL_SUMMON_RAPTOR_EGG_MASTER, true);
+        if (Player* player = ObjectAccessor::GetPlayer(*me, _summonerGuid))
+            PlayerSelfCast(me, player, SPELL_SUMMON_SPINY_RAPTOR_EGG);
+
+        if (GameObject* trap = me->FindNearestGameObject(GO_RAPTOR_TRAP, 5.0f))
+        {
+            DoWithPair(me, trap, [](WorldObject* /*egg*/, WorldObject* other)
+            {
+                GameObject* trap = other->ToGameObject();
+                trap->SendCustomAnim(0);
+                trap->DespawnOrUnsummon(1200ms);
+            });
+        }
+
+        me->DespawnOrUnsummon(2s);
+    }
+
+    TaskScheduler _scheduler;
+    ObjectGuid _summonerGuid;
+    ObjectGuid _raptorGuid;
+};
+
 void AddSC_lost_isles()
 {
     // Don't Go Into the Light!, Goblin Escape Pods
@@ -1181,4 +1333,7 @@ void AddSC_lost_isles()
     RegisterGameObjectAI(go_lost_isles_rocket_sling);
     RegisterCreatureAI(npc_lost_isles_sling_rocket);
     RegisterSpellScript(spell_lost_isles_town_in_a_box_plunger);
+
+    // Trading Up
+    RegisterCreatureAI(npc_lost_isles_wild_clucker_egg);
 }
