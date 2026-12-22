@@ -398,6 +398,7 @@ enum LifeOfTheParty
     QUEST_LIFE_OF_THE_PARTY_FEMALE  = 14153,
 
     NPC_PARTYGOER_CREDIT            = 35175,
+    NPC_PARTYGOER_OTHER             = 35186,
 
     SPELL_HAPPY_PARTYGOER           = 66916,
     SPELL_COSMETIC_STUN             = 46957,
@@ -407,6 +408,10 @@ enum LifeOfTheParty
     SPELL_FIREWORKS_RED             = 66919,
     SPELL_SUMMON_DISCO_BALL         = 66930,
     SPELL_SUMMON_BUCKET             = 66931,
+    SPELL_VOMIT                     = 43391,
+    SPELL_PC_BUBBLY                 = 75122,
+    SPELL_PC_DANCE                  = 75123,
+    SPELL_PC_HORS_DOEUVRES          = 75124,
 
     SPELL_DRINK                     = 66909,
     SPELL_BUCKET                    = 66910,
@@ -432,24 +437,37 @@ enum LifeOfTheParty
     TALK_FOOD                       = 9
 };
 
+// As on a retail sniff (12.1.7.71586): while waiting each need has its own animation (holding a glass or a plate,
+// cheering for fireworks, dancing; the one who needs a bucket stands dazed and drunk). Once happy, the partygoer keeps it
+// for about 4 s and then stops; a served one casts its thank-you spell on the player (bubbly, dance, hors d'oeuvres),
+// and the one handed a bucket throws up into it, stunned, for those 4 s.
 struct PartygoerNeed
 {
     uint32 FixSpell;
     uint32 NeedAura;
     uint8 NeedTalk;
     uint8 ThanksTalk;
+    Emote NeedEmoteState;
+    uint32 ThanksSpell;
+    SpellCustomErrors WrongButtonError;
 };
 
 std::array<PartygoerNeed, 5> const PartygoerNeeds =
 { {
-    { SPELL_DRINK,     SPELL_NEED_DRINK,     TALK_NEED_DRINK,     TALK_DRINK     },
-    { SPELL_BUCKET,    SPELL_NEED_BUCKET,    TALK_NEED_BUCKET,    TALK_BUCKET    },
-    { SPELL_DANCE,     SPELL_NEED_DANCE,     TALK_NEED_DANCE,     TALK_DANCE     },
-    { SPELL_FIREWORKS, SPELL_NEED_FIREWORKS, TALK_NEED_FIREWORKS, TALK_FIREWORKS },
-    { SPELL_FOOD,      SPELL_NEED_FOOD,      TALK_NEED_FOOD,      TALK_FOOD      }
+    { SPELL_DRINK, SPELL_NEED_DRINK, TALK_NEED_DRINK, TALK_DRINK,
+        EMOTE_STATE_EAT_NO_SHEATHE, SPELL_PC_BUBBLY, SPELL_CUSTOM_ERROR_PARTYGOER_MORE_BUBBLY },
+    { SPELL_BUCKET, SPELL_NEED_BUCKET, TALK_NEED_BUCKET, TALK_BUCKET,
+        EMOTE_ONESHOT_NONE, 0, SPELL_CUSTOM_ERROR_PARTYGOER_NEED_BUCKET },
+    { SPELL_DANCE, SPELL_NEED_DANCE, TALK_NEED_DANCE, TALK_DANCE,
+        EMOTE_STATE_DANCE, SPELL_PC_DANCE, SPELL_CUSTOM_ERROR_PARTYGOER_WANT_TO_DANCE },
+    { SPELL_FIREWORKS, SPELL_NEED_FIREWORKS, TALK_NEED_FIREWORKS, TALK_FIREWORKS,
+        EMOTE_STATE_READY1H, 0, SPELL_CUSTOM_ERROR_PARTYGOER_WANT_FIREWORKS },
+    { SPELL_FOOD, SPELL_NEED_FOOD, TALK_NEED_FOOD, TALK_FOOD,
+        EMOTE_STATE_EAT_NO_SHEATHE, SPELL_PC_HORS_DOEUVRES, SPELL_CUSTOM_ERROR_PARTYGOER_WANT_APPETIZER }
 } };
 
-// 35175 - Kezan Partygoer: wants one of five things; the party ensemble's matching button makes it happy for a while
+// 35175, 35186 - Kezan Partygoer: wants one of five things; the party ensemble's matching button makes it happy for a
+// while. A spawn starts with the need its spawn data gives it (the aura it already carries), later ones are random.
 struct npc_kezan_partygoer : public ScriptedAI
 {
     npc_kezan_partygoer(Creature* creature) : ScriptedAI(creature) { }
@@ -457,15 +475,31 @@ struct npc_kezan_partygoer : public ScriptedAI
     void Reset() override
     {
         _scheduler.CancelAll();
-        ApplyNeed();
+        ApplyNeed(true);
     }
 
-    void ApplyNeed()
+    void ApplyNeed(bool keepSpawnNeed = false)
     {
         me->RemoveAurasDueToSpell(SPELL_HAPPY_PARTYGOER);
-        _need = urand(0, PartygoerNeeds.size() - 1);
+
+        Optional<uint8> spawnNeed;
+        for (uint8 i = 0; i < PartygoerNeeds.size(); ++i)
+        {
+            if (!me->HasAura(PartygoerNeeds[i].NeedAura))
+                continue;
+
+            // Only one need at a time: keep the first one found and drop any other
+            if (keepSpawnNeed && !spawnNeed)
+                spawnNeed = i;
+            else
+                me->RemoveAurasDueToSpell(PartygoerNeeds[i].NeedAura);
+        }
+
+        _need = spawnNeed ? *spawnNeed : uint8(urand(0, PartygoerNeeds.size() - 1));
         PartygoerNeed const& need = PartygoerNeeds[_need];
-        DoCastSelf(need.NeedAura, true);
+        if (!me->HasAura(need.NeedAura))
+            DoCastSelf(need.NeedAura, true);
+        me->SetEmoteState(need.NeedEmoteState);
         if (need.NeedAura == SPELL_NEED_BUCKET)
         {
             DoCastSelf(SPELL_COSMETIC_STUN, true);
@@ -501,13 +535,25 @@ struct npc_kezan_partygoer : public ScriptedAI
         DoCastSelf(SPELL_HAPPY_PARTYGOER, true);
 
         if (spellInfo->Id == SPELL_BUCKET)
+        {
+            me->SetEmoteState(EMOTE_STATE_STUN);
             DoCastSelf(SPELL_SUMMON_BUCKET, true);
+            DoCastSelf(SPELL_VOMIT, true);
+        }
         else if (spellInfo->Id == SPELL_DANCE)
             DoCastSelf(SPELL_SUMMON_DISCO_BALL, true);
 
-        DoWithPair(me, player, [](WorldObject* /*self*/, WorldObject* target)
+        uint32 thanksSpell = need.ThanksSpell;
+        DoWithPair(me, player, [thanksSpell](WorldObject* self, WorldObject* target)
         {
+            if (thanksSpell)
+                self->ToCreature()->CastSpell(target, thanksSpell, true);
             target->ToPlayer()->KilledMonsterCredit(NPC_PARTYGOER_CREDIT);
+        });
+
+        _scheduler.Schedule(4s, [this](TaskContext /*context*/)
+        {
+            me->SetEmoteState(EMOTE_ONESHOT_NONE);
         });
 
         _scheduler.Schedule(30s, [this](TaskContext /*context*/)
@@ -524,6 +570,76 @@ struct npc_kezan_partygoer : public ScriptedAI
 private:
     TaskScheduler _scheduler;
     uint8 _need = 0;
+};
+
+// 35202 - Kezan Partygoer (Pirate Party Crashers): as on a retail sniff (12.1.7.71586), the guests cower and keep running
+// about in panic while the pirates storm the party, with a new short dash every second or so (median 0.8 s)
+struct npc_kezan_panicked_partygoer : public ScriptedAI
+{
+    npc_kezan_panicked_partygoer(Creature* creature) : ScriptedAI(creature) { }
+
+    static constexpr float PanicRadius = 8.0f;
+
+    void JustAppeared() override
+    {
+        me->SetEmoteState(EMOTE_STATE_COWER);
+        me->SetWalk(false);
+        _scheduler.Schedule(500ms, 1500ms, [this](TaskContext context)
+        {
+            if (!me->IsInCombat())
+            {
+                Position dest = me->GetHomePosition();
+                me->MovePosition(dest, frand(0.0f, PanicRadius), frand(0.0f, 2.0f * float(M_PI)));
+                me->GetMotionMaster()->MovePoint(0, dest);
+            }
+            context.Repeat(600ms, 1200ms);
+        });
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _scheduler.Update(diff);
+        UpdateVictim();
+    }
+
+private:
+    TaskScheduler _scheduler;
+};
+
+// 66909 - Bubbly, 66910 - Bucket, 66911 - Dance, 66912 - Fireworks, 66913 - Hors D'oeuvres
+// As on a retail sniff (12.1.7.71586): the button only works on a partygoer that wants exactly that. Any other wish
+// names what the partygoer wants instead; no partygoer, one that is already happy, or a guest who wants nothing says
+// "This goblin is all partied out!".
+class spell_kezan_life_of_the_party_serve : public SpellScript
+{
+    SpellCastResult CheckCast()
+    {
+        Unit* target = GetExplTargetUnit();
+        Creature* partygoer = target ? target->ToCreature() : nullptr;
+        if (partygoer && (partygoer->GetEntry() == NPC_PARTYGOER_CREDIT || partygoer->GetEntry() == NPC_PARTYGOER_OTHER)
+            && !partygoer->HasAura(SPELL_HAPPY_PARTYGOER))
+        {
+            for (PartygoerNeed const& need : PartygoerNeeds)
+            {
+                if (!partygoer->HasAura(need.NeedAura))
+                    continue;
+
+                if (need.FixSpell == GetSpellInfo()->Id)
+                    return SPELL_CAST_OK;
+
+                SetCustomCastResultMessage(need.WrongButtonError);
+                return SPELL_FAILED_CUSTOM_ERROR;
+            }
+        }
+
+        SetCustomCastResultMessage(SPELL_CUSTOM_ERROR_GOBLIN_IS_PARTIED_OUT);
+        return SPELL_FAILED_CUSTOM_ERROR;
+    }
+
+    void Register() override
+    {
+        OnCheckCast += SpellCheckCastFn(spell_kezan_life_of_the_party_serve::CheckCast);
+    }
 };
 
 // 66912 - Fireworks
@@ -821,7 +937,8 @@ class spell_kezan_kablooey_bombs : public SpellScript
 ######*/
 
 // 35063, 35075 - Kezan Citizen
-// In the streets 35063 wanders and both shout at a Hot Rod that runs them over. As on a retail sniff (12.1.7.71586), the
+// In the streets they move as their spawn says (some wander, the groups stand) and 35063 shouts at a Hot Rod that runs
+// them over. As on a retail sniff (12.1.7.71586), the
 // crowd in the stands of the football pitch stays in place: every few seconds (median 5 s) each plays a one-shot emote
 // (cheer, jeer, point, dance, roar, ...), and most now and then (median 18 s) throw a Kaja'Cola can onto the field. The
 // citizens on the field carry Panicked Citizen Invis (90636), are hidden until Deathwing comes and do nothing here.
@@ -879,8 +996,6 @@ struct npc_kezan_citizen : public ScriptedAI
                 context.Repeat(5s, 35s);
             });
         }
-        else if (me->GetEntry() == NPC_KEZAN_CITIZEN_WANDERER)
-            me->GetMotionMaster()->MoveRandom(20.0f);
     }
 
     bool OnGossipHello(Player* /*player*/) override
@@ -902,12 +1017,10 @@ struct npc_kezan_citizen : public ScriptedAI
             Talk(urand(0, 7), caster->ToUnit()->GetCharmerOrOwnerPlayerOrPlayerItself());
 
         _hitScheduler.CancelAll();
+        // Back to the spawn point; a wandering spawn takes up its random movement there again
         _hitScheduler.Schedule(3s, [this](TaskContext /*context*/)
         {
-            if (me->GetEntry() == NPC_KEZAN_CITIZEN_WANDERER && !_inStands)
-                me->GetMotionMaster()->MoveRandom(20.0f);
-            else
-                me->GetMotionMaster()->MoveTargetedHome();
+            me->GetMotionMaster()->MoveTargetedHome();
         });
     }
 
@@ -1721,6 +1834,8 @@ void AddSC_kezan()
 
     // Life of the Party
     RegisterCreatureAI(npc_kezan_partygoer);
+    RegisterCreatureAI(npc_kezan_panicked_partygoer);
+    RegisterSpellScript(spell_kezan_life_of_the_party_serve);
     RegisterSpellScript(spell_kezan_fireworks);
 
     // The Great Bank Heist, Waltz Right In, Liberate the Kaja'mite

@@ -1,0 +1,96 @@
+-- Do it Yourself (14070): Bruno Flameretardant, Frankie Gearslipper, Jack the Hammer and Sudsy Magee give up as on retail.
+-- The sniff shows each one, when beaten, turning friendly (faction 2159), saying its line and kneeling (stand state 8) on
+-- the spot, out of combat, without moving again. Before they only stopped swinging and kept chasing. Evade is disabled
+-- while they kneel so leaving combat does not send them home at once. How long they kneel is not in the sniff (it ends
+-- while Sudsy still kneels 17 s later): 30 s, then they stand up, walk back to their spawn point and reset (faction 7
+-- again). Jack's first line had a garbled text; it is broadcast text 48865.
+
+DELETE FROM `smart_scripts` WHERE `source_type` = 0 AND `entryorguid` IN (34835, 34876, 34877, 34878) AND
+    `id` IN (1, 2, 3, 4, 5, 6, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32);
+INSERT INTO `smart_scripts` (`entryorguid`, `source_type`, `id`, `link`, `event_type`, `event_phase_mask`, `event_chance`, `event_flags`,
+    `event_param1`, `event_param2`, `event_param3`, `event_param4`, `action_type`, `action_param1`, `action_param2`, `action_param3`,
+    `action_param4`, `action_param5`, `action_param6`, `action_param7`, `target_type`, `target_param1`, `target_param2`, `target_param3`,
+    `target_x`, `target_y`, `target_z`, `target_o`, `comment`) VALUES
+(34835, 0, 1, 2, 2, 0, 100, 1, 0, 20, 0, 0, 33, 34835, 0, 0, 0, 0, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 'Bruno - At 20% Health - Quest Credit'),
+(34835, 0, 2, 3, 61, 0, 100, 0, 0, 0, 0, 0, 2, 2159, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - At 20% Health - Set Faction 2159'),
+(34835, 0, 3, 4, 61, 0, 100, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - At 20% Health - Say Line 1'),
+(34835, 0, 4, 5, 61, 0, 100, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - At 20% Health - Stop Attacking'),
+(34835, 0, 5, 20, 61, 0, 100, 0, 0, 0, 0, 0, 21, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - At 20% Health - Disallow Combat Movement'),
+(34835, 0, 20, 21, 61, 0, 100, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - At 20% Health - React Passive'),
+(34835, 0, 21, 29, 61, 0, 100, 0, 0, 0, 0, 0, 90, 8, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - At 20% Health - Kneel'),
+(34835, 0, 29, 30, 61, 0, 100, 0, 0, 0, 0, 0, 117, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - At 20% Health - Disable Evade'),
+(34835, 0, 30, 22, 61, 0, 100, 0, 0, 0, 0, 0, 27, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - At 20% Health - Leave Combat'),
+(34835, 0, 22, 0, 61, 0, 100, 0, 0, 0, 0, 0, 67, 1, 30000, 30000, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - At 20% Health - Timed Event 1 in 30 s'),
+(34835, 0, 23, 31, 59, 0, 100, 0, 1, 0, 0, 0, 91, 8, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - On Timed Event 1 - Stand Up'),
+(34835, 0, 31, 24, 61, 0, 100, 0, 0, 0, 0, 0, 117, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - On Timed Event 1 - Enable Evade'),
+(34835, 0, 24, 0, 61, 0, 100, 0, 0, 0, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - On Timed Event 1 - Evade'),
+(34835, 0, 6, 0, 25, 0, 100, 0, 0, 0, 0, 0, 20, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - On Reset - Start Attacking'),
+(34835, 0, 25, 0, 25, 0, 100, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - On Reset - Restore Faction'),
+(34835, 0, 26, 0, 25, 0, 100, 0, 0, 0, 0, 0, 21, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - On Reset - Allow Combat Movement'),
+(34835, 0, 27, 0, 25, 0, 100, 0, 0, 0, 0, 0, 8, 2, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - On Reset - React Aggressive'),
+(34835, 0, 28, 0, 25, 0, 100, 0, 0, 0, 0, 0, 91, 8, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - On Reset - Stand Up'),
+(34835, 0, 32, 0, 25, 0, 100, 0, 0, 0, 0, 0, 117, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Bruno - On Reset - Enable Evade'),
+(34876, 0, 1, 2, 2, 0, 100, 1, 0, 20, 0, 0, 33, 34876, 0, 0, 0, 0, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 'Frankie - At 20% Health - Quest Credit'),
+(34876, 0, 2, 3, 61, 0, 100, 0, 0, 0, 0, 0, 2, 2159, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - At 20% Health - Set Faction 2159'),
+(34876, 0, 3, 4, 61, 0, 100, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - At 20% Health - Say Line 1'),
+(34876, 0, 4, 5, 61, 0, 100, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - At 20% Health - Stop Attacking'),
+(34876, 0, 5, 20, 61, 0, 100, 0, 0, 0, 0, 0, 21, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - At 20% Health - Disallow Combat Movement'),
+(34876, 0, 20, 21, 61, 0, 100, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - At 20% Health - React Passive'),
+(34876, 0, 21, 29, 61, 0, 100, 0, 0, 0, 0, 0, 90, 8, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - At 20% Health - Kneel'),
+(34876, 0, 29, 30, 61, 0, 100, 0, 0, 0, 0, 0, 117, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - At 20% Health - Disable Evade'),
+(34876, 0, 30, 22, 61, 0, 100, 0, 0, 0, 0, 0, 27, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - At 20% Health - Leave Combat'),
+(34876, 0, 22, 0, 61, 0, 100, 0, 0, 0, 0, 0, 67, 1, 30000, 30000, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - At 20% Health - Timed Event 1 in 30 s'),
+(34876, 0, 23, 31, 59, 0, 100, 0, 1, 0, 0, 0, 91, 8, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - On Timed Event 1 - Stand Up'),
+(34876, 0, 31, 24, 61, 0, 100, 0, 0, 0, 0, 0, 117, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - On Timed Event 1 - Enable Evade'),
+(34876, 0, 24, 0, 61, 0, 100, 0, 0, 0, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - On Timed Event 1 - Evade'),
+(34876, 0, 6, 0, 25, 0, 100, 0, 0, 0, 0, 0, 20, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - On Reset - Start Attacking'),
+(34876, 0, 25, 0, 25, 0, 100, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - On Reset - Restore Faction'),
+(34876, 0, 26, 0, 25, 0, 100, 0, 0, 0, 0, 0, 21, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - On Reset - Allow Combat Movement'),
+(34876, 0, 27, 0, 25, 0, 100, 0, 0, 0, 0, 0, 8, 2, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - On Reset - React Aggressive'),
+(34876, 0, 28, 0, 25, 0, 100, 0, 0, 0, 0, 0, 91, 8, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - On Reset - Stand Up'),
+(34876, 0, 32, 0, 25, 0, 100, 0, 0, 0, 0, 0, 117, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Frankie - On Reset - Enable Evade'),
+(34877, 0, 1, 2, 2, 0, 100, 1, 0, 20, 0, 0, 33, 34877, 0, 0, 0, 0, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 'Jack - At 20% Health - Quest Credit'),
+(34877, 0, 2, 3, 61, 0, 100, 0, 0, 0, 0, 0, 2, 2159, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - At 20% Health - Set Faction 2159'),
+(34877, 0, 3, 4, 61, 0, 100, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - At 20% Health - Say Line 1'),
+(34877, 0, 4, 5, 61, 0, 100, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - At 20% Health - Stop Attacking'),
+(34877, 0, 5, 20, 61, 0, 100, 0, 0, 0, 0, 0, 21, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - At 20% Health - Disallow Combat Movement'),
+(34877, 0, 20, 21, 61, 0, 100, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - At 20% Health - React Passive'),
+(34877, 0, 21, 29, 61, 0, 100, 0, 0, 0, 0, 0, 90, 8, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - At 20% Health - Kneel'),
+(34877, 0, 29, 30, 61, 0, 100, 0, 0, 0, 0, 0, 117, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - At 20% Health - Disable Evade'),
+(34877, 0, 30, 22, 61, 0, 100, 0, 0, 0, 0, 0, 27, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - At 20% Health - Leave Combat'),
+(34877, 0, 22, 0, 61, 0, 100, 0, 0, 0, 0, 0, 67, 1, 30000, 30000, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - At 20% Health - Timed Event 1 in 30 s'),
+(34877, 0, 23, 31, 59, 0, 100, 0, 1, 0, 0, 0, 91, 8, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - On Timed Event 1 - Stand Up'),
+(34877, 0, 31, 24, 61, 0, 100, 0, 0, 0, 0, 0, 117, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - On Timed Event 1 - Enable Evade'),
+(34877, 0, 24, 0, 61, 0, 100, 0, 0, 0, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - On Timed Event 1 - Evade'),
+(34877, 0, 6, 0, 25, 0, 100, 0, 0, 0, 0, 0, 20, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - On Reset - Start Attacking'),
+(34877, 0, 25, 0, 25, 0, 100, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - On Reset - Restore Faction'),
+(34877, 0, 26, 0, 25, 0, 100, 0, 0, 0, 0, 0, 21, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - On Reset - Allow Combat Movement'),
+(34877, 0, 27, 0, 25, 0, 100, 0, 0, 0, 0, 0, 8, 2, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - On Reset - React Aggressive'),
+(34877, 0, 28, 0, 25, 0, 100, 0, 0, 0, 0, 0, 91, 8, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - On Reset - Stand Up'),
+(34877, 0, 32, 0, 25, 0, 100, 0, 0, 0, 0, 0, 117, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Jack - On Reset - Enable Evade'),
+(34878, 0, 1, 2, 2, 0, 100, 1, 0, 20, 0, 0, 33, 34878, 0, 0, 0, 0, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - At 20% Health - Quest Credit'),
+(34878, 0, 2, 3, 61, 0, 100, 0, 0, 0, 0, 0, 2, 2159, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - At 20% Health - Set Faction 2159'),
+(34878, 0, 3, 4, 61, 0, 100, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - At 20% Health - Say Line 1'),
+(34878, 0, 4, 5, 61, 0, 100, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - At 20% Health - Stop Attacking'),
+(34878, 0, 5, 20, 61, 0, 100, 0, 0, 0, 0, 0, 21, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - At 20% Health - Disallow Combat Movement'),
+(34878, 0, 20, 21, 61, 0, 100, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - At 20% Health - React Passive'),
+(34878, 0, 21, 29, 61, 0, 100, 0, 0, 0, 0, 0, 90, 8, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - At 20% Health - Kneel'),
+(34878, 0, 29, 30, 61, 0, 100, 0, 0, 0, 0, 0, 117, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - At 20% Health - Disable Evade'),
+(34878, 0, 30, 22, 61, 0, 100, 0, 0, 0, 0, 0, 27, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - At 20% Health - Leave Combat'),
+(34878, 0, 22, 0, 61, 0, 100, 0, 0, 0, 0, 0, 67, 1, 30000, 30000, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - At 20% Health - Timed Event 1 in 30 s'),
+(34878, 0, 23, 31, 59, 0, 100, 0, 1, 0, 0, 0, 91, 8, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - On Timed Event 1 - Stand Up'),
+(34878, 0, 31, 24, 61, 0, 100, 0, 0, 0, 0, 0, 117, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - On Timed Event 1 - Enable Evade'),
+(34878, 0, 24, 0, 61, 0, 100, 0, 0, 0, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - On Timed Event 1 - Evade'),
+(34878, 0, 6, 0, 25, 0, 100, 0, 0, 0, 0, 0, 20, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - On Reset - Start Attacking'),
+(34878, 0, 25, 0, 25, 0, 100, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - On Reset - Restore Faction'),
+(34878, 0, 26, 0, 25, 0, 100, 0, 0, 0, 0, 0, 21, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - On Reset - Allow Combat Movement'),
+(34878, 0, 27, 0, 25, 0, 100, 0, 0, 0, 0, 0, 8, 2, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - On Reset - React Aggressive'),
+(34878, 0, 28, 0, 25, 0, 100, 0, 0, 0, 0, 0, 91, 8, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - On Reset - Stand Up'),
+(34878, 0, 32, 0, 25, 0, 100, 0, 0, 0, 0, 0, 117, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 'Sudsy - On Reset - Enable Evade');
+
+-- Sudsy Magee casts only Bubble Blast (75761) on retail, never Frostbolt. 9672 is a level 50 Frostbolt without spell
+-- level data, so it is not scaled down and hit a level 3 player for 271.
+DELETE FROM `smart_scripts` WHERE `source_type` = 0 AND `entryorguid` = 34878 AND `id` = 7 AND `action_type` = 11 AND `action_param1` = 9672;
+
+UPDATE `creature_text` SET
+    `Text` = '<Jack grunts something about the hammer being his weapon... you think.>' WHERE `CreatureID` = 34877 AND `GroupID` = 0 AND `ID` = 0;
