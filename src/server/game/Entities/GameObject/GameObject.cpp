@@ -4215,6 +4215,12 @@ void GameObject::BuildValuesUpdateWithMask(uint8 updateType, ByteBuffer* data, P
                         if (HasConditionalInteraction() && CanActivateForPlayer(target))
                             dynFlags |= GO_DYNFLAG_LO_SPARKLE;
                         break;
+                    case GAMEOBJECT_TYPE_SPELLCASTER:
+                        // Retail sparkles and highlights a spellcaster with a use condition while the player meets it
+                        // (e.g. 201736 Gasbot Control Panel during 447), and sends NO_INTERACT otherwise (below)
+                        if (GetGOInfo()->GetConditionID1() && CanActivateForPlayer(target))
+                            dynFlags |= GO_DYNFLAG_LO_SPARKLE | GO_DYNFLAG_LO_HIGHLIGHT;
+                        break;
                     case GAMEOBJECT_TYPE_TRANSPORT:
                     case GAMEOBJECT_TYPE_MAP_OBJ_TRANSPORT:
                     {
