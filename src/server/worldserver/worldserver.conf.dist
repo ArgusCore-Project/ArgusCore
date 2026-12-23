@@ -2570,10 +2570,11 @@ Visibility.Distance.Arenas     = 533
 #                     (e.g. Kezan's fire rain bunnies, up to ~950 yards). When disabled they are seen up
 #                     to 533 yards (one grid), like any other far-visible object.
 #                     Their grids still load only around players or active objects.
-#        Default:     0 - (Disabled, seen up to 533 yards)
-#                     1 - (Enabled, seen map-wide)
+#                     On by default: scripted content relies on it (Kezan's fire rain, Deathwing's flyover).
+#        Default:     1 - (Enabled, seen map-wide)
+#                     0 - (Disabled, seen up to 533 yards)
 
-Visibility.InfiniteAOI.MapWide = 0
+Visibility.InfiniteAOI.MapWide = 1
 
 #
 #    Visibility.Notify.Period.OnContinents
