@@ -95,6 +95,7 @@ enum RollingWithMyHomies
 {
     QUEST_ROLLING_WITH_MY_HOMIES            = 14071,
     QUEST_THE_NEW_YOU                       = 14109,
+    QUEST_THE_NEW_YOU_FEMALE                = 14110,
     OBJECTIVE_IZZY_PICKED_UP                = 265516,
     OBJECTIVE_ACE_PICKED_UP                 = 265517,
     OBJECTIVE_GOBBER_PICKED_UP              = 265518,
@@ -149,10 +150,15 @@ std::array<HomieData, 3> const Homies =
 } };
 
 // As on a retail sniff (12.1.7.71586): the homies ride along until The New You is handed in, then they are gone for good
+bool HasDoneTheNewYou(Player const* player)
+{
+    return player->GetQuestStatus(QUEST_THE_NEW_YOU) == QUEST_STATUS_REWARDED
+        || player->GetQuestStatus(QUEST_THE_NEW_YOU_FEMALE) == QUEST_STATUS_REWARDED;
+}
+
 bool HomiesRideAlong(Player const* player)
 {
-    return player->GetQuestStatus(QUEST_ROLLING_WITH_MY_HOMIES) == QUEST_STATUS_REWARDED
-        && player->GetQuestStatus(QUEST_THE_NEW_YOU) != QUEST_STATUS_REWARDED;
+    return player->GetQuestStatus(QUEST_ROLLING_WITH_MY_HOMIES) == QUEST_STATUS_REWARDED && !HasDoneTheNewYou(player);
 }
 
 HomieData const* GetHomieBySummon(uint32 summonEntry)
@@ -201,7 +207,7 @@ struct npc_kezan_hot_rod : public ScriptedAI
         {
             if (Creature* summon = FindSummonOf(me, homie.SummonEntry, player->GetGUID(), 50.0f))
             {
-                if (!rideAlong && player->GetQuestStatus(QUEST_THE_NEW_YOU) == QUEST_STATUS_REWARDED)
+                if (!rideAlong && HasDoneTheNewYou(player))
                 {
                     DoWithPair(me, summon, [](WorldObject* /*car*/, WorldObject* target)
                     {
@@ -265,6 +271,46 @@ class spell_kezan_hot_rod_radio : public SpellScript
     void Register() override
     {
         OnEffectHitTarget += SpellEffectFn(spell_kezan_hot_rod_radio::HandleHit, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
+enum RobbingHoods
+{
+    QUEST_ROBBING_HOODS                     = 14121,
+    NPC_HIRED_LOOTER                        = 35234,
+    SPELL_ROBBING_HOODS_CREATE_STOLEN_LOOT  = 67041
+};
+
+// 66301 - Rolling with my Homies: Hot Rod - Knockback
+// Robbing Hoods asks the player to "run over Hired Looters and get their Stolen Loot", and the client has the spell for it:
+// Robbing Hoods: Create Stolen Loot (67041, create item 47530 on the looter's enemy). A Hired Looter the car hits while
+// its driver is on the quest hands over its Stolen Loot and dies. Reconstructed: the retail sniff has no run-over (that
+// player killed the looters with spells), so the moment of the hand-over and the looter dying are our choice.
+class spell_kezan_hot_rod_knockback : public SpellScript
+{
+    void HandleHit(SpellEffIndex /*effIndex*/)
+    {
+        Creature* looter = GetHitCreature();
+        if (!looter || looter->GetEntry() != NPC_HIRED_LOOTER || !looter->IsAlive())
+            return;
+
+        Player* driver = GetPlayerPassenger(GetCaster()->ToUnit());
+        if (!driver || driver->GetQuestStatus(QUEST_ROBBING_HOODS) != QUEST_STATUS_INCOMPLETE)
+            return;
+
+        DoWithPair(looter, driver, [](WorldObject* self, WorldObject* other)
+        {
+            Unit* looter = self->ToUnit();
+            if (!looter->IsAlive())
+                return;
+            looter->CastSpell(other->ToUnit(), SPELL_ROBBING_HOODS_CREATE_STOLEN_LOOT, true);
+            looter->KillSelf();
+        });
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_kezan_hot_rod_knockback::HandleHit, EFFECT_0, SPELL_EFFECT_KNOCK_BACK);
     }
 };
 
@@ -1016,7 +1062,7 @@ Position const FieryBoulderImpactPos = { -8423.976f, 1358.7188f, 117.70623f };
 
 void DesummonHomies(Player* player);
 
-// 14109 - The New You: the homies leave as it is handed in (retail sniff: destroyed right after the reward)
+// 14109, 14110 - The New You (male, female): the homies leave as it is handed in (retail sniff: destroyed right after the reward)
 class quest_kezan_the_new_you : public QuestScript
 {
 public:
@@ -1549,7 +1595,12 @@ enum FourFourSeven
     TALK_CLAIMS_ADJUSTER_BOOM   = 0,
     SPELL_GASBOT_MASTER         = 70254,
 
-    POINT_GASBOT_HEADQUARTERS   = 1
+    POINT_GASBOT_HEADQUARTERS   = 1,
+
+    QUEST_447                   = 14125,
+    OBJECTIVE_447_GENERATOR     = 266731,
+    OBJECTIVE_447_STOVE         = 266732,
+    OBJECTIVE_447_BED           = 266733
 };
 
 // Where retail creates the gasbot and the route it walks into the KTC Headquarters (12.1.7.71586, about 15 s at walk speed)
@@ -1567,8 +1618,20 @@ class spell_kezan_summon_gasbot : public SpellScript
 {
     void HandleScript(SpellEffIndex /*effIndex*/)
     {
+        // Retail: the panel does nothing until the generator, the stove and the bed are done (a first use shows only this
+        // cast); then the old gasbot goes, the Master aura goes on and the gasbot comes
+        Player* caster = GetCaster()->ToPlayer();
+        if (!caster)
+            return;
+
+        for (uint32 objectiveId : { OBJECTIVE_447_GENERATOR, OBJECTIVE_447_STOVE, OBJECTIVE_447_BED })
+            if (!caster->IsQuestObjectiveComplete(QUEST_447, objectiveId))
+                return;
+
+        if (Creature* oldGasbot = FindSummonOf(caster, NPC_GASBOT, caster->GetGUID(), 100.0f))
+            oldGasbot->DespawnOrUnsummon();
+
         // 447: Summon Gasbot (70252) targets a nearby entry no data confirms, so the gasbot is summoned directly
-        Unit* caster = GetCaster();
         caster->SummonCreature(NPC_GASBOT, GasbotStartPos, TEMPSUMMON_TIMED_DESPAWN, 60s);
         caster->CastSpell(caster, SPELL_GASBOT_MASTER, true);
     }
@@ -2596,6 +2659,7 @@ void AddSC_kezan()
     // Rolling with my Homies
     RegisterCreatureAI(npc_kezan_hot_rod);
     RegisterSpellScript(spell_kezan_hot_rod_radio);
+    RegisterSpellScript(spell_kezan_hot_rod_knockback);
     new at_kezan_homie_pick_up();
     RegisterCreatureAI(npc_kezan_homie_summon);
     RegisterCreatureAI(npc_kezan_citizen);

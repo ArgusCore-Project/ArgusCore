@@ -4596,6 +4596,17 @@ void SpellMgr::LoadSpellInfoCorrections()
         });
     });
 
+    // 447 (Kezan): Summon Overloaded Generator, Summon Stove Leak, Summon Smoldering Bed, Smoldering Bed Precast Master
+    ApplySpellFix({ 70198, 70241, 70249, 70251 }, [](SpellInfo* spellInfo)
+    {
+        // Aim at a nearby creature no data names; retail puts each fire at the same spot in the KTC Headquarters
+        // (spell_target_position)
+        ApplySpellEffectFix(spellInfo, EFFECT_0, [](SpellEffectInfo* spellEffectInfo)
+        {
+            spellEffectInfo->TargetA = SpellImplicitTargetInfo(TARGET_DEST_DB);
+        });
+    });
+
     // Life Savings: Summon the Hot Rod (Kezan)
     ApplySpellFix({ 70321 }, [](SpellInfo* spellInfo)
     {
