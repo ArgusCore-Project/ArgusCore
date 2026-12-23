@@ -692,6 +692,10 @@ class TC_GAME_API WorldObject : public Object, public WorldLocation
 
         virtual void CleanupsBeforeDelete(bool finalCleanup = true);  // used in destructor or explicitly before mass creature delete to remove cross-references to already deleted units
 
+        // Map-wide objects (map-wide gameobjects, infinite-AOI creatures) are seen by the whole map, see Map::AddMapWideObject
+        virtual bool IsMapWide() const { return false; }
+        // Sends to every player who has this map-wide object at the client; false when not map-wide (or on a fan-out worker)
+        bool SendMessageToMapWideViewers(WorldPacket const* data, Player const* skipped_rcvr) const;
         virtual void SendMessageToSet(WorldPacket const* data, bool self) const;
         virtual void SendMessageToSetInRange(WorldPacket const* data, float dist, bool self) const;
         virtual void SendMessageToSet(WorldPacket const* data, Player const* skipped_rcvr) const;

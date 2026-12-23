@@ -192,7 +192,7 @@ class TC_GAME_API GameObject : public WorldObject, public GridObject<GameObject>
         bool IsTransport() const;
         bool IsDestructibleBuilding() const;
         // gameobject_addon flag GAMEOBJECT_ADDON_FLAG_MAP_WIDE: visibility handled by Map, not by the grid passes
-        bool IsMapWide() const { return _isMapWide; }
+        bool IsMapWide() const override { return _isMapWide; }
 
         ObjectGuid::LowType GetSpawnId() const { return m_spawnId; }
 

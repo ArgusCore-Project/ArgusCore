@@ -361,6 +361,8 @@ void Creature::AddToWorld()
 
         if (GetZoneScript())
             GetZoneScript()->OnCreatureCreate(this);
+
+        UpdateMapWide();
     }
 }
 
@@ -374,12 +376,47 @@ void Creature::RemoveFromWorld()
         if (m_formation)
             FormationMgr::RemoveCreatureFromGroup(m_formation, this);
 
+        // before Unit::RemoveFromWorld, so the destroy reaches the whole map, not only players in range
+        if (_isMapWide)
+        {
+            _isMapWide = false;
+            GetMap()->RemoveMapWideObject(this);
+        }
+
         Unit::RemoveFromWorld();
 
         if (m_spawnId)
             GetMap()->RemoveCreatureFromSpawnIdStore(m_spawnId, this);
         GetMap()->RemoveFromObjectsStore(this);
     }
+}
+
+void Creature::UpdateMapWide()
+{
+    bool mapWide = HasUnitFlag2(UNIT_FLAG2_INFINITE_AOI) && sWorld->getBoolConfig(CONFIG_VISIBILITY_INFINITE_AOI_MAP_WIDE);
+    if (mapWide == _isMapWide)
+        return;
+
+    _isMapWide = mapWide;
+    if (mapWide)
+        GetMap()->AddMapWideObject(this);
+    else
+        GetMap()->RemoveMapWideObject(this);
+}
+
+void Creature::BuildUpdate(UpdateDataMapType& data_map)
+{
+    if (!_isMapWide)
+    {
+        Unit::BuildUpdate(data_map);
+        return;
+    }
+
+    for (MapReference const& playerReference : GetMap()->GetPlayers())
+        if (playerReference.GetSource()->HaveAtClient(this))
+            BuildFieldsUpdate(playerReference.GetSource(), data_map);
+
+    ClearUpdateMask(false);
 }
 
 bool Creature::IsReturningHome() const

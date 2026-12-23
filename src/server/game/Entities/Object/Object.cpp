@@ -32,6 +32,7 @@
 #include "InstanceScenario.h"
 #include "Item.h"
 #include "Log.h"
+#include "Map.h"
 #include "MiscPackets.h"
 #include "MovementPackets.h"
 #include "MovementTypedefs.h"
@@ -1624,6 +1625,11 @@ void WorldObject::SetVisibilityDistanceOverride(VisibilityDistanceType type)
     }
 
     m_visibilityDistanceOverride = VisibilityDistances[AsUnderlyingType(type)];
+
+    // An infinite-AOI creature already in the world joins or leaves the map-wide set
+    if (Creature* creature = ToCreature())
+        if (creature->IsInWorld())
+            creature->UpdateMapWide();
 }
 
 void WorldObject::SetFarVisible(bool on)
@@ -2413,8 +2419,26 @@ void Object::ForceValuesUpdateAtIndex(uint32 i)
     AddToObjectUpdateIfNeeded();
 }
 
+bool WorldObject::SendMessageToMapWideViewers(WorldPacket const* data, Player const* skipped_rcvr) const
+{
+    // On a fan-out worker other shards' players are not touched: the range delivery (one grid) is used there
+    if (!IsMapWide() || !IsInWorld() || Map::IsAnyFanOutInProgressOnThisThread())
+        return false;
+
+    for (MapReference const& playerReference : GetMap()->GetPlayers())
+    {
+        Player* player = playerReference.GetSource();
+        if (player != skipped_rcvr && player->HaveAtClient(this))
+            player->SendDirectMessage(data);
+    }
+    return true;
+}
+
 void WorldObject::SendMessageToSet(WorldPacket const* data, bool self) const
 {
+    if (SendMessageToMapWideViewers(data, nullptr))
+        return;
+
     if (IsInWorld())
         SendMessageToSetInRange(data, GetVisibilityRange(), self);
 }
@@ -2428,6 +2452,9 @@ void WorldObject::SendMessageToSetInRange(WorldPacket const* data, float dist, b
 
 void WorldObject::SendMessageToSet(WorldPacket const* data, Player const* skipped_rcvr) const
 {
+    if (SendMessageToMapWideViewers(data, skipped_rcvr))
+        return;
+
     Trinity::PacketSenderRef sender(data);
     Trinity::MessageDistDeliverer<Trinity::PacketSenderRef> notifier(this, sender, GetVisibilityRange(), false, skipped_rcvr);
     Cell::VisitWorldObjects(this, notifier, GetVisibilityRange());

@@ -2638,6 +2638,10 @@ class TC_GAME_API Player final : public Unit, public GridObject<Player>
         bool HaveAtClient(Object const* u) const;
         bool InsertVisibleMapWideObject(ObjectGuid const& guid);
         bool EraseVisibleMapWideObject(ObjectGuid const& guid);
+        bool HasVisibleMapWideObject(ObjectGuid const& guid) const;
+        // An object at the client through the range passes became map-wide: move it from m_clientGUIDs to the map-wide
+        // set without telling the client. False when it was not in m_clientGUIDs.
+        bool TakeClientGuidForMapWide(ObjectGuid const& guid);
         void ClearVisibleMapWideObjects();
 
         bool IsNeverVisibleFor(WorldObject const* seer, bool allowServersideObjects = false) const override;

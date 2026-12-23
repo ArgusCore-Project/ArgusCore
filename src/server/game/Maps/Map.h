@@ -965,11 +965,12 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
         void SendRemoveTransports(Player* player);
         void SendUpdateTransportVisibility(Player* player);
 
-        // Map-wide gameobjects (gameobject_addon flag GAMEOBJECT_ADDON_FLAG_MAP_WIDE): sent to every player on the map
-        // who can see them regardless of distance, tracked in Player::m_visibleMapWideObjects instead of m_clientGUIDs
+        // Map-wide objects - gameobjects with gameobject_addon flag GAMEOBJECT_ADDON_FLAG_MAP_WIDE and, with
+        // Visibility.InfiniteAOI.MapWide, infinite-AOI creatures: sent to every player on the map who can see them
+        // regardless of distance, tracked in Player::m_visibleMapWideObjects instead of m_clientGUIDs
         void LoadMapWideGameObjects();
-        void AddMapWideGameObject(GameObject* gameObject);
-        void RemoveMapWideGameObject(GameObject* gameObject);
+        void AddMapWideObject(WorldObject* object);
+        void RemoveMapWideObject(WorldObject* object);
         bool HasMapWideGameObjects() const;
         void SendUpdateMapWideVisibility(Player* player);
         void SendRemoveMapWideObjects(Player* player);
@@ -1171,7 +1172,7 @@ class TC_GAME_API Map : public GridRefManager<NGridType>
 
         // Map Partitioning: a map-wide gameobject enters or leaves the world on the worker that owns it, while every
         // player's visibility pass reads the set; readers hold the lock shared for as long as they use the pointers
-        std::unordered_set<GameObject*> _mapWideGameObjects;
+        std::unordered_set<WorldObject*> _mapWideGameObjects;
         mutable std::shared_mutex _mapWideGameObjectsLock;
 
     private:

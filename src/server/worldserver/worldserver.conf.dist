@@ -2562,6 +2562,20 @@ Visibility.Distance.BG         = 533
 Visibility.Distance.Arenas     = 533
 
 #
+#    Visibility.InfiniteAOI.MapWide
+#        Description: Creatures with infinite visibility (creature_addon / creature_template_addon
+#                     visibilityDistanceType 5, UNIT_FLAG2_INFINITE_AOI) are seen by every player on the
+#                     map who can see them (phasing, conditions), whatever the distance, like map-wide
+#                     gameobjects - as on retail, where such a creature is seen far beyond one grid
+#                     (e.g. Kezan's fire rain bunnies, up to ~950 yards). When disabled they are seen up
+#                     to 533 yards (one grid), like any other far-visible object.
+#                     Their grids still load only around players or active objects.
+#        Default:     0 - (Disabled, seen up to 533 yards)
+#                     1 - (Enabled, seen map-wide)
+
+Visibility.InfiniteAOI.MapWide = 0
+
+#
 #    Visibility.Notify.Period.OnContinents
 #    Visibility.Notify.Period.InInstances
 #    Visibility.Notify.Period.InBG

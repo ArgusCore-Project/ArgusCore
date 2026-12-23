@@ -23593,6 +23593,28 @@ bool Player::EraseVisibleMapWideObject(ObjectGuid const& guid)
     return m_visibleMapWideObjects.erase(guid) != 0;
 }
 
+bool Player::HasVisibleMapWideObject(ObjectGuid const& guid) const
+{
+    std::shared_lock<std::shared_mutex> guard;
+    if (std::shared_mutex* lock = Trinity::GetClientGuidsLockForFanOut(this))
+        guard = std::shared_lock<std::shared_mutex>(*lock);
+
+    return m_visibleMapWideObjects.count(guid) != 0;
+}
+
+bool Player::TakeClientGuidForMapWide(ObjectGuid const& guid)
+{
+    std::unique_lock<std::shared_mutex> guard;
+    if (std::shared_mutex* lock = Trinity::GetClientGuidsLockForFanOut(this))
+        guard = std::unique_lock<std::shared_mutex>(*lock);
+
+    if (!m_clientGUIDs.erase(guid))
+        return false;
+
+    m_visibleMapWideObjects.insert(guid);
+    return true;
+}
+
 void Player::ClearVisibleMapWideObjects()
 {
     std::unique_lock<std::shared_mutex> guard;
@@ -23804,11 +23826,10 @@ static bool HasNoClient(Player const* player)
     return player->GetSession()->SkipsClientPackets();
 }
 
-// Map-wide gameobjects are sent and removed by Map (SendUpdateMapWideVisibility), never by range
+// Map-wide objects (gameobjects, infinite-AOI creatures) are sent and removed by Map (SendUpdateMapWideVisibility), never by range
 static bool IsMapWideGameObject(WorldObject const* target)
 {
-    GameObject const* gameObject = target->ToGameObject();
-    return gameObject && gameObject->IsMapWide();
+    return target->IsMapWide();
 }
 
 void Player::UpdateVisibilityOf(WorldObject* target)

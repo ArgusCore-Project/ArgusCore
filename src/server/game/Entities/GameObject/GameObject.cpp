@@ -954,7 +954,7 @@ void GameObject::AddToWorld()
         WorldObject::AddToWorld();
 
         if (IsMapWide())
-            GetMap()->AddMapWideGameObject(this);
+            GetMap()->AddMapWideObject(this);
     }
 }
 
@@ -977,7 +977,7 @@ void GameObject::RemoveFromWorld()
 
         // before WorldObject::RemoveFromWorld, so the destroy reaches the whole map, not only players in range
         if (IsMapWide())
-            GetMap()->RemoveMapWideGameObject(this);
+            GetMap()->RemoveMapWideObject(this);
 
         WorldObject::RemoveFromWorld();
         m_vignetteAddsQueued = 0; // MP-005: the barrier can no longer find us to count the replays down

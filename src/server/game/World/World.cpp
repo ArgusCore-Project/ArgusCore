@@ -715,6 +715,7 @@ void World::LoadConfigSettings(bool reload)
         { .Name = "Map.Partitioning.Enabled"sv, .DefaultValue = false, .Index = CONFIG_MAP_PARTITIONING_ENABLED, .Reloadable = false },
         { .Name = "LegacyScaling.Enable"sv, .DefaultValue = false, .Index = CONFIG_LEGACY_SCALING_ENABLE },
         { .Name = "LegacyScaling.Taken.Enable"sv, .DefaultValue = false, .Index = CONFIG_LEGACY_SCALING_TAKEN_ENABLE },
+        { .Name = "Visibility.InfiniteAOI.MapWide"sv, .DefaultValue = false, .Index = CONFIG_VISIBILITY_INFINITE_AOI_MAP_WIDE },
     } };
 
     static constexpr ConfigOptionLoadDefinitionArray<uint32, INT_CONFIG_VALUE_COUNT> ints =

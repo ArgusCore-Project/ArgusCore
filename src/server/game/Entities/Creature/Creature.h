@@ -75,6 +75,11 @@ class TC_GAME_API Creature : public Unit, public GridObject<Creature>, public Ma
         void AddToWorld() override;
         void RemoveFromWorld() override;
 
+        // Infinite-AOI creatures are map-wide (seen by the whole map) while Visibility.InfiniteAOI.MapWide is on
+        bool IsMapWide() const override { return _isMapWide; }
+        void UpdateMapWide();
+        void BuildUpdate(UpdateDataMapType& data_map) override;
+
         float GetNativeObjectScale() const override;
         void SetObjectScale(float scale) override;
         void SetDisplayId(uint32 displayId, bool setNative = false) override;
@@ -537,6 +542,8 @@ class TC_GAME_API Creature : public Unit, public GridObject<Creature>, public Ma
         bool CanAlwaysSee(WorldObject const* obj) const override;
 
     private:
+        bool _isMapWide = false;   // in the map's map-wide set (Map::AddMapWideObject); kept so leaving the world always removes it
+
         void ForcedDespawn(uint32 timeMSToDespawn = 0, Seconds forceRespawnTimer = 0s, bool bypassPartitionGuard = false);
         bool CheckNoGrayAggroConfig(uint32 playerLevel, uint32 creatureLevel) const; // No aggro from gray creatures
 

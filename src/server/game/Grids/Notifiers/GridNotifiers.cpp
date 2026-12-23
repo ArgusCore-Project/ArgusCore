@@ -128,6 +128,10 @@ void VisibleNotifier::SendToSelf()
 
     for (ObjectGuid const& outOfRangeGuid : vis_guids)
     {
+        // became map-wide since the pass started (SendUpdateMapWideVisibility above took it over): it stays at the client
+        if (i_player.HasVisibleMapWideObject(outOfRangeGuid))
+            continue;
+
         {
             std::unique_lock<std::shared_mutex> guard;
             if (std::shared_mutex* lock = GetClientGuidsLockForFanOut(&i_player))
