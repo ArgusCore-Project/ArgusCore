@@ -6278,8 +6278,26 @@ void Player::UpdateZoneAndAreaId()
 
 void Player::UpdateIndoorsOutdoorsAuras()
 {
-    if (sWorld->getBoolConfig(CONFIG_VMAP_INDOOR_CHECK))
-        RemoveAurasWithAttribute(IsOutdoors() ? SPELL_ATTR0_ONLY_INDOORS : SPELL_ATTR0_ONLY_OUTDOORS);
+    if (!sWorld->getBoolConfig(CONFIG_VMAP_INDOOR_CHECK))
+        return;
+
+    SpellAttr0 const wrongPlace = IsOutdoors() ? SPELL_ATTR0_ONLY_INDOORS : SPELL_ATTR0_ONLY_OUTDOORS;
+    RemoveAurasWithAttribute(wrongPlace);
+
+    // A ride spell puts its control vehicle aura on the vehicle, not on the player (e.g. 66392 Hot Rod, outdoors only):
+    // the player's own check above never sees it, so the player stayed in the vehicle indoors
+    if (Unit* vehicleBase = GetVehicleBase())
+    {
+        if (!GetMap()->IsUnsafeForCurrentThreadToTouch(vehicleBase))
+        {
+            ObjectGuid const playerGuid = GetGUID();
+            vehicleBase->RemoveAppliedAuras([playerGuid, wrongPlace](AuraApplication const* aurApp)
+            {
+                Aura const* aura = aurApp->GetBase();
+                return aura->GetCasterGUID() == playerGuid && aura->GetSpellInfo()->HasAttribute(wrongPlace);
+            });
+        }
+    }
 }
 
 void Player::UpdateTavernRestingState()
