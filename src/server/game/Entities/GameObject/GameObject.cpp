@@ -4217,9 +4217,10 @@ void GameObject::BuildValuesUpdateWithMask(uint8 updateType, ByteBuffer* data, P
                         break;
                     case GAMEOBJECT_TYPE_SPELLCASTER:
                         // Retail sparkles and highlights a spellcaster with a use condition while the player meets it
-                        // (e.g. 201736 Gasbot Control Panel during 447), and sends NO_INTERACT otherwise (below)
+                        // (e.g. 201736 Gasbot Control Panel during 447), and sends NO_INTERACT otherwise (below). The 7.3.5
+                        // client will not use a sparkling object without ACTIVATE, so it is sent as for chests.
                         if (GetGOInfo()->GetConditionID1() && CanActivateForPlayer(target))
-                            dynFlags |= GO_DYNFLAG_LO_SPARKLE | GO_DYNFLAG_LO_HIGHLIGHT;
+                            dynFlags |= GO_DYNFLAG_LO_ACTIVATE | GO_DYNFLAG_LO_SPARKLE | GO_DYNFLAG_LO_HIGHLIGHT;
                         break;
                     case GAMEOBJECT_TYPE_TRANSPORT:
                     case GAMEOBJECT_TYPE_MAP_OBJ_TRANSPORT:
