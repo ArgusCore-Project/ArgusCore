@@ -30,6 +30,7 @@
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
 #include "PassiveAI.h"
+#include "ObjectMgr.h"
 #include "PhasingHandler.h"
 #include "Player.h"
 #include "ScriptMgr.h"
@@ -112,7 +113,6 @@ enum TheInvasionBeginsQuestData
 enum TheInvasionsBeginsWaypointData
 {
     // Kayn
-    PATH_KAYN_ATTACK_DEMON                      = 9301100,
     PATH_KAYN_AFTER_DEMON                       = 9301101,
 
     // Path before Jump
@@ -152,7 +152,7 @@ enum TheInvasionBeginsVisualData
 
 Position const WrathWarriorSpawnPosition        = { 1081.9166f, 3183.8716f, 26.335993f };
 Position const KaynJumpPos                      = { 1172.17f, 3202.55f, 54.3479f };
-Position const KaynDoubleJumpPosition           = { 1094.2384f, 3186.058f, 28.81562f };
+Position const KaynDoubleJumpPosition           = { 1090.563f, 3184.8645f, 27.674026f };
 Position const JayceJumpPos                     = { 1119.24f, 3203.42f, 38.1061f };
 Position const AllariJumpPos                    = { 1120.08f, 3197.2f, 36.8502f };
 Position const KorvasJumpPos                    = { 1117.89f, 3196.24f, 36.2158f };
@@ -174,25 +174,27 @@ struct npc_kayn_sunfury_invasion_begins : public ScriptedAI
         }
     }
 
+    // Kayn lands on the Wrath Warrior: it dies as he lands, and he runs on 0.6 s later
+    void KillWrathWarrior()
+    {
+        Creature* wrathWarrior = me->FindNearestCreatureWithOptions(100.0f, { .CreatureId = NPC_WRATH_WARRIOR_INVASION_BEGINS, .IgnorePhases = true, .OwnerGuid = me->GetOwnerGUID() });
+        if (!wrathWarrior)
+            return;
+
+        me->SetFacingToObject(wrathWarrior);
+
+        wrathWarrior->SendPlaySpellVisualKit(SPELL_VISUAL_KIT_WRATH_WARRIOR_DIE, 0, 0);
+        wrathWarrior->KillSelf();
+
+        _scheduler.Schedule(600ms, [this](TaskContext /*context*/)
+        {
+            me->GetMotionMaster()->MovePath(PATH_KAYN_AFTER_DEMON, false);
+        });
+    }
+
     void WaypointPathEnded(uint32 /*nodeId*/, uint32 pathId) override
     {
-        if (pathId == PATH_KAYN_ATTACK_DEMON)
-        {
-            Creature* wrathWarrior = me->FindNearestCreatureWithOptions(100.0f, { .CreatureId = NPC_WRATH_WARRIOR_INVASION_BEGINS, .IgnorePhases = true, .OwnerGuid = me->GetOwnerGUID() });
-            if (!wrathWarrior)
-                return;
-
-            me->SetFacingToObject(wrathWarrior);
-
-            wrathWarrior->SendPlaySpellVisualKit(SPELL_VISUAL_KIT_WRATH_WARRIOR_DIE, 0, 0);
-            wrathWarrior->KillSelf();
-
-            _scheduler.Schedule(600ms, [this](TaskContext /*context*/)
-            {
-                me->GetMotionMaster()->MovePath(PATH_KAYN_AFTER_DEMON, false);
-            });
-        }
-        else if (pathId == PATH_KAYN_AFTER_DEMON)
+        if (pathId == PATH_KAYN_AFTER_DEMON)
             me->DespawnOrUnsummon();
     }
 
@@ -216,12 +218,13 @@ struct npc_kayn_sunfury_invasion_begins : public ScriptedAI
             me->SendPlaySpellVisualKit(SPELL_VISUAL_KIT_KAYN_WINGS, 4, 3000);
             me->PlayObjectSound(SOUND_SPELL_DOUBLE_JUMP, me->GetGUID(), summonerPlayer);
             me->SendPlaySpellVisualKit(SPELL_VISUAL_KIT_KAYN_DOUBLE_JUMP, 0, 0);
+            me->SetSheath(SHEATH_STATE_MELEE);
             me->GetMotionMaster()->MoveJumpWithGravity(KaynDoubleJumpPosition, 24.0, 0.9874f, POINT_KAYN_MOVE_TO_DEMON);
         }
         else if (pointId == POINT_KAYN_MOVE_TO_DEMON)
         {
             me->SetAIAnimKitId(ANIM_DH_RUN);
-            me->GetMotionMaster()->MovePath(PATH_KAYN_ATTACK_DEMON, false);
+            KillWrathWarrior();
         }
     }
 
@@ -387,9 +390,6 @@ public:
 
     enum TheInvasionBeginsConversationData
     {
-        CONVO_LINE_TRIGGER_FACING       = 2529,
-        CONVO_LINE_START_PATH           = 2288,
-
         CONVO_ACTOR_IDX_KAYN            = 1,
         CONVO_ACTOR_IDX_KORVAS          = 2,
     };
@@ -397,7 +397,11 @@ public:
     enum TheInvasionBeginsEventData
     {
         EVENT_ILLIDARI_FACE_PLAYERS     = 1,
-        EVENT_ILLIDARI_START_PATH
+        EVENT_JAYCE_DRAW_WEAPONS,
+        EVENT_KORVAS_STOP_WATCHING,
+        EVENT_KAYN_ALLARI_JAYCE_LEAP,
+        EVENT_CYANA_LEAP,
+        EVENT_KORVAS_SEVIS_LEAP
     };
 
     void OnCreate(Unit* creator) override
@@ -432,15 +436,16 @@ public:
         conversation->Start();
     }
 
+    // Retail order and times after the conversation starts: all watch the player at once; Jayce draws his weapons at 6.4 s;
+    // Korvas stops watching at 6.8 s; Kayn leaps and Allari and Jayce run at 7.1 s; Cyana runs at 7.7 s; Korvas and Sevis at 8.8 s
     void OnStart() override
     {
-        // LocaleConstant privateOwnerLocale = conversation->GetPrivateObjectOwnerLocale();
-
-        //if (Milliseconds const* illidariFacingLineStarted = conversation->GetLineStartTime(privateOwnerLocale, CONVO_LINE_TRIGGER_FACING))
-            _events.ScheduleEvent(EVENT_ILLIDARI_FACE_PLAYERS, Milliseconds(500)); // *illidariFacingLineStarted);
-
-        //if (Milliseconds const* illidariStartPathLineStarted = conversation->GetLineStartTime(privateOwnerLocale, CONVO_LINE_START_PATH))
-            _events.ScheduleEvent(EVENT_ILLIDARI_START_PATH, Milliseconds(5500)); // *illidariStartPathLineStarted);
+        _events.ScheduleEvent(EVENT_ILLIDARI_FACE_PLAYERS, 0ms);
+        _events.ScheduleEvent(EVENT_JAYCE_DRAW_WEAPONS, 6400ms);
+        _events.ScheduleEvent(EVENT_KORVAS_STOP_WATCHING, 6800ms);
+        _events.ScheduleEvent(EVENT_KAYN_ALLARI_JAYCE_LEAP, 7100ms);
+        _events.ScheduleEvent(EVENT_CYANA_LEAP, 7700ms);
+        _events.ScheduleEvent(EVENT_KORVAS_SEVIS_LEAP, 8800ms);
     }
 
     void StartCloneChannel(ObjectGuid guid)
@@ -484,34 +489,41 @@ public:
                 StartCloneChannel(_sevisGUID);
                 break;
             }
-            case EVENT_ILLIDARI_START_PATH:
+            case EVENT_JAYCE_DRAW_WEAPONS:
+                if (Creature* jayce = ObjectAccessor::GetCreature(*conversation, _jayceGUID))
+                    jayce->SetSheath(SHEATH_STATE_MELEE);
+                break;
+            case EVENT_KORVAS_STOP_WATCHING:
+                if (Creature* korvas = conversation->GetActorCreature(CONVO_ACTOR_IDX_KORVAS))
+                    korvas->InterruptNonMeleeSpells(true);
+                break;
+            case EVENT_KAYN_ALLARI_JAYCE_LEAP:
             {
+                StartCloneMovement(_allariGUID, PATH_ALLARI_INVASION_BEGINS, ANIM_DH_RUN_ALLARI);
+                StartCloneMovement(_jayceGUID, PATH_JAYCE_INVASION_BEGINS, 0);
+
                 Creature* kaynClone = conversation->GetActorCreature(CONVO_ACTOR_IDX_KAYN);
                 if (!kaynClone)
                     break;
-
-                Unit* privateObjectOwner = ObjectAccessor::GetUnit(*conversation, conversation->GetPrivateObjectOwner());
-                if (!privateObjectOwner)
-                    return;
-
-                Player* player = privateObjectOwner->ToPlayer();
+                Player* player = ObjectAccessor::GetPlayer(*conversation, conversation->GetPrivateObjectOwner());
                 if (!player)
-                    return;
-
+                    break;
+                kaynClone->InterruptNonMeleeSpells(true);
                 kaynClone->PlayObjectSound(SOUND_METAL_WEAPON_UNSHEATH, kaynClone->GetGUID(), player);
                 kaynClone->SendPlaySpellVisualKit(SPELL_VISUAL_KIT_KAYN_GLIDE, 4, 3000);
                 kaynClone->SendPlaySpellVisualKit(SPELL_VISUAL_KIT_KAYN_WINGS, 4, 4000);
                 kaynClone->GetMotionMaster()->MoveJumpWithGravity(KaynJumpPos, 20.5f, 396.3535f, POINT_KAYN_TRIGGER_DOUBLE_JUMP);
-                kaynClone->SetSheath(SHEATH_STATE_MELEE);
                 kaynClone->SetNpcFlag(UNIT_NPC_FLAG_QUESTGIVER);
-
-                StartCloneMovement(conversation->GetActorUnit(CONVO_ACTOR_IDX_KORVAS)->GetGUID(), PATH_KORVAS_INVASION_BEGINS, ANIM_DH_RUN);
-                StartCloneMovement(_jayceGUID, PATH_JAYCE_INVASION_BEGINS, 0);
-                StartCloneMovement(_allariGUID, PATH_ALLARI_INVASION_BEGINS, ANIM_DH_RUN_ALLARI);
-                StartCloneMovement(_cyanaGUID, PATH_CYANA_INVASION_BEGINS, 0);
-                StartCloneMovement(_sevisGUID, PATH_SEVIS_INVASION_BEGINS, ANIM_DH_RUN);
                 break;
             }
+            case EVENT_CYANA_LEAP:
+                StartCloneMovement(_cyanaGUID, PATH_CYANA_INVASION_BEGINS, 0);
+                break;
+            case EVENT_KORVAS_SEVIS_LEAP:
+                if (Creature* korvas = conversation->GetActorCreature(CONVO_ACTOR_IDX_KORVAS))
+                    StartCloneMovement(korvas->GetGUID(), PATH_KORVAS_INVASION_BEGINS, ANIM_DH_RUN);
+                StartCloneMovement(_sevisGUID, PATH_SEVIS_INVASION_BEGINS, ANIM_DH_RUN);
+                break;
             default:
                 break;
         }
@@ -1686,6 +1698,11 @@ enum BeforeWereOverrunData
 
     EVENT_BELIASH_SHADOW_BOLT_VOLLEY    = 1,
     EVENT_BELIASH_SHADOW_RETREAT,
+    EVENT_BELIASH_GET_AWAY,
+
+    SAY_BELIASH_AGGRO                   = 0,
+    SAY_BELIASH_GET_AWAY_FROM_THE_SPIRE = 1,
+    SAY_BELIASH_DEATH                   = 2,
 
     SPELL_BELIASH_SHADOW_BOLT_VOLLEY    = 196403,
     SPELL_BELIASH_SHADOW_RETREAT        = 196625,
@@ -1700,6 +1717,8 @@ struct npc_doom_commander_beliash : public ScriptedAI
 
     void JustEngagedWith(Unit* /*who*/) override
     {
+        Talk(SAY_BELIASH_AGGRO);
+        _events.ScheduleEvent(EVENT_BELIASH_GET_AWAY, 3s);
         _events.ScheduleEvent(EVENT_BELIASH_SHADOW_BOLT_VOLLEY, 8s);
         _events.ScheduleEvent(EVENT_BELIASH_SHADOW_RETREAT, 12s);
     }
@@ -1711,6 +1730,7 @@ struct npc_doom_commander_beliash : public ScriptedAI
 
     void JustDied(Unit* /*killer*/) override
     {
+        Talk(SAY_BELIASH_DEATH);
         StartTakingPower(me, QUEST_BEFORE_WERE_OVERRUN, SPELL_BELIASH_TAKING_POWER);
     }
 
@@ -1731,6 +1751,9 @@ struct npc_doom_commander_beliash : public ScriptedAI
                 case EVENT_BELIASH_SHADOW_BOLT_VOLLEY:
                     DoCastSelf(SPELL_BELIASH_SHADOW_BOLT_VOLLEY);
                     _events.ScheduleEvent(EVENT_BELIASH_SHADOW_BOLT_VOLLEY, 15s);
+                    break;
+                case EVENT_BELIASH_GET_AWAY:
+                    Talk(SAY_BELIASH_GET_AWAY_FROM_THE_SPIRE);
                     break;
                 case EVENT_BELIASH_SHADOW_RETREAT:
                     // Shadow Blaze (area trigger 5177) is left where he leaps from
@@ -2126,6 +2149,10 @@ enum FelLordCazaData
     EVENT_CAZA_SWEEPING_SLASH           = 1,
     EVENT_CAZA_FEL_INFUSION,
 
+    SAY_CAZA_AGGRO                      = 0,
+    SAY_CAZA_FEL_INFUSION               = 1,
+    SAY_CAZA_DEATH                      = 2,
+
     SPELL_CAZA_SWEEPING_SLASH           = 197002,
     SPELL_CAZA_FEL_INFUSION             = 197180,
     SPELL_CAZA_VIOLENT_FEL_ENERGY       = 196989,
@@ -2139,6 +2166,8 @@ struct npc_fel_lord_caza : public ScriptedAI
 
     void JustEngagedWith(Unit* /*who*/) override
     {
+        Talk(SAY_CAZA_AGGRO);
+        _saidFelInfusion = false;
         _events.ScheduleEvent(EVENT_CAZA_SWEEPING_SLASH, 6s);
         _events.ScheduleEvent(EVENT_CAZA_FEL_INFUSION, 12s);
     }
@@ -2150,6 +2179,7 @@ struct npc_fel_lord_caza : public ScriptedAI
 
     void JustDied(Unit* /*killer*/) override
     {
+        Talk(SAY_CAZA_DEATH);
         StartTakingPower(me, QUEST_HIDDEN_NO_MORE, SPELL_CAZA_TAKING_POWER);
     }
 
@@ -2172,6 +2202,11 @@ struct npc_fel_lord_caza : public ScriptedAI
                     _events.ScheduleEvent(EVENT_CAZA_SWEEPING_SLASH, 10s);
                     break;
                 case EVENT_CAZA_FEL_INFUSION:
+                    if (!_saidFelInfusion)
+                    {
+                        _saidFelInfusion = true;
+                        Talk(SAY_CAZA_FEL_INFUSION);
+                    }
                     DoCastSelf(SPELL_CAZA_FEL_INFUSION);
                     _events.ScheduleEvent(EVENT_CAZA_FEL_INFUSION, 20s);
                     break;
@@ -2183,6 +2218,7 @@ struct npc_fel_lord_caza : public ScriptedAI
 
 private:
     EventMap _events;
+    bool _saidFelInfusion = false;
 };
 
 // 197181 - Fel Infusion
@@ -2274,6 +2310,7 @@ enum ProlificaData
 {
     SAY_PROLIFICA_AGGRO                     = 0,
     SAY_PROLIFICA_MINIONS                   = 1,
+    SAY_PROLIFICA_DEATH                     = 2,
 
     GO_PROLIFICA_TOME                       = 245169,
 
@@ -2363,6 +2400,11 @@ struct npc_prolifica : public ScriptedAI
             _tomeSpawnId = tome->GetSpawnId();
             tome->DespawnOrUnsummon(0s, Seconds(me->GetRespawnDelay()));
         }
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        Talk(SAY_PROLIFICA_DEATH);
     }
 
     void UpdateAI(uint32 diff) override
@@ -2525,6 +2567,7 @@ enum TheKeystoneData
     SAY_TYRANNA_QUEENS_BITE                 = 2,
     SAY_TYRANNA_INTO_THE_SHADOWS            = 3,
     SAY_TYRANNA_DEATH                       = 4,
+    EMOTE_TYRANNA_INTO_THE_SHADOWS          = 5,
 
     SAY_KAYN_GRAB_THE_KEYSTONE              = 0,
 
@@ -2580,6 +2623,7 @@ struct npc_brood_queen_tyranna : public ScriptedAI
         {
             _wentIntoTheShadows = true;
             Talk(SAY_TYRANNA_INTO_THE_SHADOWS);
+            Talk(EMOTE_TYRANNA_INTO_THE_SHADOWS);
             DoCastSelf(SPELL_TYRANNA_INTO_THE_SHADOWS);
             _events.ScheduleEvent(EVENT_TYRANNA_BROOD_SWARM, 2s);
         }
@@ -2696,10 +2740,89 @@ public:
     }
 };
 
+enum AssaultOnMardumData
+{
+    QUEST_ASSAULT_ON_MARDUM                 = 39279,
+
+    NPC_FIRST_FEL_SPREADER_DESTROYED_CREDIT = 97154,
+
+    MAP_MARDUM                              = 1481
+};
+
+// The lowlands the bonus objective covers (AreaGroup 4370)
+static constexpr std::array<uint32, 4> AssaultOnMardumAreas = { 7740, 7741, 7742, 7826 };
+
+// 39279 - Assault on Mardum: the lowlands' bonus objective. The core gives task quests to no one, so it is added on
+// entering one of its areas; retail completes it there while the player fights through the camps
+class player_mardum_assault_on_mardum : public PlayerScript
+{
+public:
+    player_mardum_assault_on_mardum() : PlayerScript("player_mardum_assault_on_mardum") { }
+
+    void OnUpdateZone(Player* player, uint32 /*newZone*/, uint32 newArea) override
+    {
+        if (player->GetMapId() != MAP_MARDUM || player->GetQuestStatus(QUEST_ASSAULT_ON_MARDUM) != QUEST_STATUS_NONE
+            || std::find(AssaultOnMardumAreas.begin(), AssaultOnMardumAreas.end(), newArea) == AssaultOnMardumAreas.end())
+            return;
+
+        if (Quest const* quest = sObjectMgr->GetQuestTemplate(QUEST_ASSAULT_ON_MARDUM))
+            if (player->CanTakeQuest(quest, false))
+                player->AddQuestAndCheckCompletion(quest, nullptr);
+    }
+};
+
+// 39279 - Assault on Mardum: as on retail, rewarded as soon as its bar is full
+class quest_mardum_assault_on_mardum : public QuestScript
+{
+public:
+    quest_mardum_assault_on_mardum() : QuestScript("quest_mardum_assault_on_mardum") { }
+
+    void OnQuestStatusChange(Player* player, Quest const* quest, QuestStatus /*oldStatus*/, QuestStatus newStatus) override
+    {
+        if (newStatus != QUEST_STATUS_COMPLETE)
+            return;
+
+        // Once the kill that filled the bar is done updating the quest log; the player's own events end with the player
+        player->m_Events.AddEventAtOffset([player, quest]()
+        {
+            if (player->GetQuestStatus(quest->GetQuestId()) == QUEST_STATUS_COMPLETE)
+                player->RewardQuest(quest, LootItemType::Item, 0, player);
+        }, 1ms);
+    }
+};
+
+// 191827 - Destroying Fel Spreader (the Fel Spreaders' spellclick, 97142): the channel destroys the spreader, a kill for
+// the player who destroyed it and, for Assault on Mardum, its first-spreader credit
+class spell_mardum_destroying_fel_spreader : public SpellScript
+{
+    void HandleDummy(SpellEffIndex /*effIndex*/)
+    {
+        Creature* spreader = GetHitCreature();
+        Player* player = GetCaster()->ToPlayer();
+        if (!spreader || !player)
+            return;
+
+        // Kill rewards go to the creature's tappers only, and nothing has struck the spreader
+        spreader->SetTappedBy(player);
+        Unit::Kill(player, spreader);
+        player->KilledMonsterCredit(NPC_FIRST_FEL_SPREADER_DESTROYED_CREDIT);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_mardum_destroying_fel_spreader::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
 void AddSC_zone_mardum()
 {
     // Creature
     RegisterCreatureAI(npc_kayn_sunfury_invasion_begins);
+
+    // Assault on Mardum
+    new player_mardum_assault_on_mardum();
+    new quest_mardum_assault_on_mardum();
+    RegisterSpellScript(spell_mardum_destroying_fel_spreader);
     RegisterCreatureAI(npc_jayce_darkweaver_invasion_begins);
     RegisterCreatureAI(npc_allari_the_souleater_invasion_begins);
     RegisterCreatureAI(npc_korvas_bloodthorn_invasion_begins);

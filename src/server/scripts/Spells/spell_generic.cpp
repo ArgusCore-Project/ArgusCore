@@ -30,6 +30,7 @@
 #include "CellImpl.h"
 #include "CommonPredicates.h"
 #include "Containers.h"
+#include "Conversation.h"
 #include "CreatureAI.h"
 #include "DB2Stores.h"
 #include "GameTime.h"
@@ -5799,9 +5800,33 @@ class spell_gen_abandon_vehicle : public SpellScript
     }
 };
 
+// 192605, 192663, 192756, 198359, 202116, 202118, 202119, 202620, 223563, 223706 - the demon hunter's conversations
+// Cast by the player on themselves at a step of their own quest chain: the talk is the caster's alone, as the rest of
+// the chain is, instead of a conversation every player nearby would hear
+class spell_gen_create_private_conversation : public SpellScript
+{
+    bool Validate(SpellInfo const* spellInfo) override
+    {
+        return ValidateSpellEffect({ { spellInfo->Id, EFFECT_0 } }) && spellInfo->GetEffect(EFFECT_0).IsEffect(SPELL_EFFECT_CREATE_CONVERSATION);
+    }
+
+    void HandleLaunch(SpellEffIndex effIndex)
+    {
+        PreventHitDefaultEffect(effIndex);
+        if (Player* player = GetCaster()->ToPlayer())
+            Conversation::CreateConversation(GetEffectInfo().MiscValue, player, *player, player->GetGUID(), GetSpellInfo());
+    }
+
+    void Register() override
+    {
+        OnEffectLaunch += SpellEffectFn(spell_gen_create_private_conversation::HandleLaunch, EFFECT_0, SPELL_EFFECT_CREATE_CONVERSATION);
+    }
+};
+
 void AddSC_generic_spell_scripts()
 {
     RegisterSpellScript(spell_gen_absorb0_hitlimit1);
+    RegisterSpellScript(spell_gen_create_private_conversation);
     RegisterSpellScript(spell_gen_adaptive_warding);
     RegisterSpellScript(spell_gen_allow_cast_from_item_only);
     RegisterSpellScript(spell_gen_animal_blood);

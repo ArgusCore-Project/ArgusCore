@@ -178,6 +178,7 @@ enum DemonHunterArrivalData
     QUEST_THE_CALL_OF_WAR                   = 39691,
     QUEST_SECOND_SIGHT                      = 44471,
     QUEST_DEMONS_AMONG_THEM                 = 44463,
+    QUEST_A_WEAPON_OF_THE_ALLIANCE          = 44473,
 
     OBJECTIVE_WARN_ANDUIN_WRYNN             = 286650,
 
@@ -187,6 +188,18 @@ enum DemonHunterArrivalData
 
     SPELL_SPECTRAL_SIGHT                    = 188501,
     SPELL_SPEAK_WITH_JACE_CREDIT            = 199046,
+    // Conversation 1197: "Watch out! Demons walk among us!"
+    SPELL_SECOND_SIGHT_CONVERSATION         = 202620,
+    // Scene 1474, from The Call of War done until the demons attack (scene 1456)
+    SPELL_THE_FALLEN_LION_SCENE             = 227899,
+    SPELL_DEMON_ATTACK_CLIENT_SCENE         = 226847,
+
+    // Malfurion, Tyrande, the player and Anduin, when Demons Among Them is taken
+    CONVERSATION_DEMONS_AMONG_THEM_ACCEPT   = 3053,
+    // The player, Velen, Tyrande and Mekkatorque, when it is turned in
+    CONVERSATION_DEMONS_AMONG_THEM_REWARD   = 3256,
+    // Khadgar calls the player to Dalaran (a talking head), when A Weapon of the Alliance is turned in
+    CONVERSATION_A_WEAPON_OF_THE_ALLIANCE   = 3827,
 
     AREA_STORMWIND_KEEP                     = 6292,
 
@@ -317,7 +330,10 @@ struct at_the_call_of_war_throne_room : AreaTriggerAI
             return;
 
         if (player->GetQuestStatus(QUEST_THE_CALL_OF_WAR) == QUEST_STATUS_INCOMPLETE)
+        {
+            player->CastSpell(player, SPELL_THE_FALLEN_LION_SCENE, true);
             player->KilledMonsterCredit(NPC_JACE_DARKWEAVER_THRONE_ROOM);
+        }
 
         StartFallenLionCourt(player);
     }
@@ -333,7 +349,10 @@ public:
     {
         if (spell->GetSpellInfo()->Id == SPELL_SPECTRAL_SIGHT && player->GetAreaId() == AREA_STORMWIND_KEEP
             && player->GetQuestStatus(QUEST_SECOND_SIGHT) == QUEST_STATUS_INCOMPLETE)
+        {
             player->KilledMonsterCredit(NPC_USED_SPECTRAL_SIGHT_CREDIT);
+            player->CastSpell(player, SPELL_SECOND_SIGHT_CONVERSATION, true);
+        }
     }
 };
 
@@ -353,8 +372,79 @@ struct npc_demons_among_them_anduin : public ScriptedAI
         if (player->GetQuestStatus(QUEST_DEMONS_AMONG_THEM) != QUEST_STATUS_INCOMPLETE)
             return true;
 
+        player->RemoveAurasDueToSpell(SPELL_THE_FALLEN_LION_SCENE);
+        player->CastSpell(player, SPELL_DEMON_ATTACK_CLIENT_SCENE, true);
         RevealFelbladeAssassins(me, player);
         return true;
+    }
+};
+
+// 44463 - Demons Among Them: Malfurion, Tyrande and Anduin speak when it is taken, and Velen, Tyrande and Mekkatorque
+// when it is turned in, as on a retail sniff (12.1.7.71586)
+class quest_demons_among_them : public QuestScript
+{
+public:
+    quest_demons_among_them() : QuestScript("quest_demons_among_them") { }
+
+    void OnQuestStatusChange(Player* player, Quest const* /*quest*/, QuestStatus oldStatus, QuestStatus newStatus) override
+    {
+        if (oldStatus == QUEST_STATUS_NONE && newStatus == QUEST_STATUS_INCOMPLETE)
+            Conversation::CreateConversation(CONVERSATION_DEMONS_AMONG_THEM_ACCEPT, player, *player, player->GetGUID());
+        else if (newStatus == QUEST_STATUS_REWARDED)
+            Conversation::CreateConversation(CONVERSATION_DEMONS_AMONG_THEM_REWARD, player, *player, player->GetGUID());
+    }
+};
+
+// 44473 - A Weapon of the Alliance: Khadgar calls the player to Dalaran when it is turned in
+class quest_a_weapon_of_the_alliance : public QuestScript
+{
+public:
+    quest_a_weapon_of_the_alliance() : QuestScript("quest_a_weapon_of_the_alliance") { }
+
+    void OnQuestStatusChange(Player* player, Quest const* /*quest*/, QuestStatus /*oldStatus*/, QuestStatus newStatus) override
+    {
+        if (newStatus == QUEST_STATUS_REWARDED)
+            Conversation::CreateConversation(CONVERSATION_A_WEAPON_OF_THE_ALLIANCE, player, *player, player->GetGUID());
+    }
+};
+
+struct StormwindConversationActor
+{
+    uint32 ConversationId;
+    int32 ActorId;
+    uint32 ActorIdx;
+    uint32 CreatureId;
+};
+
+// Retail's actor ids and places (the player's are in conversation_actors); Anduin is the one the demon hunter sees here
+static constexpr std::array<StormwindConversationActor, 6> StormwindConversationActors =
+{{
+    { CONVERSATION_DEMONS_AMONG_THEM_ACCEPT, 50660, 0, 100457 },   // Malfurion Stormrage
+    { CONVERSATION_DEMONS_AMONG_THEM_ACCEPT, 50402, 1, 100458 },   // Tyrande Whisperwind
+    { CONVERSATION_DEMONS_AMONG_THEM_ACCEPT, 50385, 3, 100973 },   // Anduin Wrynn
+    { CONVERSATION_DEMONS_AMONG_THEM_REWARD, 55140, 1, 100981 },   // Prophet Velen
+    { CONVERSATION_DEMONS_AMONG_THEM_REWARD, 55138, 2, 100980 },   // Tyrande Whisperwind
+    { CONVERSATION_DEMONS_AMONG_THEM_REWARD, 55139, 3, 100978 }    // Gelbin Mekkatorque
+}};
+
+static constexpr float StormwindConversationActorRange = 60.0f;
+
+// 3053, 3256 - the court of Stormwind Keep, speaking to the demon hunter: its speakers are the ones nearest the player
+struct conversation_stormwind_keep_demon_hunter : public ConversationAI
+{
+    using ConversationAI::ConversationAI;
+
+    void OnCreate(Unit* creator) override
+    {
+        for (StormwindConversationActor const& actor : StormwindConversationActors)
+        {
+            if (actor.ConversationId != conversation->GetEntry())
+                continue;
+
+            if (Creature* creature = GetClosestCreatureWithOptions(creator, StormwindConversationActorRange,
+                { .CreatureId = actor.CreatureId, .IgnorePhases = true }))
+                conversation->AddActor(actor.ActorId, actor.ActorIdx, creature->GetGUID());
+        }
     }
 };
 
@@ -904,10 +994,13 @@ void AddSC_stormwind_city()
 
     // Quests
     new quest_the_fallen_lion();
+    new quest_demons_among_them();
+    new quest_a_weapon_of_the_alliance();
 
     // Conversations
     RegisterConversationAI(conversation_the_fallen_lion_mourning);
     RegisterConversationAI(conversation_the_fallen_lion_council);
+    RegisterConversationAI(conversation_stormwind_keep_demon_hunter);
 
     // Players
     new player_second_sight();

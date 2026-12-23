@@ -18,6 +18,7 @@
 #include "AreaTrigger.h"
 #include "AreaTriggerAI.h"
 #include "Conversation.h"
+#include "ConversationAI.h"
 #include "CreatureAI.h"
 #include "GameObject.h"
 #include "GameObjectAI.h"
@@ -53,33 +54,16 @@ enum BreakingOutData
     NPC_ALTRUIS_REUNION_CREDIT              = 112287,
 
     SAY_KAYN_FREED                          = 0,
-    SAY_KAYN_WHY_FREE_HIM                   = 1,
-    SAY_KAYN_RELEASE_OUR_ALLIES             = 2,
     SAY_ALTRUIS_FREED                       = 0,
-    SAY_ALTRUIS_LONG_TIME                   = 1,
-    SAY_ALTRUIS_ANSWERS_LATER               = 2
-};
 
-struct BreakingOutReunionLine
-{
-    uint32 Speaker;
-    uint8 TextGroup;
-    Milliseconds Delay;
+    // Conversation 506: Kayn asks why Altruis was freed, Altruis answers
+    SPELL_FREE_KAYN_AND_ALTRUIS             = 223563
 };
-
-// Once both are free they argue about Altruis (retail lines, voice files vo_701_kayn_sunfury / vo_701_altruis_the_sufferer)
-static constexpr std::array<BreakingOutReunionLine, 4> BreakingOutReunion =
-{ {
-    { NPC_KAYN_SUNFURY_FREED,           SAY_KAYN_WHY_FREE_HIM,          4s },
-    { NPC_ALTRUIS_THE_SUFFERER_FREED,   SAY_ALTRUIS_LONG_TIME,          9s },
-    { NPC_KAYN_SUNFURY_FREED,           SAY_KAYN_RELEASE_OUR_ALLIES,    18s },
-    { NPC_ALTRUIS_THE_SUFFERER_FREED,   SAY_ALTRUIS_ANSWERS_LATER,      24s }
-} };
-static constexpr Milliseconds BreakingOutReunionEnd = 28s;
 
 // 103655 - Altruis's Cell, 103658 - Kayn's Cell
 // Clicking a cell frees its prisoner for that player: visibility conditions swap the cell and its prisoner for the freed
-// Illidari waiting by the lever, who answer; once both are free they talk, which completes the quest's hidden objectives
+// Illidari waiting by the lever, who answer; once both are free they talk, and the quest's hidden objectives complete
+// with it, as on a retail sniff (12.1.7.71586)
 struct npc_breaking_out_cell : public ScriptedAI
 {
     npc_breaking_out_cell(Creature* creature) : ScriptedAI(creature) { }
@@ -108,24 +92,10 @@ struct npc_breaking_out_cell : public ScriptedAI
 private:
     static void StartReunion(Player* player)
     {
-        // On the player's own event queue, so the talk follows them and stops if they log out
-        for (BreakingOutReunionLine const& line : BreakingOutReunion)
-        {
-            player->m_Events.AddEventAtOffset([player, line]
-            {
-                if (Creature* speaker = player->FindNearestCreature(line.Speaker, 50.0f))
-                    speaker->AI()->Talk(line.TextGroup, player);
-            }, line.Delay);
-        }
+        player->CastSpell(player, SPELL_FREE_KAYN_AND_ALTRUIS, true);
 
-        player->m_Events.AddEventAtOffset([player]
-        {
-            if (player->GetQuestStatus(QUEST_BREAKING_OUT) != QUEST_STATUS_INCOMPLETE)
-                return;
-
-            player->KilledMonsterCredit(NPC_KAYN_REUNION_CREDIT);
-            player->KilledMonsterCredit(NPC_ALTRUIS_REUNION_CREDIT);
-        }, BreakingOutReunionEnd);
+        player->KilledMonsterCredit(NPC_KAYN_REUNION_CREDIT);
+        player->KilledMonsterCredit(NPC_ALTRUIS_REUNION_CREDIT);
     }
 };
 
@@ -576,11 +546,10 @@ enum GrandTheftFelbatData
     NPC_KAYN_SUNFURY_RUNNING_AHEAD          = 97265,
     NPC_ALTRUIS_THE_SUFFERER_RUNNING_AHEAD  = 97267,
 
-    CONVERSATION_BASTILLAX_EVERY_FLOOR      = 14680001,
-
-    SAY_KAYN_YOU_HEARD_THE_WARDEN           = 0,
-    SAY_KAYN_LEADER_WITH_NO_FOLLOWERS       = 1,
-    SAY_ALTRUIS_YOU_WOULD_TRUST_THE_WARDEN  = 0,
+    // Conversation 3443: Kayn and Altruis argue about the Warden as they run ahead
+    SPELL_CONVERSATION_RUNNING_AHEAD        = 223706,
+    // Mephistos taunts the player on the felbat
+    SPELL_MEPHISTOS_3                       = 202118,
 
     POINT_FELBAT_DEMON_WARD                 = 1,
     POINT_RUNNING_AHEAD_TOMB                = 1,
@@ -620,19 +589,8 @@ public:
         kaynAhead->GetMotionMaster()->MovePoint(POINT_RUNNING_AHEAD_TOMB, KaynInTheTomb, true, KaynInTheTomb.GetOrientation());
         altruisAhead->GetMotionMaster()->MovePoint(POINT_RUNNING_AHEAD_TOMB, AltruisInTheTomb, true, AltruisInTheTomb.GetOrientation());
 
-        kaynAhead->AI()->Talk(SAY_KAYN_YOU_HEARD_THE_WARDEN, player);
-        ObjectGuid kaynGuid = kaynAhead->GetGUID();
-        ObjectGuid altruisGuid = altruisAhead->GetGUID();
-        player->m_Events.AddEventAtOffset([player, altruisGuid]()
-        {
-            if (Creature* altruis = ObjectAccessor::GetCreature(*player, altruisGuid))
-                altruis->AI()->Talk(SAY_ALTRUIS_YOU_WOULD_TRUST_THE_WARDEN, player);
-        }, 6s);
-        player->m_Events.AddEventAtOffset([player, kaynGuid]()
-        {
-            if (Creature* kayn = ObjectAccessor::GetCreature(*player, kaynGuid))
-                kayn->AI()->Talk(SAY_KAYN_LEADER_WITH_NO_FOLLOWERS, player);
-        }, 12s);
+        // Two seconds after the quest is taken, as on a retail sniff (12.1.7.71586)
+        player->m_Events.AddEventAtOffset([player] { player->CastSpell(player, SPELL_CONVERSATION_RUNNING_AHEAD, true); }, 2s);
     }
 };
 
@@ -724,7 +682,7 @@ struct npc_grand_theft_felbat_vampiric_felbat : public ScriptedAI
                     break;
                 case EVENT_FELBAT_BASTILLAX:
                     if (Player* rider = ObjectAccessor::GetPlayer(*me, _riderGuid))
-                        Conversation::CreateConversation(CONVERSATION_BASTILLAX_EVERY_FLOOR, rider, *rider, rider->GetGUID());
+                        rider->CastSpell(rider, SPELL_MEPHISTOS_3, true);
                     break;
                 default:
                     break;
@@ -746,8 +704,10 @@ enum FrozenInTimeData
 
     GO_VAULT_OF_ICE_ICICLES                 = 246418,
 
-    SAY_KORVAS_MOST_POWERFUL_PRISONERS      = 1,
-    SAY_KORVAS_HELP_THEM_QUICKLY            = 2,
+    NPC_GENERIC_BUNNY                       = 59113,
+
+    // Conversation 833: Kor'vas sends the player to the most powerful prisoners
+    SPELL_CONVERSATION_IMMOLANTH_ACCEPT     = 198359,
     SAY_KAYN_TOO_STRONG                     = 0,
     SAY_KAYN_HOLD_HIM                       = 1,
     SAY_KAYN_MONSTER_CONTAINED              = 2,
@@ -755,6 +715,7 @@ enum FrozenInTimeData
     SPELL_LAVA_WREATH                       = 192631,
     SPELL_LAVA_WREATH_PATCH                 = 192571,
     SPELL_LAVA                              = 192519,
+    SPELL_FROZEN_PLUME                      = 202313,
 
     EVENT_ASHGOLM_FIND_OPPONENT             = 1,
     EVENT_ASHGOLM_KAYN_CALLS_OUT,
@@ -783,17 +744,7 @@ public:
         if (oldStatus != QUEST_STATUS_NONE || newStatus != QUEST_STATUS_INCOMPLETE)
             return;
 
-        Creature* korvas = player->FindNearestCreature(NPC_KORVAS_BLOODTHORN_DEMON_WARD, 30.0f);
-        if (!korvas)
-            return;
-
-        korvas->AI()->Talk(SAY_KORVAS_MOST_POWERFUL_PRISONERS, player);
-        ObjectGuid korvasGuid = korvas->GetGUID();
-        player->m_Events.AddEventAtOffset([player, korvasGuid]()
-        {
-            if (Creature* korvas = ObjectAccessor::GetCreature(*player, korvasGuid))
-                korvas->AI()->Talk(SAY_KORVAS_HELP_THEM_QUICKLY, player);
-        }, 8s);
+        player->CastSpell(player, SPELL_CONVERSATION_IMMOLANTH_ACCEPT, true);
     }
 };
 
@@ -906,6 +857,22 @@ static void FreezeAshgolmFor(WorldObject const* searcher, Player const* player)
             icicles->SetGoStateFor(GO_STATE_ACTIVE, player);
 }
 
+// The eight vents around the platform blow a Frozen Plume (5 s) when the icicles close, as on a retail sniff
+// (12.1.7.71586): the Generic Bunnies ringing Ash'golm within this distance of the icicles
+static constexpr float FrozenPlumeVentRange = 15.0f;
+
+static void BlowFrozenPlumes(WorldObject const* searcher)
+{
+    GameObject* icicles = searcher->FindNearestGameObject(GO_VAULT_OF_ICE_ICICLES, 80.0f);
+    if (!icicles)
+        return;
+
+    std::list<Creature*> vents;
+    icicles->GetCreatureListWithEntryInGrid(vents, NPC_GENERIC_BUNNY, FrozenPlumeVentRange);
+    for (Creature* vent : vents)
+        vent->CastSpell(vent, SPELL_FROZEN_PLUME, true);
+}
+
 // 101591 - Ash'golm (frozen): who has frozen him sees him in the icicles whenever they come back
 struct npc_frozen_in_time_ashgolm_frozen : public ScriptedAI
 {
@@ -962,6 +929,7 @@ class spell_frozen_in_time_activate_countermeasure : public SpellScript
             return;
 
         FreezeAshgolmFor(countermeasure, player);
+        BlowFrozenPlumes(countermeasure);
         if (Creature* kayn = countermeasure->FindNearestCreature(NPC_KAYN_SUNFURY_VAULT_OF_ICE, 80.0f))
             kayn->AI()->Talk(SAY_KAYN_MONSTER_CONTAINED, player);
     }
@@ -1362,11 +1330,7 @@ enum ANewDirectionData
     NPC_ALTRUIS_THE_SUFFERER_POOL_OF_JUDGMENT = 96669,
     NPC_KORVAS_BLOODTHORN_HALL_OF_JUDGMENT  = 97644,
 
-    SAY_KAYN_COWARDS_PATH                   = 0,
-    SAY_KAYN_IMPASSE                        = 1,
-    SAY_ALTRUIS_BETTER_LEADER               = 0,
     SAY_ALTRUIS_TAKE_MY_LEAVE               = 1,
-    SAY_KORVAS_FOOLISH_BICKERING            = 0,
 
     SPELL_POOL_OF_JUDGEMENT_HARBINGERS      = 192739,
     SPELL_A_NEW_DIRECTION_CHOICE            = 196650,
@@ -1377,45 +1341,6 @@ enum ANewDirectionData
 
     PLAYERCHOICE_RESPONSE_KAYN              = 2341,
     PLAYERCHOICE_RESPONSE_ALTRUIS           = 2342
-};
-
-// Kayn and Altruis argue by the Pool of Judgment and Kor'vas cuts in: speaker, text group, when
-struct ANewDirectionArgumentLine
-{
-    uint32 Speaker;
-    uint8 TextGroup;
-    Milliseconds Delay;
-};
-
-static constexpr std::array<ANewDirectionArgumentLine, 4> ANewDirectionArgument =
-{{
-    { NPC_KAYN_SUNFURY_POOL_OF_JUDGMENT,         SAY_KAYN_COWARDS_PATH,          2s },
-    { NPC_ALTRUIS_THE_SUFFERER_POOL_OF_JUDGMENT, SAY_ALTRUIS_BETTER_LEADER,      10s },
-    { NPC_KORVAS_BLOODTHORN_HALL_OF_JUDGMENT,    SAY_KORVAS_FOOLISH_BICKERING,   17s },
-    { NPC_KAYN_SUNFURY_POOL_OF_JUDGMENT,         SAY_KAYN_IMPASSE,               22s }
-}};
-
-// 40373 - A New Direction: Kayn and Altruis argue over the player's choice
-class quest_a_new_direction : public QuestScript
-{
-public:
-    quest_a_new_direction() : QuestScript("quest_a_new_direction") { }
-
-    void OnQuestStatusChange(Player* player, Quest const* /*quest*/, QuestStatus oldStatus, QuestStatus newStatus) override
-    {
-        if (oldStatus != QUEST_STATUS_NONE || newStatus != QUEST_STATUS_INCOMPLETE)
-            return;
-
-        // On the player's own event queue, so the talk follows them and stops if they log out
-        for (ANewDirectionArgumentLine const& line : ANewDirectionArgument)
-        {
-            player->m_Events.AddEventAtOffset([player, line]
-            {
-                if (Creature* speaker = player->FindNearestCreature(line.Speaker, 50.0f))
-                    speaker->AI()->Talk(line.TextGroup, player);
-            }, line.Delay);
-        }
-    }
 };
 
 // 244455 - Pool of Judgment (A New Direction): gazing into it plays the "Harbingers" movie (its own spell is in no data)
@@ -1487,7 +1412,6 @@ enum BetweenUsAndFreedomData
     NPC_KHADGAR_ARRIVED_CREDIT              = 113812,
     NPC_KAYN_SUNFURY_CHAMBER_OF_NIGHT       = 102393,
     NPC_ALTRUIS_THE_SUFFERER_CHAMBER_OF_NIGHT = 102391,
-    NPC_ARCHMAGE_KHADGAR_VAULT_EXIT         = 97978,
 
     SAY_KORVAS_KEEP_MOVING                  = 1,
     SAY_BASTILLAX_AGGRO                     = 0,
@@ -1496,8 +1420,10 @@ enum BetweenUsAndFreedomData
     SAY_BASTILLAX_SUCH_ARROGANCE            = 3,
     SAY_BASTILLAX_DEATH                     = 4,
     SAY_FOLLOWER_FREEDOM_IS_OURS            = 2,
-    SAY_KHADGAR_LEADER_OF_THE_KIRIN_TOR     = 0,
-    SAY_KHADGAR_AZEROTH_NEEDS_YOUR_HELP     = 1,
+
+    // The turn-in's short delay, whose end starts conversation 538 (Khadgar)
+    SPELL_CONVERSATION_KHADGAR_DELAY        = 226933,
+    SPELL_CONVERSATION_KHADGAR              = 192756,
 
     SPELL_BASTILLAX_BLUR_OF_SHADOWS         = 200002,
     SPELL_BASTILLAX_SHADOW_BLAST_MISSILE    = 200003,
@@ -1519,10 +1445,6 @@ static constexpr std::array<uint32, 4> BetweenUsAndFreedomQuests =
     QUEST_BETWEEN_US_AND_FREEDOM_HAVOC_A, QUEST_BETWEEN_US_AND_FREEDOM_HAVOC_H,
     QUEST_BETWEEN_US_AND_FREEDOM_VENGEANCE_A, QUEST_BETWEEN_US_AND_FREEDOM_VENGEANCE_H
 };
-
-// Khadgar speaks once the chosen follower has cheered: when, after arriving
-static constexpr Milliseconds KhadgarLeaderOfTheKirinTorDelay = 4s;
-static constexpr Milliseconds KhadgarAzerothNeedsYourHelpDelay = 9s;
 
 // The Between Us and Freedom version in the player's log, or 0
 static uint32 GetBetweenUsAndFreedomQuest(Player const* player)
@@ -1559,11 +1481,37 @@ public:
 
     void OnQuestStatusChange(Player* player, Quest const* /*quest*/, QuestStatus oldStatus, QuestStatus newStatus) override
     {
+        if (newStatus == QUEST_STATUS_REWARDED)
+        {
+            player->CastSpell(player, SPELL_CONVERSATION_KHADGAR_DELAY, true);
+            return;
+        }
+
         if (oldStatus != QUEST_STATUS_NONE || newStatus != QUEST_STATUS_INCOMPLETE)
             return;
 
         if (Creature* korvas = player->FindNearestCreature(NPC_KORVAS_BLOODTHORN_HALL_OF_JUDGMENT, 30.0f))
             korvas->AI()->Talk(SAY_KORVAS_KEEP_MOVING, player);
+    }
+};
+
+// 226933 - Conversation: Khadgar - Delay: Khadgar speaks when it runs out
+class spell_between_us_and_freedom_khadgar_delay : public AuraScript
+{
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_CONVERSATION_KHADGAR });
+    }
+
+    void AfterRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        if (GetTargetApplication()->GetRemoveMode() == AURA_REMOVE_BY_EXPIRE)
+            GetTarget()->CastSpell(GetTarget(), SPELL_CONVERSATION_KHADGAR, true);
+    }
+
+    void Register() override
+    {
+        AfterEffectRemove += AuraEffectRemoveFn(spell_between_us_and_freedom_khadgar_delay::AfterRemove, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
     }
 };
 
@@ -1733,17 +1681,174 @@ struct at_between_us_and_freedom_vault_exit : AreaTriggerAI
             ? NPC_ALTRUIS_THE_SUFFERER_POOL_OF_JUDGMENT : NPC_KAYN_SUNFURY_POOL_OF_JUDGMENT;
         if (Creature* follower = player->FindNearestCreature(followerEntry, 50.0f))
             follower->AI()->Talk(SAY_FOLLOWER_FREEDOM_IS_OURS, player);
+    }
+};
 
-        // On the player's own event queue, so the talk follows them and stops if they log out
-        player->m_Events.AddEventAtOffset([player] { KhadgarTalk(player, SAY_KHADGAR_LEADER_OF_THE_KIRIN_TOR); }, KhadgarLeaderOfTheKirinTorDelay);
-        player->m_Events.AddEventAtOffset([player] { KhadgarTalk(player, SAY_KHADGAR_AZEROTH_NEEDS_YOUR_HELP); }, KhadgarAzerothNeedsYourHelpDelay);
+// The conversations of the Vault and when the player hears them, as on a retail sniff (12.1.7.71586). Each is the
+// player's own (spell_gen_create_private_conversation); its speakers are the creatures of these entries nearest to them.
+enum VaultConversationData
+{
+    // Spent by the spells of the same names, so they are heard once
+    QUEST_TRACKING_BASTILLAX_1              = 40921,
+    QUEST_TRACKING_BASTILLAX_4              = 40924,
+
+    SPELL_MEPHISTOS_1                       = 202116,
+    SPELL_CONVERSATION_ILLIDANS_CHAMBER     = 192605,
+    SPELL_BASTILLAX_4                       = 202119,
+    SPELL_CONVERSATION_ARGUMENT             = 192663,
+    // Timers (5 and 15 minutes) that keep walking back in from starting the talk again
+    SPELL_CSA_AREA_TRIGGER_TIMER_A          = 131654,
+    SPELL_CSA_AREA_TRIGGER_TIMER_D          = 138066
+};
+
+// Bastillax speaks this long after All The Way Up is done
+static constexpr Milliseconds Bastillax4Delay = 2700ms;
+static constexpr float VaultConversationActorRange = 100.0f;
+
+struct VaultConversationActor
+{
+    uint32 ConversationId;
+    int32 ActorId;
+    uint32 ActorIdx;
+    uint32 CreatureId;
+};
+
+// Retail's actor ids and places; where retail's speaker is another entry of the same character, the one standing here
+static constexpr std::array<VaultConversationActor, 14> VaultConversationActors =
+{{
+    { 506,  49611, 0, 92980 },  // Kayn Sunfury, freed
+    { 506,  49610, 1, 92986 },  // Altruis the Sufferer, freed
+    { 527,  49446, 0, 92718 },  // Maiev Shadowsong
+    { 527,  49445, 1, 96665 },  // Kayn Sunfury
+    { 3443, 54992, 0, 97265 },  // Kayn Sunfury, running ahead
+    { 3443, 54993, 1, 97267 },  // Altruis the Sufferer, running ahead
+    { 4084, 56412, 0, 100299 }, // Lyana Darksorrow
+    { 4085, 56413, 0, 100298 }, // Marius Felbane
+    { 4086, 56414, 0, 97070 },  // Jace Darkweaver
+    { 833,  50505, 0, 97643 },  // Kor'vas Bloodthorn, Demon Ward
+    { 536,  49486, 0, 97644 },  // Kor'vas Bloodthorn, Hall of Judgment
+    { 536,  49485, 1, 96666 },  // Kayn Sunfury, Pool of Judgment
+    { 536,  49484, 2, 96669 },  // Altruis the Sufferer, Pool of Judgment
+    { 538,  49523, 0, 97978 }   // Archmage Khadgar
+}};
+
+struct conversation_vault_of_the_wardens : public ConversationAI
+{
+    using ConversationAI::ConversationAI;
+
+    void OnCreate(Unit* creator) override
+    {
+        for (VaultConversationActor const& actor : VaultConversationActors)
+        {
+            if (actor.ConversationId != conversation->GetEntry())
+                continue;
+
+            Creature* creature = GetClosestCreatureWithOptions(creator, VaultConversationActorRange, { .CreatureId = actor.CreatureId });
+            if (!creature)
+                creature = GetClosestCreatureWithOptions(creator, VaultConversationActorRange, { .CreatureId = actor.CreatureId, .IgnorePhases = true });
+            if (creature)
+                conversation->AddActor(actor.ActorId, actor.ActorIdx, creature->GetGUID());
+        }
+    }
+};
+
+static bool IsQuestDoneOrComplete(Player const* player, uint32 questId)
+{
+    QuestStatus status = player->GetQuestStatus(questId);
+    return status == QUEST_STATUS_COMPLETE || status == QUEST_STATUS_REWARDED;
+}
+
+// 1468004 - on the way to Illidan's chamber (server side): Mephistos taunts the player once (conversation 1181)
+struct at_vault_of_the_wardens_mephistos_1 : AreaTriggerAI
+{
+    using AreaTriggerAI::AreaTriggerAI;
+
+    void OnUnitEnter(Unit* unit) override
+    {
+        Player* player = unit->ToPlayer();
+        if (!player || player->GetQuestStatus(QUEST_BREAKING_OUT) != QUEST_STATUS_REWARDED
+            || player->GetQuestStatus(QUEST_TRACKING_BASTILLAX_1) == QUEST_STATUS_REWARDED)
+            return;
+
+        player->CastSpell(player, SPELL_MEPHISTOS_1, true);
+    }
+};
+
+// 1468005 - Illidan's chamber (server side): with Fel Infusion and Rise of the Illidari done, Maiev and Kayn speak
+// (conversation 527) until Stop Gul'dan is taken
+struct at_vault_of_the_wardens_illidans_chamber : AreaTriggerAI
+{
+    using AreaTriggerAI::AreaTriggerAI;
+
+    void OnUnitEnter(Unit* unit) override
+    {
+        Player* player = unit->ToPlayer();
+        if (!player || player->HasAura(SPELL_CSA_AREA_TRIGGER_TIMER_D) || player->GetQuestStatus(QUEST_STOP_GULDAN_HAVOC) != QUEST_STATUS_NONE
+            || player->GetQuestStatus(QUEST_STOP_GULDAN_VENGEANCE) != QUEST_STATUS_NONE
+            || !IsQuestDoneOrComplete(player, QUEST_FEL_INFUSION) || !IsQuestDoneOrComplete(player, QUEST_RISE_OF_THE_ILLIDARI))
+            return;
+
+        player->CastSpell(player, SPELL_CSA_AREA_TRIGGER_TIMER_D, true);
+        player->CastSpell(player, SPELL_CONVERSATION_ILLIDANS_CHAMBER, true);
+    }
+};
+
+// 1468006 - by Kor'vas at the Pool of Judgment (server side): with All The Way Up done, Kor'vas, Kayn and Altruis argue
+// (conversation 536) until A New Direction is taken
+struct at_vault_of_the_wardens_pool_of_judgment_argument : AreaTriggerAI
+{
+    using AreaTriggerAI::AreaTriggerAI;
+
+    void OnUnitEnter(Unit* unit) override
+    {
+        Player* player = unit->ToPlayer();
+        if (!player || player->HasAura(SPELL_CSA_AREA_TRIGGER_TIMER_A) || player->GetQuestStatus(QUEST_A_NEW_DIRECTION) != QUEST_STATUS_NONE
+            || !IsQuestDoneOrComplete(player, QUEST_ALL_THE_WAY_UP))
+            return;
+
+        player->CastSpell(player, SPELL_CSA_AREA_TRIGGER_TIMER_A, true);
+        player->CastSpell(player, SPELL_CONVERSATION_ARGUMENT, true);
+    }
+};
+
+// 1468007, 1468008 - by Lyana Darksorrow and Marius Felbane (server side): on Grand Theft Felbat, each has a word for
+// the player passing by (conversations 4084 and 4085), once
+struct at_grand_theft_felbat_illidari_word : AreaTriggerAI
+{
+    using AreaTriggerAI::AreaTriggerAI;
+
+    void OnUnitEnter(Unit* unit) override
+    {
+        Player* player = unit->ToPlayer();
+        if (!player || player->GetQuestStatus(QUEST_GRAND_THEFT_FELBAT) != QUEST_STATUS_INCOMPLETE || !_heard.insert(player->GetGUID()).second)
+            return;
+
+        uint32 conversationId = at->GetCreateProperties()->Id.Id == AREATRIGGER_LYANA_DARKSORROW ? CONVERSATION_LYANA_DARKSORROW
+            : CONVERSATION_MARIUS_FELBANE;
+        Conversation::CreateConversation(conversationId, player, *player, player->GetGUID());
     }
 
 private:
-    static void KhadgarTalk(Player* player, uint8 textGroup)
+    static constexpr uint32 AREATRIGGER_LYANA_DARKSORROW = 1468108;
+    static constexpr uint32 CONVERSATION_LYANA_DARKSORROW = 4084;
+    static constexpr uint32 CONVERSATION_MARIUS_FELBANE = 4085;
+
+    GuidUnorderedSet _heard;
+};
+
+// 39686 - All The Way Up: once it is done, Bastillax speaks (conversation 1184)
+class quest_all_the_way_up : public QuestScript
+{
+public:
+    quest_all_the_way_up() : QuestScript("quest_all_the_way_up") { }
+
+    void OnQuestStatusChange(Player* player, Quest const* /*quest*/, QuestStatus /*oldStatus*/, QuestStatus newStatus) override
     {
-        if (Creature* khadgar = player->FindNearestCreature(NPC_ARCHMAGE_KHADGAR_VAULT_EXIT, 50.0f))
-            khadgar->AI()->Talk(textGroup, player);
+        if (newStatus != QUEST_STATUS_COMPLETE || player->GetQuestStatus(QUEST_TRACKING_BASTILLAX_4) == QUEST_STATUS_REWARDED)
+            return;
+
+        // On the player's own event queue, so it stops if they log out
+        player->m_Events.AddEventAtOffset([player] { player->CastSpell(player, SPELL_BASTILLAX_4, true); }, Bastillax4Delay);
     }
 };
 
@@ -1771,10 +1876,10 @@ void AddSC_zone_vault_of_the_wardens()
     new quest_stop_guldan();
     new quest_grand_theft_felbat();
     new quest_frozen_in_time();
-    new quest_a_new_direction();
     new player_a_new_direction();
     new playerchoice_a_new_direction();
     new quest_between_us_and_freedom();
+    new quest_all_the_way_up();
 
     // Player
     new player_fel_infusion();
@@ -1784,12 +1889,20 @@ void AddSC_zone_vault_of_the_wardens()
     RegisterSpellScript(spell_vault_of_the_wardens_destroying_legion_portal);
     RegisterSpellScript(spell_frozen_in_time_activate_countermeasure);
     RegisterSpellScript(spell_bastillax_blur_of_shadows);
+    RegisterSpellScript(spell_between_us_and_freedom_khadgar_delay);
 
     // AreaTrigger
     RegisterAreaTriggerAI(at_frozen_in_time_lava);
     RegisterAreaTriggerAI(at_all_the_way_up_hall_of_judgment);
     RegisterAreaTriggerAI(at_forged_in_fire_burning_fel);
     RegisterAreaTriggerAI(at_between_us_and_freedom_vault_exit);
+    RegisterAreaTriggerAI(at_vault_of_the_wardens_mephistos_1);
+    RegisterAreaTriggerAI(at_vault_of_the_wardens_illidans_chamber);
+    RegisterAreaTriggerAI(at_vault_of_the_wardens_pool_of_judgment_argument);
+    RegisterAreaTriggerAI(at_grand_theft_felbat_illidari_word);
+
+    // Conversation
+    RegisterConversationAI(conversation_vault_of_the_wardens);
 
     // Scene
     new scene_stop_guldan();
