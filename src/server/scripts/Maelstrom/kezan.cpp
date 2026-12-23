@@ -24,6 +24,7 @@
 #include "DB2Stores.h"
 #include "DB2Structure.h"
 #include "GameObject.h"
+#include "GameTime.h"
 #include "MotionMaster.h"
 #include "MoveSplineInit.h"
 #include "ObjectAccessor.h"
@@ -36,9 +37,12 @@
 #include "TaskScheduler.h"
 #include "TemporarySummon.h"
 #include "Vehicle.h"
+#include "World.h"
 
+#include <algorithm>
 #include <array>
 #include <list>
+#include <vector>
 
 namespace
 {
@@ -90,6 +94,7 @@ Player* GetPlayerPassenger(Unit* vehicle)
 enum RollingWithMyHomies
 {
     QUEST_ROLLING_WITH_MY_HOMIES            = 14071,
+    QUEST_THE_NEW_YOU                       = 14109,
     OBJECTIVE_IZZY_PICKED_UP                = 265516,
     OBJECTIVE_ACE_PICKED_UP                 = 265517,
     OBJECTIVE_GOBBER_PICKED_UP              = 265518,
@@ -143,6 +148,13 @@ std::array<HomieData, 3> const Homies =
       SPELL_GENERIC_INVISIBILITY_DETECTION_3, AREATRIGGER_IZZY, 3 }
 } };
 
+// As on a retail sniff (12.1.7.71586): the homies ride along until The New You is handed in, then they are gone for good
+bool HomiesRideAlong(Player const* player)
+{
+    return player->GetQuestStatus(QUEST_ROLLING_WITH_MY_HOMIES) == QUEST_STATUS_REWARDED
+        && player->GetQuestStatus(QUEST_THE_NEW_YOU) != QUEST_STATUS_REWARDED;
+}
+
 HomieData const* GetHomieBySummon(uint32 summonEntry)
 {
     for (HomieData const& homie : Homies)
@@ -150,6 +162,8 @@ HomieData const* GetHomieBySummon(uint32 summonEntry)
             return &homie;
     return nullptr;
 }
+
+void RemountMookDisguise(Player* player);
 
 // 34840 - Hot Rod (summoned and boarded through the Keys to the Hot Rod, 66393)
 struct npc_kezan_hot_rod : public ScriptedAI
@@ -163,6 +177,9 @@ struct npc_kezan_hot_rod : public ScriptedAI
         Player* player = passenger->ToPlayer();
         if (!player)
             return;
+
+        // Getting in or out of the car drops the Mook Disguise off the player: put it back on at once
+        RemountMookDisguise(player);
 
         if (!apply)
         {
@@ -179,11 +196,20 @@ struct npc_kezan_hot_rod : public ScriptedAI
         }
 
         _driverGuid = player->GetGUID();
-        bool rewarded = player->GetQuestStatus(QUEST_ROLLING_WITH_MY_HOMIES) == QUEST_STATUS_REWARDED;
+        bool rideAlong = HomiesRideAlong(player);
         for (HomieData const& homie : Homies)
         {
             if (Creature* summon = FindSummonOf(me, homie.SummonEntry, player->GetGUID(), 50.0f))
             {
+                if (!rideAlong && player->GetQuestStatus(QUEST_THE_NEW_YOU) == QUEST_STATUS_REWARDED)
+                {
+                    DoWithPair(me, summon, [](WorldObject* /*car*/, WorldObject* target)
+                    {
+                        target->ToCreature()->DespawnOrUnsummon();
+                    });
+                    continue;
+                }
+
                 // Picked up earlier: back into the car, on their own seat
                 int8 seat = homie.Seat;
                 DoWithPair(me, summon, [seat](WorldObject* car, WorldObject* target)
@@ -191,7 +217,7 @@ struct npc_kezan_hot_rod : public ScriptedAI
                     target->ToCreature()->EnterVehicle(car->ToUnit(), seat);
                 });
             }
-            else if (rewarded)
+            else if (rideAlong)
             {
                 uint32 resummonSpell = homie.ResummonSpell;
                 DoWithPair(me, player, [resummonSpell](WorldObject* /*car*/, WorldObject* target)
@@ -239,6 +265,49 @@ class spell_kezan_hot_rod_radio : public SpellScript
     void Register() override
     {
         OnEffectHitTarget += SpellEffectFn(spell_kezan_hot_rod_radio::HandleHit, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
+enum KajaCola
+{
+    SPELL_KAJA_COLA_BUFF                    = 70483,
+    SPELL_KAJA_COLA_TOSS_EMPTY              = 70486,
+
+    // The ideas a goblin yells after a Kaja'Cola: two blocks of broadcast texts. The five the retail sniff shows
+    // (37334, 37341, 37350, 37356, 37422) all fall in them.
+    BROADCAST_KAJA_COLA_IDEA_FIRST          = 37326,
+    BROADCAST_KAJA_COLA_IDEA_LAST           = 37365,
+    BROADCAST_KAJA_COLA_IDEA_2_FIRST        = 37413,
+    BROADCAST_KAJA_COLA_IDEA_2_LAST         = 37429
+};
+
+// 70478 - Kaja'Cola (drunk from the Kaja'Cola item, 49884)
+// On a retail sniff (12.1.7.71586) the drink gives the 10 min Kaja'Cola buff, tosses the empty can and the player yells
+// a random idea.
+class spell_kezan_kaja_cola : public AuraScript
+{
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_KAJA_COLA_BUFF, SPELL_KAJA_COLA_TOSS_EMPTY });
+    }
+
+    void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        Unit* target = GetTarget();
+        target->CastSpell(target, SPELL_KAJA_COLA_BUFF, true);
+        target->CastSpell(target, SPELL_KAJA_COLA_TOSS_EMPTY, true);
+
+        uint32 const firstBlock = BROADCAST_KAJA_COLA_IDEA_LAST - BROADCAST_KAJA_COLA_IDEA_FIRST + 1;
+        uint32 const secondBlock = BROADCAST_KAJA_COLA_IDEA_2_LAST - BROADCAST_KAJA_COLA_IDEA_2_FIRST + 1;
+        uint32 pick = urand(0, firstBlock + secondBlock - 1);
+        uint32 textId = pick < firstBlock ? BROADCAST_KAJA_COLA_IDEA_FIRST + pick : BROADCAST_KAJA_COLA_IDEA_2_FIRST + pick - firstBlock;
+        // Retail sends it as a monster yell from the player, not as a player's own yell
+        target->Unit::Talk(textId, CHAT_MSG_MONSTER_YELL, sWorld->getFloatConfig(CONFIG_LISTEN_RANGE_YELL), target);
+    }
+
+    void Register() override
+    {
+        AfterEffectApply += AuraEffectApplyFn(spell_kezan_kaja_cola::HandleApply, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
     }
 };
 
@@ -311,15 +380,23 @@ struct npc_kezan_homie_summon : public ScriptedAI
         if (!homie)
             return;
 
-        if (Unit* car = player->GetVehicleBase())
-            if (car->GetEntry() == NPC_HOT_ROD)
+        Unit* car = player->GetVehicleBase();
+        if (car && car->GetEntry() == NPC_HOT_ROD)
+        {
+            int8 seat = homie->Seat;
+            DoWithPair(me, car, [seat](WorldObject* self, WorldObject* target)
             {
-                int8 seat = homie->Seat;
-                DoWithPair(me, car, [seat](WorldObject* self, WorldObject* target)
-                {
-                    self->ToCreature()->EnterVehicle(target->ToUnit(), seat);
-                });
-            }
+                self->ToCreature()->EnterVehicle(target->ToUnit(), seat);
+            });
+            return;
+        }
+
+        // Summoned again outside the car (after Necessary Roughness and as Fourth and Goal starts): walk with the player
+        DoWithPair(me, player, [](WorldObject* self, WorldObject* target)
+        {
+            Creature* homie = self->ToCreature();
+            homie->GetMotionMaster()->MoveFollow(target->ToUnit(), PET_FOLLOW_DIST, homie->GetFollowAngle());
+        });
     }
 
     void UpdateAI(uint32 diff) override
@@ -351,11 +428,22 @@ struct npc_kezan_homie_summon : public ScriptedAI
             if (Player* owner = ObjectAccessor::GetPlayer(*me, _ownerGuid))
                 if (Unit* victim = owner->GetVictim())
                     if (me->IsValidAttackTarget(victim))
+                    {
+                        // On a retail sniff (12.1.7.71586) one homie calls out as the player takes on a deadbeat (three of
+                        // four fights). The chance per homie is our choice: the sniff shows one line per fight at most.
+                        if (victim->GetEntry() != _lastVictimEntry)
+                        {
+                            _lastVictimEntry = victim->GetEntry();
+                            if (roll_chance_i(33))
+                                Talk(SAY_HOMIE_FIGHT, owner);
+                        }
+
                         DoWithPair(me, victim, [](WorldObject* self, WorldObject* target)
                         {
                             if (!self->ToCreature()->GetVictim())
                                 self->ToCreature()->AI()->AttackStart(target->ToUnit());
                         });
+                    }
 
         UpdateVictim();
     }
@@ -383,9 +471,12 @@ private:
             });
     }
 
+    static constexpr uint8 SAY_HOMIE_FIGHT = 1;
+
     ObjectGuid _ownerGuid;
     bool _seated = false;
     uint32 _chatterTimer = 0;
+    uint32 _lastVictimEntry = 0;
 };
 
 /*######
@@ -434,11 +525,16 @@ enum LifeOfTheParty
     TALK_BUCKET                     = 6,
     TALK_DANCE                      = 7,
     TALK_FIREWORKS                  = 8,
-    TALK_FOOD                       = 9
+    TALK_FOOD                       = 9,
+
+    ITEM_PARTYGOER_DRUMSTICK        = 2202,
+    ITEM_PARTYGOER_GLASS            = 2718,
+    ITEM_PARTYGOER_FIREWORK         = 9701
 };
 
-// As on a retail sniff (12.1.7.71586): while waiting each need has its own animation (holding a glass or a plate,
-// cheering for fireworks, dancing; the one who needs a bucket stands dazed and drunk). Once happy, the partygoer keeps it
+// As on a retail sniff (12.1.7.71586): while waiting each need has its own animation and held item (a glass for bubbly,
+// a drumstick for hors d'oeuvres, a firework to cheer with; dancing empty-handed; the one who needs a bucket stands dazed
+// and drunk). Once happy, the partygoer keeps it
 // for about 4 s and then stops; a served one casts its thank-you spell on the player (bubbly, dance, hors d'oeuvres),
 // and the one handed a bucket throws up into it, stunned, for those 4 s.
 struct PartygoerNeed
@@ -448,6 +544,7 @@ struct PartygoerNeed
     uint8 NeedTalk;
     uint8 ThanksTalk;
     Emote NeedEmoteState;
+    uint32 HeldItem;
     uint32 ThanksSpell;
     SpellCustomErrors WrongButtonError;
 };
@@ -455,15 +552,15 @@ struct PartygoerNeed
 std::array<PartygoerNeed, 5> const PartygoerNeeds =
 { {
     { SPELL_DRINK, SPELL_NEED_DRINK, TALK_NEED_DRINK, TALK_DRINK,
-        EMOTE_STATE_EAT_NO_SHEATHE, SPELL_PC_BUBBLY, SPELL_CUSTOM_ERROR_PARTYGOER_MORE_BUBBLY },
+        EMOTE_STATE_EAT_NO_SHEATHE, ITEM_PARTYGOER_GLASS, SPELL_PC_BUBBLY, SPELL_CUSTOM_ERROR_PARTYGOER_MORE_BUBBLY },
     { SPELL_BUCKET, SPELL_NEED_BUCKET, TALK_NEED_BUCKET, TALK_BUCKET,
-        EMOTE_ONESHOT_NONE, 0, SPELL_CUSTOM_ERROR_PARTYGOER_NEED_BUCKET },
+        EMOTE_ONESHOT_NONE, 0, 0, SPELL_CUSTOM_ERROR_PARTYGOER_NEED_BUCKET },
     { SPELL_DANCE, SPELL_NEED_DANCE, TALK_NEED_DANCE, TALK_DANCE,
-        EMOTE_STATE_DANCE, SPELL_PC_DANCE, SPELL_CUSTOM_ERROR_PARTYGOER_WANT_TO_DANCE },
+        EMOTE_STATE_DANCE, 0, SPELL_PC_DANCE, SPELL_CUSTOM_ERROR_PARTYGOER_WANT_TO_DANCE },
     { SPELL_FIREWORKS, SPELL_NEED_FIREWORKS, TALK_NEED_FIREWORKS, TALK_FIREWORKS,
-        EMOTE_STATE_READY1H, 0, SPELL_CUSTOM_ERROR_PARTYGOER_WANT_FIREWORKS },
+        EMOTE_STATE_READY1H, ITEM_PARTYGOER_FIREWORK, 0, SPELL_CUSTOM_ERROR_PARTYGOER_WANT_FIREWORKS },
     { SPELL_FOOD, SPELL_NEED_FOOD, TALK_NEED_FOOD, TALK_FOOD,
-        EMOTE_STATE_EAT_NO_SHEATHE, SPELL_PC_HORS_DOEUVRES, SPELL_CUSTOM_ERROR_PARTYGOER_WANT_APPETIZER }
+        EMOTE_STATE_EAT_NO_SHEATHE, ITEM_PARTYGOER_DRUMSTICK, SPELL_PC_HORS_DOEUVRES, SPELL_CUSTOM_ERROR_PARTYGOER_WANT_APPETIZER }
 } };
 
 // 35175, 35186 - Kezan Partygoer: wants one of five things; the party ensemble's matching button makes it happy for a
@@ -500,6 +597,7 @@ struct npc_kezan_partygoer : public ScriptedAI
         if (!me->HasAura(need.NeedAura))
             DoCastSelf(need.NeedAura, true);
         me->SetEmoteState(need.NeedEmoteState);
+        me->SetVirtualItem(0, need.HeldItem);
         if (need.NeedAura == SPELL_NEED_BUCKET)
         {
             DoCastSelf(SPELL_COSMETIC_STUN, true);
@@ -572,17 +670,256 @@ private:
     uint8 _need = 0;
 };
 
-// 35202 - Kezan Partygoer (Pirate Party Crashers): as on a retail sniff (12.1.7.71586), the guests cower and keep running
-// about in panic while the pirates storm the party, with a new short dash every second or so (median 0.8 s)
+enum PiratePartyCrasher
+{
+    NPC_PIRATE_PARTY_CRASHER        = 35200,
+    NPC_PANICKED_PARTYGOER          = 35202,
+    NPC_KTC_WAITER                  = 48805,
+    NPC_KTC_WAITRESS                = 48806,
+    SPELL_SWASHBUCKLING_SLICE       = 75361,
+    SAY_PIRATE_AGGRO                = 0
+};
+
+// 35200 - Pirate Party Crasher: as on a retail sniff (12.1.7.71586), the pirates fight the guests (partygoers 35202,
+// waiters 48805 and waitresses 48806), who fight back, hitting them with Swashbuckling Slice every 12-20 s (median 14 s).
+// Two run a loop round the party (their waypoint path; they fight no one). The ones at the entrance keep coming: each runs
+// in through the door along one of the retail routes, vanishes in the party and comes back later. None of them aggro
+// on players; they only fight a player who attacks them.
+struct npc_kezan_pirate_party_crasher : public ScriptedAI
+{
+    npc_kezan_pirate_party_crasher(Creature* creature) : ScriptedAI(creature) { }
+
+    static constexpr float GuestSearchRange = 8.0f;
+    static constexpr float EntranceMinX = -8420.0f;
+    static constexpr uint32 PointRouteBase = 1;
+
+    void JustAppeared() override
+    {
+        _scheduler.CancelAll();
+        _aggroTalked = false;
+        _route = nullptr;
+        if (IsRunner())
+            return;
+
+        if (me->GetHomePosition().GetPositionX() > EntranceMinX)
+        {
+            // Retail: one arrives every 10-50 s; stagger them so they do not all run in together
+            me->SetVisible(false);
+            _route = &Trinity::Containers::SelectRandomContainerElement(EntranceRoutes);
+            _scheduler.Schedule(5s, 60s, [this](TaskContext /*context*/)
+            {
+                me->SetVisible(true);
+                me->SetWalk(false);
+                MoveToRoutePoint(0);
+            });
+            return;
+        }
+
+        ScheduleGuestSearch();
+    }
+
+    void MoveToRoutePoint(uint32 index)
+    {
+        Position dest = (*_route)[index];
+        dest.m_positionX += frand(-2.0f, 2.0f);
+        dest.m_positionY += frand(-2.0f, 2.0f);
+        me->GetMotionMaster()->MovePoint(PointRouteBase + index, dest);
+    }
+
+    void MovementInform(uint32 type, uint32 id) override
+    {
+        if (type != POINT_MOTION_TYPE || !_route || id < PointRouteBase)
+            return;
+
+        uint32 next = id - PointRouteBase + 1;
+        if (next < _route->size())
+        {
+            MoveToRoutePoint(next);
+            return;
+        }
+
+        // Route done, in the middle of the party: vanish and come back from the entrance later (our choice: 30-60 s)
+        _route = nullptr;
+        me->DespawnOrUnsummon(500ms, Seconds(urand(30, 60)));
+    }
+
+    bool IsRunner() const { return me->GetDefaultMovementType() == WAYPOINT_MOTION_TYPE; }
+
+    // No aggro by sight: the guests are picked through the guest search, players only when they attack
+    void MoveInLineOfSight(Unit* /*who*/) override { }
+
+    void ScheduleGuestSearch()
+    {
+        _scheduler.Schedule(1s, 3s, [this](TaskContext context)
+        {
+            if (!me->IsInCombat())
+                if (Creature* guest = FindGuest(GuestSearchRange, false))
+                    DoWithPair(me, guest, [](WorldObject* self, WorldObject* target)
+                    {
+                        self->ToCreature()->AI()->AttackStart(target->ToUnit());
+                    });
+            context.Repeat(1s, 3s);
+        });
+    }
+
+    Creature* FindGuest(float range, bool randomPick) const
+    {
+        std::vector<Creature*> candidates;
+        Creature* best = nullptr;
+        float bestDist = range;
+        for (uint32 entry : { uint32(NPC_PANICKED_PARTYGOER), uint32(NPC_KTC_WAITER), uint32(NPC_KTC_WAITRESS) })
+        {
+            std::list<Creature*> guests;
+            me->GetCreatureListWithEntryInGrid(guests, entry, range);
+            for (Creature* guest : guests)
+            {
+                if (!guest->IsAlive() || !me->IsValidAttackTarget(guest))
+                    continue;
+                candidates.push_back(guest);
+                float dist = me->GetDistance(guest);
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    best = guest;
+                }
+            }
+        }
+        if (randomPick && !candidates.empty())
+            return Trinity::Containers::SelectRandomContainerElement(candidates);
+        return best;
+    }
+
+    void JustEngagedWith(Unit* who) override
+    {
+        if (!_aggroTalked && who->GetTypeId() == TYPEID_PLAYER)
+        {
+            Talk(SAY_PIRATE_AGGRO, who);
+            _aggroTalked = true;
+        }
+
+        _combatScheduler.CancelAll();
+        _combatScheduler.Schedule(3s, 8s, [this](TaskContext context)
+        {
+            DoCastVictim(SPELL_SWASHBUCKLING_SLICE);
+            context.Repeat(12s, 20s);
+        });
+    }
+
+    void EnterEvadeMode(EvadeReason why) override
+    {
+        _combatScheduler.CancelAll();
+        ScriptedAI::EnterEvadeMode(why);
+        // An entrance pirate pulled off its route: vanish and come back later rather than walk back to the entrance
+        if (me->GetHomePosition().GetPositionX() > EntranceMinX && !IsRunner())
+            me->DespawnOrUnsummon(2s, Seconds(urand(30, 60)));
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _scheduler.Update(diff);
+        if (!UpdateVictim())
+            return;
+
+        _combatScheduler.Update(diff);
+    }
+
+private:
+    // Retail routes (sniff) from the entrance through the door into the party
+    using Route = std::vector<Position>;
+    static inline std::array<Route, 3> const EntranceRoutes =
+    { {
+        { { -8381.6f, 1346.9f, 102.1f }, { -8411.4f, 1335.4f, 102.3f }, { -8444.9f, 1325.3f, 101.7f }, { -8453.9f, 1354.7f, 102.0f },
+          { -8473.7f, 1381.1f, 101.8f }, { -8508.2f, 1377.3f, 101.8f } },
+        { { -8381.6f, 1346.9f, 102.1f }, { -8411.4f, 1335.4f, 102.3f }, { -8435.7f, 1328.9f, 101.8f }, { -8458.8f, 1313.4f, 101.8f },
+          { -8482.9f, 1309.0f, 101.8f } },
+        { { -8381.6f, 1346.9f, 102.1f }, { -8411.2f, 1333.3f, 102.3f }, { -8443.4f, 1329.4f, 101.8f }, { -8462.5f, 1366.3f, 101.8f },
+          { -8482.8f, 1382.5f, 101.8f } }
+    } };
+
+    Route const* _route = nullptr;
+
+    TaskScheduler _scheduler;
+    TaskScheduler _combatScheduler;
+    bool _aggroTalked = false;
+};
+
+// 35185 - Kezan Partygoer (in the KTC Headquarters pool): as on a retail sniff (12.1.7.71586), the swimmers keep
+// swimming about the pool at one depth (z 98.9), at walking speed, about 6 yd at a time with hardly a pause. They move
+// in straight lines inside the pool's bounds, as no ground path leads through the water.
+struct npc_kezan_pool_partygoer : public ScriptedAI
+{
+    npc_kezan_pool_partygoer(Creature* creature) : ScriptedAI(creature) { }
+
+    static constexpr float PoolMinX = -8496.0f;
+    static constexpr float PoolMaxX = -8469.0f;
+    static constexpr float PoolMinY = 1329.0f;
+    static constexpr float PoolMaxY = 1360.0f;
+    static constexpr float SwimZ = 98.9f;
+    static constexpr uint32 PointSwim = 1;
+
+    void JustAppeared() override
+    {
+        me->SetWalk(true);
+        _scheduler.Schedule(500ms, 2s, [this](TaskContext /*context*/)
+        {
+            SwimOn();
+        });
+    }
+
+    void SwimOn()
+    {
+        Position dest = me->GetPosition();
+        float dist = frand(3.0f, 10.0f);
+        float angle = frand(0.0f, 2.0f * float(M_PI));
+        float x = std::clamp(dest.GetPositionX() + dist * std::cos(angle), PoolMinX, PoolMaxX);
+        float y = std::clamp(dest.GetPositionY() + dist * std::sin(angle), PoolMinY, PoolMaxY);
+        me->GetMotionMaster()->MovePoint(PointSwim, x, y, SwimZ, false);
+    }
+
+    void MovementInform(uint32 type, uint32 id) override
+    {
+        if (type != POINT_MOTION_TYPE || id != PointSwim)
+            return;
+
+        _scheduler.Schedule(100ms, 1500ms, [this](TaskContext /*context*/)
+        {
+            SwimOn();
+        });
+    }
+
+    bool OnGossipHello(Player* /*player*/) override
+    {
+        me->HandleEmoteCommand(Trinity::Containers::SelectRandomContainerElement(PoolPartygoerGossipEmotes));
+        return false;
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _scheduler.Update(diff);
+    }
+
+private:
+    static constexpr std::array<Emote, 4> PoolPartygoerGossipEmotes =
+        { EMOTE_ONESHOT_TALK, EMOTE_ONESHOT_WAVE, EMOTE_ONESHOT_EXCLAMATION, EMOTE_ONESHOT_QUESTION };
+
+    TaskScheduler _scheduler;
+};
+
+// 35202 - Kezan Partygoer (Pirate Party Crashers), 35236 - Kezan Partygoer (the party on fire): as on a retail sniff
+// (12.1.7.71586), the guests keep running about in panic within about 8 yd, with a new short dash every second or so
+// (35202 median 0.8 s, 35236 0.5 s). 35202 cowers through its emote state; 35236 through its cower aura (78087).
 struct npc_kezan_panicked_partygoer : public ScriptedAI
 {
+    static constexpr uint32 NPC_PANICKED_PARTYGOER_PIRATES = 35202;
+
     npc_kezan_panicked_partygoer(Creature* creature) : ScriptedAI(creature) { }
 
     static constexpr float PanicRadius = 8.0f;
 
     void JustAppeared() override
     {
-        me->SetEmoteState(EMOTE_STATE_COWER);
+        if (me->GetEntry() == NPC_PANICKED_PARTYGOER_PIRATES)
+            me->SetEmoteState(EMOTE_STATE_COWER);
         me->SetWalk(false);
         _scheduler.Schedule(500ms, 1500ms, [this](TaskContext context)
         {
@@ -662,6 +999,71 @@ class spell_kezan_fireworks : public SpellScript
 };
 
 /*######
+## The Uninvited Guest (14116): the first fiery boulder of A Bazillion Macaroons?!
+######*/
+
+enum BazillionMacaroons
+{
+    SPELL_SUMMON_FIERY_BOULDER_CASTER   = 70473,
+    SPELL_FIERY_BOULDER_FIRST           = 70472
+};
+
+// As on a retail sniff (12.1.7.71586): as 14116 is rewarded the player summons the Fiery Boulder Caster (37748, SmartAI)
+// above the KTC Headquarters, which drops the first boulder on the roof and is gone 5.6 s later. Both spells target a
+// nearby entry that no data names and no creature stands at either spot, so they are given the sniffed positions.
+Position const FieryBoulderCasterPos = { -8431.653f, 1350.7379f, 129.11885f };
+Position const FieryBoulderImpactPos = { -8423.976f, 1358.7188f, 117.70623f };
+
+void DesummonHomies(Player* player);
+
+// 14109 - The New You: the homies leave as it is handed in (retail sniff: destroyed right after the reward)
+class quest_kezan_the_new_you : public QuestScript
+{
+public:
+    quest_kezan_the_new_you() : QuestScript("quest_kezan_the_new_you") { }
+
+    void OnQuestStatusChange(Player* player, Quest const* /*quest*/, QuestStatus /*oldStatus*/, QuestStatus newStatus) override
+    {
+        if (newStatus == QUEST_STATUS_REWARDED)
+            DesummonHomies(player);
+    }
+};
+
+// 14116 - The Uninvited Guest
+static constexpr uint32 NPC_UNINVITED_GUEST_GALLYWIX = 35222;
+
+class quest_kezan_the_uninvited_guest : public QuestScript
+{
+public:
+    quest_kezan_the_uninvited_guest() : QuestScript("quest_kezan_the_uninvited_guest") { }
+
+    void OnQuestStatusChange(Player* player, Quest const* /*quest*/, QuestStatus /*oldStatus*/, QuestStatus newStatus) override
+    {
+        if (newStatus != QUEST_STATUS_REWARDED)
+            return;
+
+        // Retail: Gallywix laughs at the hand-in, then the first fiery boulder falls
+        if (Creature* gallywix = player->FindNearestCreature(NPC_UNINVITED_GUEST_GALLYWIX, 30.0f))
+            gallywix->HandleEmoteCommand(EMOTE_ONESHOT_LAUGH);
+        player->CastSpell(player, SPELL_SUMMON_FIERY_BOULDER_CASTER, true);
+    }
+};
+
+// 70473 - A Bazillion Macaroons?!: Summon Fiery Boulder Caster, 70472 - A Bazillion Macaroons?!: Fiery Boulder
+class spell_kezan_first_fiery_boulder : public SpellScript
+{
+    void SetDest(SpellDestination& dest)
+    {
+        dest.Relocate(GetSpellInfo()->Id == SPELL_SUMMON_FIERY_BOULDER_CASTER ? FieryBoulderCasterPos : FieryBoulderImpactPos);
+    }
+
+    void Register() override
+    {
+        OnDestinationTargetSelect += SpellDestinationTargetSelectFn(spell_kezan_first_fiery_boulder::SetDest, EFFECT_0, TARGET_DEST_NEARBY_ENTRY);
+    }
+};
+
+/*######
 ## The Great Bank Heist (14122)
 ######*/
 
@@ -679,6 +1081,11 @@ enum GreatBankHeist
     SPELL_POWER_INCORRECT           = 67494,
     SPELL_TIMER                     = 67502,
     SPELL_VAULT_CRACKED             = 67492,
+    SPELL_BUNNY_DRILL_AURA          = 67495,
+    SPELL_BUNNY_EXPLOSIVES_AURA     = 67496,
+    SPELL_BUNNY_LISTEN_AURA         = 67497,
+    SPELL_BUNNY_LOCKPICK_AURA       = 67498,
+    SPELL_BUNNY_G_RAY_AURA          = 67499,
 
     TALK_VAULT_CLEAR                = 0,
     TALK_VAULT_INTRO_1              = 1,
@@ -696,19 +1103,21 @@ enum GreatBankHeist
     TALK_VAULT_SUCCESS              = 13
 };
 
+// Aura: the vault shows the wanted tool as an aura on itself (the vehicle frame) next to the text
 struct VaultStep
 {
     uint32 Spell;
+    uint32 Aura;
     uint8 Talk;
 };
 
 std::array<VaultStep, 5> const VaultSteps =
 { {
-    { SPELL_BLASTCRACKERS,      TALK_VAULT_USE_BLASTCRACKERS },
-    { SPELL_KAJAMITE_DRILL,     TALK_VAULT_USE_DRILL         },
-    { SPELL_EAR_O_SCOPE,        TALK_VAULT_USE_EAR_O_SCOPE   },
-    { SPELL_INFINIFOLD_LOCKPICK, TALK_VAULT_USE_LOCKPICK     },
-    { SPELL_AMAZING_G_RAY,      TALK_VAULT_USE_G_RAY         }
+    { SPELL_BLASTCRACKERS,       SPELL_BUNNY_EXPLOSIVES_AURA, TALK_VAULT_USE_BLASTCRACKERS },
+    { SPELL_KAJAMITE_DRILL,      SPELL_BUNNY_DRILL_AURA,      TALK_VAULT_USE_DRILL         },
+    { SPELL_EAR_O_SCOPE,         SPELL_BUNNY_LISTEN_AURA,     TALK_VAULT_USE_EAR_O_SCOPE   },
+    { SPELL_INFINIFOLD_LOCKPICK, SPELL_BUNNY_LOCKPICK_AURA,   TALK_VAULT_USE_LOCKPICK      },
+    { SPELL_AMAZING_G_RAY,       SPELL_BUNNY_G_RAY_AURA,      TALK_VAULT_USE_G_RAY         }
 } };
 
 // 67555 - The Great Bank Heist: Vault Interact
@@ -753,16 +1162,20 @@ struct npc_kezan_first_bank_vault : public ScriptedAI
             return;
 
         _playerGuid = player->GetGUID();
+        // The power bar counts the right answers (+10 each, 67493). The template's UNIT_FLAG2_REGENERATE_POWER refilled it on its
+        // own, so one right answer found it full and cracked the vault.
+        me->RemoveUnitFlag2(UNIT_FLAG2_REGENERATE_POWER);
         me->SetMaxPower(POWER_MANA, 100);
         me->SetPower(POWER_MANA, 0);
         me->SetControlled(true, UNIT_STATE_ROOT);
 
+        // Timings as on a retail sniff (12.1.7.71586)
         _scheduler
             .Schedule(1s, [this](TaskContext /*context*/) { VaultTalk(TALK_VAULT_INTRO_1); })
-            .Schedule(6s, [this](TaskContext /*context*/) { VaultTalk(TALK_VAULT_INTRO_2); })
-            .Schedule(13s, [this](TaskContext /*context*/) { VaultTalk(TALK_VAULT_INTRO_3); })
-            .Schedule(20s, [this](TaskContext /*context*/) { VaultTalk(TALK_VAULT_INTRO_4); })
-            .Schedule(23s, [this](TaskContext /*context*/) { NextStep(); });
+            .Schedule(7s, [this](TaskContext /*context*/) { VaultTalk(TALK_VAULT_INTRO_2); })
+            .Schedule(16s, [this](TaskContext /*context*/) { VaultTalk(TALK_VAULT_INTRO_3); })
+            .Schedule(24s, [this](TaskContext /*context*/) { VaultTalk(TALK_VAULT_INTRO_4); })
+            .Schedule(26s, [this](TaskContext /*context*/) { NextStep(); });
     }
 
     void NextStep()
@@ -775,12 +1188,14 @@ struct npc_kezan_first_bank_vault : public ScriptedAI
                 return;
 
             _step = urand(0, VaultSteps.size() - 1);
+            DoCastSelf(VaultSteps[_step].Aura, true);
             VaultTalk(VaultSteps[_step].Talk);
             CastAt(me, player, SPELL_TIMER);
             _waitingForTool = true;
 
             _scheduler.Schedule(5s, [this](TaskContext /*context*/)
             {
+                me->RemoveAurasDueToSpell(VaultSteps[_step].Aura);
                 VaultTalk(TALK_VAULT_TIMED_OUT);
                 NextStep();
             });
@@ -801,6 +1216,7 @@ struct npc_kezan_first_bank_vault : public ScriptedAI
 
         _scheduler.CancelAll();
         _waitingForTool = false;
+        me->RemoveAurasDueToSpell(VaultSteps[_step].Aura);
         if (Player* player = caster->ToPlayer())
             DoWithPair(me, player, [](WorldObject* /*self*/, WorldObject* target)
             {
@@ -865,24 +1281,80 @@ private:
 
 enum WaltzRightIn
 {
-    NPC_MOOK_DISGUISE = 48925
+    NPC_MOOK_DISGUISE                   = 48925,
+    SPELL_HOBART_CAP_OF_MOOK_FOOLERY    = 67435
 };
 
 // 67435 - Hobart's Ingenious Cap of Mook Foolery: the mook disguise rides the player, who gets its vehicle id
 class spell_kezan_hobart_cap_of_mook_foolery : public AuraScript
 {
-    void AfterApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    void SpawnDisguise(Unit* target, uint32 vehicleId)
     {
-        Unit* target = GetTarget();
+        if (!target->IsInWorld() || !target->IsAlive())
+            return;
+
+        if (Creature* disguise = ObjectAccessor::GetCreature(*target, _disguiseGUID))
+        {
+            // Seated, still boarding (the ride aura is on the player from the moment it asks for the seat), or waiting to board
+            if (disguise->GetVehicleBase() == target || target->HasAura(VEHICLE_SPELL_RIDE_HARDCODED, disguise->GetGUID())
+                || GameTime::GetGameTimeMS() - _summonedAtMs < 3000)
+                return;
+            DoWithPair(target, disguise, [](WorldObject* /*owner*/, WorldObject* summon) { summon->ToCreature()->DespawnOrUnsummon(); });
+        }
+        _disguiseGUID.Clear();
+
+        // A saved cap is re-applied at login before the player is in the world: the vehicle kit was skipped then
+        if (!target->GetVehicleKit() && !target->CreateVehicleKit(vehicleId, 0))
+            return;
+
         if (Creature* disguise = target->SummonCreature(NPC_MOOK_DISGUISE, target->GetPosition(), TEMPSUMMON_MANUAL_DESPAWN))
-            disguise->EnterVehicle(target);
+        {
+            _disguiseGUID = disguise->GetGUID();
+            _summonedAtMs = GameTime::GetGameTimeMS();
+            // Boarding in the same update as the summon and the player's new vehicle id sometimes reached the client in an order it
+            // dropped (the mook then stood where it was made). Board a moment later. (Hiding it until seated broke boarding.)
+            // Seat 0: the seat of vehicle 1362 is not one a passenger may pick on its own, so "any seat" finds none.
+            ObjectGuid targetGUID = target->GetGUID();
+            disguise->m_Events.AddEventAtOffset([disguise, targetGUID]()
+            {
+                Unit* owner = ObjectAccessor::GetUnit(*disguise, targetGUID);
+                if (owner && owner->IsInWorld() && owner->GetVehicleKit() && !disguise->GetVehicleBase())
+                    disguise->EnterVehicle(owner, 0);
+            }, 250ms);
+        }
+    }
+
+    void AfterApply(AuraEffect const* aurEff, AuraEffectHandleModes /*mode*/)
+    {
+        SpawnDisguise(GetTarget(), aurEff->GetMiscValue());
+    }
+
+public:
+    // Called from outside the aura's hooks, so GetTarget()/GetEffect() are not usable here: the caller passes both
+    void Remount(Unit* target, uint32 vehicleId)
+    {
+        _summonedAtMs = 0;
+        SpawnDisguise(target, vehicleId);
+    }
+
+private:
+
+    // Every 5 s tick: put the mook back if it is missing (after login, or if it was lost)
+    void OnTick(AuraEffect const* /*aurEff*/)
+    {
+        if (AuraEffect const* vehicleEffect = GetEffect(EFFECT_1))
+            SpawnDisguise(GetTarget(), vehicleEffect->GetMiscValue());
     }
 
     void AfterRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
     {
         Unit* target = GetTarget();
-        if (Creature* disguise = FindSummonOf(target, NPC_MOOK_DISGUISE, target->GetGUID(), 10.0f))
+        Creature* disguise = ObjectAccessor::GetCreature(*target, _disguiseGUID);
+        if (!disguise)
+            disguise = FindSummonOf(target, NPC_MOOK_DISGUISE, target->GetGUID(), 100.0f);
+        if (disguise)
             DoWithPair(target, disguise, [](WorldObject* /*owner*/, WorldObject* summon) { summon->ToCreature()->DespawnOrUnsummon(); });
+        _disguiseGUID.Clear();
     }
 
     void Register() override
@@ -891,8 +1363,20 @@ class spell_kezan_hobart_cap_of_mook_foolery : public AuraScript
             AURA_EFFECT_HANDLE_REAL);
         AfterEffectRemove += AuraEffectRemoveFn(spell_kezan_hobart_cap_of_mook_foolery::AfterRemove, EFFECT_1, SPELL_AURA_SET_VEHICLE_ID,
             AURA_EFFECT_HANDLE_REAL);
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_kezan_hobart_cap_of_mook_foolery::OnTick, EFFECT_2, SPELL_AURA_PERIODIC_TRIGGER_SPELL);
     }
+
+    ObjectGuid _disguiseGUID;
+    uint32 _summonedAtMs = 0;
 };
+
+void RemountMookDisguise(Player* player)
+{
+    if (Aura* cap = player->GetAura(SPELL_HOBART_CAP_OF_MOOK_FOOLERY))
+        if (AuraEffect const* vehicleEffect = cap->GetEffect(EFFECT_1))
+            if (spell_kezan_hobart_cap_of_mook_foolery* script = cap->GetScript<spell_kezan_hobart_cap_of_mook_foolery>())
+                script->Remount(player, vehicleEffect->GetMiscValue());
+}
 
 /*######
 ## Liberate the Kaja'mite (14124)
@@ -1012,8 +1496,8 @@ struct npc_kezan_citizen : public ScriptedAI
         if (spellInfo->Id != SPELL_HOT_ROD_KNOCKBACK || !caster->IsUnit())
             return;
 
-        // Only 35063 has lines
-        if (me->GetEntry() == NPC_KEZAN_CITIZEN_WANDERER && roll_chance_i(50))
+        // Both citizens (35063, 35075) shout these lines on a retail sniff (12.1.7.71586)
+        if (roll_chance_i(50))
             Talk(urand(0, 7), caster->ToUnit()->GetCharmerOrOwnerPlayerOrPlayerItself());
 
         _hitScheduler.CancelAll();
@@ -1032,8 +1516,6 @@ struct npc_kezan_citizen : public ScriptedAI
     }
 
 private:
-    static constexpr uint32 NPC_KEZAN_CITIZEN_WANDERER = 35063;
-
     TaskScheduler _scheduler;
     TaskScheduler _hitScheduler;
     bool _inStands = false;
@@ -1046,16 +1528,39 @@ private:
 enum FourFourSeven
 {
     NPC_GASBOT                  = 37598,
+    NPC_OVERLOADED_GENERATOR    = 37561,
+    NPC_STOVE_LEAK              = 37590,
+    NPC_SMOLDERING_BED          = 37594,
+
+    SPELL_OVERLOADED_GENERATOR_MASTER   = 70223,
+    SPELL_SUMMON_OVERLOADED_GENERATOR   = 70198,
+    SPELL_DESPAWN_OVERLOADED_GENERATOR  = 70220,
+    SPELL_STOVE_LEAK_MASTER             = 70239,
+    SPELL_SUMMON_STOVE_LEAK             = 70241,
+    SPELL_DESPAWN_STOVE_LEAK            = 70240,
+    SPELL_SMOLDERING_BED_MASTER         = 70247,
+    SPELL_SUMMON_SMOLDERING_BED         = 70249,
+    SPELL_DESPAWN_SMOLDERING_BED        = 70248,
 
     SPELL_GASBOT_GAS_STREAM     = 70256,
     SPELL_GASBOT_EXPLOSION      = 70259,
-    SPELL_GASBOT_EXPLOSION_FIRE = 70262,
+    SPELL_GASBOT_SCRIPTCAST     = 70260,
+    NPC_CLAIMS_ADJUSTER         = 37602,
+    TALK_CLAIMS_ADJUSTER_BOOM   = 0,
     SPELL_GASBOT_MASTER         = 70254,
 
     POINT_GASBOT_HEADQUARTERS   = 1
 };
 
-Position const GasbotTargetPos = { -8423.85f, 1365.88f, 104.7f };
+// Where retail creates the gasbot and the route it walks into the KTC Headquarters (12.1.7.71586, about 15 s at walk speed)
+Position const GasbotStartPos = { -8424.346f, 1328.0365f, 102.042694f, 1.5708f };
+std::array<Position, 4> const GasbotRoute =
+{ {
+    { -8424.217f, 1341.3385f, 102.41634f },
+    { -8424.147f, 1346.4358f, 104.529816f },
+    { -8424.134f, 1354.3507f, 104.653f },
+    { -8423.947f, 1364.1791f, 104.669014f }
+} };
 
 // 70253 - 447: AICast Gasbot Master (cast by the Gasbot Control Panel)
 class spell_kezan_summon_gasbot : public SpellScript
@@ -1064,13 +1569,80 @@ class spell_kezan_summon_gasbot : public SpellScript
     {
         // 447: Summon Gasbot (70252) targets a nearby entry no data confirms, so the gasbot is summoned directly
         Unit* caster = GetCaster();
-        caster->SummonCreature(NPC_GASBOT, caster->GetPosition(), TEMPSUMMON_TIMED_DESPAWN, 60s);
+        caster->SummonCreature(NPC_GASBOT, GasbotStartPos, TEMPSUMMON_TIMED_DESPAWN, 60s);
         caster->CastSpell(caster, SPELL_GASBOT_MASTER, true);
     }
 
     void Register() override
     {
         OnEffectHitTarget += SpellEffectFn(spell_kezan_summon_gasbot::HandleScript, EFFECT_0, SPELL_EFFECT_SCRIPT_EFFECT);
+    }
+};
+
+// 70223 - 447: Overloaded Generator Master, 70239 - 447: Stove Leak Master, 70247 - 447: Smoldering Bed Master
+// Forced on the player by the Defective Generator, Leaky Stove and Flammable Bed: the player despawns the fire they set before
+// and summons it again, as on a retail sniff (12.1.7.71586)
+class spell_kezan_447_master : public AuraScript
+{
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_SUMMON_OVERLOADED_GENERATOR, SPELL_DESPAWN_OVERLOADED_GENERATOR, SPELL_SUMMON_STOVE_LEAK,
+            SPELL_DESPAWN_STOVE_LEAK, SPELL_SUMMON_SMOLDERING_BED, SPELL_DESPAWN_SMOLDERING_BED });
+    }
+
+    void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        Unit* target = GetTarget();
+        switch (GetId())
+        {
+            case SPELL_OVERLOADED_GENERATOR_MASTER:
+                target->CastSpell(target, SPELL_DESPAWN_OVERLOADED_GENERATOR, true);
+                target->CastSpell(target, SPELL_SUMMON_OVERLOADED_GENERATOR, true);
+                break;
+            case SPELL_STOVE_LEAK_MASTER:
+                target->CastSpell(target, SPELL_DESPAWN_STOVE_LEAK, true);
+                target->CastSpell(target, SPELL_SUMMON_STOVE_LEAK, true);
+                break;
+            case SPELL_SMOLDERING_BED_MASTER:
+                target->CastSpell(target, SPELL_DESPAWN_SMOLDERING_BED, true);
+                target->CastSpell(target, SPELL_SUMMON_SMOLDERING_BED, true);
+                break;
+            default:
+                break;
+        }
+    }
+
+    void Register() override
+    {
+        AfterEffectApply += AuraEffectApplyFn(spell_kezan_447_master::HandleApply, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+// 70220 - 447: Despawn Overloaded Generator, 70240 - 447: Despawn Stove Leak, 70248 - 447: Despawn Smoldering Bed
+class spell_kezan_447_despawn : public SpellScript
+{
+    void HandleScript(SpellEffIndex /*effIndex*/)
+    {
+        uint32 entry = 0;
+        switch (GetSpellInfo()->Id)
+        {
+            case SPELL_DESPAWN_OVERLOADED_GENERATOR: entry = NPC_OVERLOADED_GENERATOR; break;
+            case SPELL_DESPAWN_STOVE_LEAK:           entry = NPC_STOVE_LEAK; break;
+            case SPELL_DESPAWN_SMOLDERING_BED:       entry = NPC_SMOLDERING_BED; break;
+            default: return;
+        }
+
+        Creature* target = GetHitCreature();
+        if (!target || target->GetEntry() != entry || !target->IsSummon())
+            return;
+
+        if (target->ToTempSummon()->GetSummonerGUID() == GetCaster()->GetGUID())
+            target->DespawnOrUnsummon();
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_kezan_447_despawn::HandleScript, EFFECT_0, SPELL_EFFECT_SCRIPT_EFFECT);
     }
 };
 
@@ -1084,25 +1656,48 @@ struct npc_kezan_gasbot : public ScriptedAI
         _playerGuid = summoner->GetGUID();
         me->SetReactState(REACT_PASSIVE);
         DoCastSelf(SPELL_GASBOT_GAS_STREAM, true);
-        _scheduler.Schedule(500ms, [this](TaskContext /*context*/)
-        {
-            me->GetMotionMaster()->MovePoint(POINT_GASBOT_HEADQUARTERS, GasbotTargetPos);
-        });
+        me->SetWalk(true);
+        _scheduler.Schedule(800ms, [this](TaskContext /*context*/) { MoveToNode(0); });
+    }
+
+    // Straight lines through the doorway, node by node, as the retail spline points go
+    void MoveToNode(uint32 node)
+    {
+        me->GetMotionMaster()->MovePoint(POINT_GASBOT_HEADQUARTERS + node, GasbotRoute[node], false);
     }
 
     void MovementInform(uint32 type, uint32 id) override
     {
-        if (type != POINT_MOTION_TYPE || id != POINT_GASBOT_HEADQUARTERS || _done)
+        if (type != POINT_MOTION_TYPE || id < POINT_GASBOT_HEADQUARTERS || _done)
             return;
 
+        uint32 node = id - POINT_GASBOT_HEADQUARTERS;
+        if (node + 1 < GasbotRoute.size())
+        {
+            MoveToNode(node + 1);
+            return;
+        }
+
         _done = true;
+        // As on retail: the explosion (visual 30109), then 70260 "Gasbot Scriptcast to Character", the credit, and the Claims
+        // Adjuster's yell about 0.1 s later
         DoCastSelf(SPELL_GASBOT_EXPLOSION, true);
-        DoCastSelf(SPELL_GASBOT_EXPLOSION_FIRE, true);
+        DoCastSelf(SPELL_GASBOT_SCRIPTCAST, true);
         if (Player* player = ObjectAccessor::GetPlayer(*me, _playerGuid))
             DoWithPair(me, player, [](WorldObject* /*self*/, WorldObject* target)
             {
                 target->ToPlayer()->KilledMonsterCredit(NPC_GASBOT);
             });
+        _scheduler.Schedule(150ms, [this](TaskContext /*context*/)
+        {
+            Player* player = ObjectAccessor::GetPlayer(*me, _playerGuid);
+            Creature* adjuster = me->FindNearestCreature(NPC_CLAIMS_ADJUSTER, 80.0f);
+            if (player && adjuster && adjuster->IsAIEnabled())
+                DoWithPair(me, adjuster, [player](WorldObject* /*self*/, WorldObject* target)
+                {
+                    target->ToCreature()->AI()->Talk(TALK_CLAIMS_ADJUSTER_BOOM, player);
+                });
+        });
         me->DespawnOrUnsummon(3s);
     }
 
@@ -1146,7 +1741,8 @@ enum KezanFootball
     POINT_SHARK_WALK                    = 1
 };
 
-Position const FourthAndGoalStartPos = { -8250.910156f, 1484.290039f, 41.499901f, 3.124140f };
+// Where retail creates the field-goal shredder (12.1.7.71586): on the tee, facing the smokestacks
+Position const FourthAndGoalStartPos = { -8250.97f, 1484.26f, 41.421425f, 3.1549275f };
 
 // Necessary Roughness: Summon Steamwheedle Shark 000 to 007 and where each put its shark on a retail sniff (12.1.7.71586).
 // Their target (46, nearby entry) names a creature no data confirms, so the script summons the sharks itself.
@@ -1180,16 +1776,9 @@ public:
         switch (newStatus)
         {
             case QUEST_STATUS_INCOMPLETE:
-                player->ExitVehicle();
-                // The player's own event queue: the teleport lands before the field-goal shredder is summoned at the tee
-                player->m_Events.AddEventAtOffset([player]()
-                {
-                    player->NearTeleportTo(FourthAndGoalStartPos);
-                    player->m_Events.AddEventAtOffset([player]()
-                    {
-                        player->CastSpell(player, SPELL_SUMMON_BILGWATER_BUCCANEER_2, true);
-                    }, 1s);
-                }, 1s);
+                // As on a retail sniff (12.1.7.71586): accepted in the Necessary Roughness shredder, the player goes straight
+                // from it into the field-goal shredder created on the tee (spell_kezan_summon_fourth_and_goal_shredder)
+                player->CastSpell(player, SPELL_SUMMON_BILGWATER_BUCCANEER_2, true);
                 break;
             case QUEST_STATUS_COMPLETE:
                 player->CastSpell(player, SPELL_SUMMON_DEATHWING, true);
@@ -1200,8 +1789,58 @@ public:
     }
 };
 
-// 37213: boss whisper to the player as the field-goal shredder is boarded
-uint8 constexpr SAY_FOURTH_AND_GOAL_KICK = 0;
+// 70075 - Fourth and Goal: Summon Bilgewater Buccaneer
+// Its destination is the caster; retail creates the shredder on the tee whatever the player's seat, so it is put there
+class spell_kezan_summon_fourth_and_goal_shredder : public SpellScript
+{
+    void SetDest(SpellDestination& dest)
+    {
+        dest.Relocate(FourthAndGoalStartPos);
+    }
+
+    void Register() override
+    {
+        OnDestinationTargetSelect += SpellDestinationTargetSelectFn(spell_kezan_summon_fourth_and_goal_shredder::SetDest, EFFECT_0,
+            TARGET_DEST_CASTER);
+    }
+};
+
+// 37179, 37213: boss whisper to the player as the shredder is boarded (Necessary Roughness, Fourth and Goal)
+uint8 constexpr SAY_SHREDDER_BOARDED = 0;
+
+// As on a retail sniff (12.1.7.71586): the homies leave as the player boards a football shredder (they cast Mark Master as
+// Desummoned, 80929, a dummy) and are summoned again when Necessary Roughness is done and as Fourth and Goal starts. Ace
+// then rides on seat 1 of the Fourth and Goal shredder, and 2 s after Deathwing put the player out Izzy and Ace speak.
+int8 constexpr FOURTH_AND_GOAL_ACE_SEAT = 1;
+uint8 constexpr SAY_HOMIE_DEATHWING = 2;
+
+void DesummonHomies(Player* player)
+{
+    for (HomieData const& homie : Homies)
+        if (Creature* summon = FindSummonOf(player, homie.SummonEntry, player->GetGUID(), 100.0f))
+            DoWithPair(player, summon, [](WorldObject* /*self*/, WorldObject* target)
+            {
+                target->ToCreature()->DespawnOrUnsummon();
+            });
+}
+
+void ResummonHomies(Player* player)
+{
+    if (!HomiesRideAlong(player))
+        return;
+
+    for (HomieData const& homie : Homies)
+        player->CastSpell(player, homie.ResummonSpell, true);
+}
+
+void HomieTalk(Player* player, uint32 summonEntry, uint8 textId)
+{
+    if (Creature* summon = FindSummonOf(player, summonEntry, player->GetGUID(), 50.0f))
+        DoWithPair(player, summon, [textId](WorldObject* self, WorldObject* target)
+        {
+            target->ToCreature()->AI()->Talk(textId, self);
+        });
+}
 
 // Aura vision 1, as SPELL_AURA_DETECT_AMORE with misc value 1 sets it
 PlayerFieldByte2Flags constexpr FourthAndGoalAuraVision = PlayerFieldByte2Flags(1 << 0);
@@ -1219,19 +1858,40 @@ struct npc_kezan_bilgewater_buccaneer : public ScriptedAI
         // (SPELL_AURA_DETECT_AMORE): it makes the client draw the arrow above the Fourth And Goal Target (the visual of its
         // aura 70086). Cast here, 70065 left the camera off the seat and the kicks without credit (2026-12-21), so the
         // player boards as before and gets the aura vision of 70065 directly, until leaving the shredder.
+        Player* player = summoner->ToPlayer();
+        if (!player)
+            return;
+
+        Talk(SAY_SHREDDER_BOARDED, player);
+        DoWithPair(me, player, [](WorldObject* /*self*/, WorldObject* target)
+        {
+            DesummonHomies(target->ToPlayer());
+        });
+
         if (me->GetEntry() != NPC_BILGEWATER_BUCCANEER_2)
             return;
 
-        if (Player* player = summoner->ToPlayer())
-            Talk(SAY_FOURTH_AND_GOAL_KICK, player);
+        DoWithPair(me, player, [](WorldObject* self, WorldObject* target)
+        {
+            Player* player = target->ToPlayer();
+            player->EnterVehicle(self->ToUnit());
+            player->AddAuraVision(FourthAndGoalAuraVision);
+            ResummonHomies(player);
 
-        if (Player* player = summoner->ToPlayer())
-            DoWithPair(me, player, [](WorldObject* self, WorldObject* target)
+            ObjectGuid shredderGuid = self->GetGUID();
+            player->m_Events.AddEventAtOffset([player, shredderGuid]()
             {
-                Player* player = target->ToPlayer();
-                player->EnterVehicle(self->ToUnit());
-                player->AddAuraVision(FourthAndGoalAuraVision);
-            });
+                Unit* shredder = player->GetVehicleBase();
+                if (!shredder || shredder->GetGUID() != shredderGuid)
+                    return;
+
+                if (Creature* ace = FindSummonOf(player, NPC_ACE_SUMMON, player->GetGUID(), 50.0f))
+                    DoWithPair(shredder, ace, [](WorldObject* vehicle, WorldObject* homie)
+                    {
+                        homie->ToCreature()->EnterVehicle(vehicle->ToUnit(), FOURTH_AND_GOAL_ACE_SEAT);
+                    });
+            }, 1s);
+        });
     }
 
     void PassengerBoarded(Unit* passenger, int8 /*seatId*/, bool apply) override
@@ -1367,7 +2027,10 @@ struct npc_kezan_steamwheedle_shark : public ScriptedAI
                 Player* player = target->ToPlayer();
                 player->KilledMonsterCredit(NPC_STEAMWHEEDLE_SHARK, sharkGuid);
                 if (player->GetQuestStatus(QUEST_NECESSARY_ROUGHNESS) == QUEST_STATUS_COMPLETE)
+                {
                     player->CastSpell(player, SPELL_DESPAWN_SHARKS, true);
+                    ResummonHomies(player);
+                }
             });
         }
     }
@@ -1603,7 +2266,21 @@ private:
             player->CastSpell(player, SPELL_CHARACTER_EARTHQUAKE, true);
             if (Unit* shredder = player->GetVehicleBase())
                 if (shredder->GetEntry() == NPC_BILGEWATER_BUCCANEER_2)
+                {
+                    if (Vehicle* kit = shredder->GetVehicleKit())
+                        if (Unit* ace = kit->GetPassenger(FOURTH_AND_GOAL_ACE_SEAT))
+                            DoWithPair(shredder, ace, [](WorldObject* /*vehicle*/, WorldObject* homie)
+                            {
+                                homie->ToUnit()->ExitVehicle();
+                            });
                     player->ExitVehicle();
+                }
+
+            player->m_Events.AddEventAtOffset([player]()
+            {
+                HomieTalk(player, NPC_IZZY_SUMMON, SAY_HOMIE_DEATHWING);
+                HomieTalk(player, NPC_ACE_SUMMON, SAY_HOMIE_DEATHWING);
+            }, 2150ms);
         });
     }
 
@@ -1713,6 +2390,9 @@ enum LifeSavings
 
     SPELL_LIFE_SAVINGS_COMPLETE = 91847,
     SPELL_LIFE_SAVINGS_TELEPORT = 74100,
+    SPELL_LIFE_SAVINGS_HOT_ROD_RAM = 70329,
+    SPELL_HOT_ROD_SKID          = 70325,
+    NPC_ELM_BUNNY               = 24110,
 
     MOVIE_LIFE_SAVINGS          = 22,
 
@@ -1721,67 +2401,119 @@ enum LifeSavings
     TALK_SASSY_DOUBLE_CROSSED   = 2
 };
 
-// Hot Rod's road from the KTC Headquarters to the docks
-std::array<Position, 48> const EndHotRodPath =
+// Hot Rod's road from the KTC Headquarters to the docks, as on a retail sniff (12.1.7.71586): where the car was each time it
+// re-pathed (about once a second at 20 yd/s), then the one spline it drives from the bridge to the dock at 25 yd/s, then
+// the short step it takes as it skids
+uint32 constexpr END_HOT_ROD_BRIDGE_NODE = 21;
+std::array<Position, 51> const EndHotRodPath =
 { {
-    { -8424.31f, 1334.04f, 102.364f }, { -8395.26f, 1339.11f, 101.928f }, { -8377.55f, 1350.08f, 102.145f }, { -8363.19f, 1347.12f, 100.045f },
-    { -8344.14f, 1338.37f, 89.6854f }, { -8320.57f, 1321.89f, 87.9474f }, { -8307.73f, 1313.42f, 84.2066f }, { -8295.22f, 1307.14f, 76.8203f },
-    { -8274.81f, 1298.73f, 58.8299f }, { -8250.19f, 1293.47f, 44.3981f }, { -8213.84f, 1291.52f, 31.8984f }, { -8190.75f, 1292.87f, 28.6014f },
-    { -8164.21f, 1296.02f, 24.5870f }, { -8140.45f, 1297.16f, 21.0370f }, { -8133.45f, 1297.25f, 20.4148f }, { -8130.83f, 1312.85f, 19.2280f },
-    { -8125.35f, 1357.09f, 18.6857f }, { -8122.24f, 1383.68f, 23.6738f }, { -8119.39f, 1402.93f, 21.8595f }, { -8112.72f, 1436.86f, 11.3698f },
-    { -8108.13f, 1466.51f, 10.0960f }, { -8119.96f, 1482.16f, 10.4551f }, { -8105.09f, 1496.53f, 9.99180f }, { -8101.60f, 1537.49f, 9.30604f },
-    { -8100.56f, 1564.91f, 8.77478f }, { -8099.34f, 1605.21f, 8.71264f }, { -8099.08f, 1633.49f, 8.99040f }, { -8100.52f, 1667.15f, 11.9768f },
-    { -8105.33f, 1693.50f, 15.5051f }, { -8122.26f, 1707.98f, 25.4757f }, { -8134.12f, 1724.65f, 32.6605f }, { -8137.79f, 1743.64f, 35.0798f },
-    { -8128.81f, 1768.88f, 32.0084f }, { -8111.32f, 1785.55f, 28.8177f }, { -8100.22f, 1798.32f, 31.8748f }, { -8082.41f, 1822.76f, 40.0052f },
-    { -8067.03f, 1823.19f, 42.8797f }, { -8041.84f, 1822.83f, 41.9796f }, { -8019.45f, 1822.06f, 32.2842f }, { -7995.66f, 1821.51f, 22.5476f },
-    { -7977.23f, 1828.20f, 14.1152f }, { -7961.44f, 1833.92f, 10.3923f }, { -7947.59f, 1835.62f, 6.62476f }, { -7922.40f, 1835.76f, 5.69160f },
-    { -7901.27f, 1835.24f, 4.90805f }, { -7881.67f, 1834.74f, 4.18200f }, { -7875.67f, 1835.35f, 9.73849f }, { -7863.19f, 1837.04f, 15.3964f }
+    { -8396.06f, 1338.49f, 102.06f }, { -8382.98f, 1347.78f, 102.07f }, { -8368.05f, 1348.14f, 100.89f }, { -8347.83f, 1340.45f, 91.76f },
+    { -8328.63f, 1327.72f, 87.37f }, { -8316.21f, 1318.87f, 87.48f }, { -8297.37f, 1308.05f, 78.29f }, { -8286.53f, 1302.99f, 68.20f },
+    { -8268.33f, 1296.75f, 54.28f }, { -8240.51f, 1292.18f, 40.05f }, { -8225.65f, 1291.57f, 34.95f }, { -8202.14f, 1291.81f, 29.76f },
+    { -8180.63f, 1294.63f, 26.80f }, { -8156.42f, 1296.73f, 23.66f }, { -8141.87f, 1295.05f, 21.52f }, { -8125.40f, 1319.49f, 18.32f },
+    { -8120.09f, 1336.60f, 17.35f }, { -8121.74f, 1351.33f, 17.70f }, { -8121.17f, 1366.30f, 21.27f }, { -8121.26f, 1381.50f, 23.59f },
+    { -8114.97f, 1419.55f, 15.91f }, { -8108.86f, 1457.72f, 9.97f }, { -8121.10f, 1472.69f, 10.54f }, { -8122.35f, 1499.94f, 11.04f },
+    { -8104.85f, 1530.19f, 9.54f }, { -8095.60f, 1572.19f, 9.04f }, { -8095.10f, 1604.19f, 8.79f }, { -8094.35f, 1641.44f, 9.54f },
+    { -8101.60f, 1686.19f, 14.79f }, { -8112.35f, 1697.94f, 18.79f }, { -8124.35f, 1710.19f, 27.04f }, { -8133.85f, 1725.94f, 33.04f },
+    { -8137.10f, 1736.44f, 34.79f }, { -8137.85f, 1745.69f, 35.29f }, { -8134.10f, 1759.44f, 34.04f }, { -8126.35f, 1771.19f, 31.54f },
+    { -8113.10f, 1783.69f, 28.54f }, { -8101.35f, 1795.19f, 31.29f }, { -8085.35f, 1821.19f, 39.29f }, { -8070.60f, 1822.94f, 42.79f },
+    { -8055.60f, 1822.19f, 43.04f }, { -8040.60f, 1822.44f, 41.79f }, { -8024.60f, 1821.69f, 35.54f }, { -8000.85f, 1821.19f, 24.79f },
+    { -7976.60f, 1829.94f, 14.04f }, { -7956.85f, 1834.69f, 9.79f }, { -7934.60f, 1834.94f, 6.54f }, { -7902.35f, 1836.19f, 5.29f },
+    { -7885.85f, 1835.69f, 4.79f }, { -7849.34f, 1841.15f, 7.61f }, { -7850.13f, 1841.50f, 7.50f }
 } };
+uint32 constexpr END_HOT_ROD_SKID_NODE = 49;
+static_assert(END_HOT_ROD_SKID_NODE + 2 == 51, "skid node is the second-last node of EndHotRodPath");
 
-// 37676 - Hot Rod: Sassy drives the player to the docks, where Gallywix is waiting
-struct npc_kezan_end_hot_rod : public EscortAI
+// 37676 - Hot Rod: Sassy drives the player to the docks, where Gallywix is waiting. As on a retail sniff (12.1.7.71586): two legs,
+// each one smooth spline (20 yd/s to the bridge, 25 yd/s from there to the dock) with no stop between them. The player
+// carries the ram aura for the whole ride (citizens and villa mooks in the way get knocked aside). At the dock the car skids,
+// and 1.6 s later Sassy and the player are set down beside it.
+struct npc_kezan_end_hot_rod : public ScriptedAI
 {
-    npc_kezan_end_hot_rod(Creature* creature) : EscortAI(creature) { }
+    static constexpr uint32 POINT_BRIDGE = 1;
+    static constexpr uint32 POINT_DOCK = 2;
+
+    npc_kezan_end_hot_rod(Creature* creature) : ScriptedAI(creature) { }
 
     void EnterEvadeMode(EvadeReason /*why*/) override { }
     void OnCharmed(bool /*isNew*/) override { }
 
     void PassengerBoarded(Unit* passenger, int8 /*seatId*/, bool apply) override
     {
-        if (!apply || !passenger->IsPlayer() || _rideStarted)
+        if (!passenger->IsPlayer())
+            return;
+
+        if (!apply)
+        {
+            passenger->RemoveAurasDueToSpell(SPELL_LIFE_SAVINGS_HOT_ROD_RAM);
+            return;
+        }
+
+        if (_rideStarted)
             return;
 
         _rideStarted = true;
-        me->AddUnitState(UNIT_STATE_IGNORE_PATHFINDING);
-        me->SetSpeed(MOVE_RUN, 20.0f);
-        for (uint32 i = 0; i < EndHotRodPath.size(); ++i)
-            AddWaypoint(i, EndHotRodPath[i].GetPositionX(), EndHotRodPath[i].GetPositionY(), EndHotRodPath[i].GetPositionZ(), true);
-        SetDespawnAtEnd(false);
-        Start(false, passenger->GetGUID());
+        me->SetReactState(REACT_PASSIVE);
+        // Retail's moves for this car carry the Steering spline flag (the client turns the car's nose along the curve)
+        me->SetNpcFlag2(UNIT_NPC_FLAG_2_STEERING);
+        passenger->CastSpell(passenger, SPELL_LIFE_SAVINGS_HOT_ROD_RAM, true);
+        DriveLeg(POINT_BRIDGE, 0, END_HOT_ROD_BRIDGE_NODE, 20.0f);
     }
 
-    void WaypointReached(uint32 waypointId, uint32 /*pathId*/) override
+    void MovementInform(uint32 type, uint32 id) override
     {
-        switch (waypointId)
+        if (type != EFFECT_MOTION_TYPE)
+            return;
+
+        if (id == POINT_BRIDGE)
         {
-            case 3:
-                SassyTalk(TALK_SASSY_GO_AROUND);
-                break;
-            case 13:
-                SassyTalk(TALK_SASSY_OUT_OF_THE_WAY);
-                break;
-            case 46:
-                SassyTalk(TALK_SASSY_DOUBLE_CROSSED);
-                break;
-            case 47:
-                me->KillSelf();
-                break;
-            default:
-                break;
+            // Retail: both lines at the bridge, and the car drives straight on to the dock, faster
+            SassyTalk(TALK_SASSY_GO_AROUND);
+            SassyTalk(TALK_SASSY_OUT_OF_THE_WAY);
+            // Retail sends this leg as one parabolic spline (gravity 72.75, from 24775 of 26258 ms): the car leaps the gap to the dock
+            DriveLeg(POINT_DOCK, END_HOT_ROD_BRIDGE_NODE + 1, END_HOT_ROD_SKID_NODE, 25.0f, 72.75f, 24775.0f / 26258.0f);
+        }
+        else if (id == POINT_DOCK)
+        {
+            // The car skids at the bunny on the dock as Sassy sees Gallywix
+            if (Creature* bunny = me->FindNearestCreature(NPC_ELM_BUNNY, 50.0f))
+                CastAt(me, bunny, SPELL_HOT_ROD_SKID);
+            SassyTalk(TALK_SASSY_DOUBLE_CROSSED);
+            me->GetMotionMaster()->MovePoint(0, EndHotRodPath[END_HOT_ROD_SKID_NODE + 1], false);
+
+            _scheduler.Schedule(1600ms, [this](TaskContext /*task*/)
+            {
+                if (Vehicle* kit = me->GetVehicleKit())
+                    kit->RemoveAllPassengers();
+                // Our choice: retail data does not show what happens to the empty car
+                me->DespawnOrUnsummon(3s);
+            });
         }
     }
 
+    void UpdateAI(uint32 diff) override
+    {
+        _scheduler.Update(diff);
+    }
+
 private:
+    void DriveLeg(uint32 pointId, uint32 firstNode, uint32 lastNode, float speed, float jumpGravity = 0.0f, float jumpStart = 0.0f)
+    {
+        Movement::PointsArray points;
+        points.emplace_back(me->GetPositionX(), me->GetPositionY(), me->GetPositionZ());
+        for (uint32 i = firstNode; i <= lastNode; ++i)
+            points.emplace_back(EndHotRodPath[i].GetPositionX(), EndHotRodPath[i].GetPositionY(), EndHotRodPath[i].GetPositionZ());
+
+        me->GetMotionMaster()->LaunchMoveSpline([points = std::move(points), speed, jumpGravity, jumpStart](Movement::MoveSplineInit& init)
+        {
+            init.MovebyPath(points);
+            init.SetWalk(false);
+            init.SetVelocity(speed);
+            if (jumpGravity > 0.0f)
+                init.SetParabolicVerticalAcceleration(jumpGravity, jumpStart);
+        }, pointId, MOTION_PRIORITY_NORMAL, EFFECT_MOTION_TYPE);
+    }
+
     void SassyTalk(uint8 id)
     {
         Vehicle* kit = me->GetVehicleKit();
@@ -1804,10 +2536,46 @@ private:
         });
     }
 
+    TaskScheduler _scheduler;
     bool _rideStarted = false;
 };
 
 // Life Savings: Quest Complete (91847) plays the movie of the yacht's escape; the player wakes up on the Lost Isles
+// The Fiery Boulder bunnies (43359) of the burning party hang over the volcano, 150-600 yd from where the later Kezan quests
+// are done; on retail they rain boulders on the whole zone. Their grids would only load with a player within about 100 yd,
+// so load them as a player enters Kezan; the bunnies keep themselves active from then on (SmartAI SET_ACTIVE).
+class player_kezan_fire_rain : public PlayerScript
+{
+public:
+    player_kezan_fire_rain() : PlayerScript("player_kezan_fire_rain") { }
+
+    static constexpr uint32 MAP_KEZAN = 648;
+    static constexpr uint32 ZONE_KEZAN = 4737;
+
+    void OnUpdateZone(Player* player, uint32 newZone, uint32 /*newArea*/) override
+    {
+        if (newZone != ZONE_KEZAN || !player->IsInWorld() || player->GetMapId() != MAP_KEZAN)
+            return;
+
+        Map* map = player->GetMap();
+        // Loading a grid is a map-wide write: never from a partition worker
+        if (map->CurrentFanOutShardForThisMap())
+            return;
+
+        for (Position const& pos : FireRainGridAnchors)
+            if (!map->IsGridLoaded(pos.GetPositionX(), pos.GetPositionY()))
+                map->LoadGrid(pos.GetPositionX(), pos.GetPositionY());
+    }
+
+private:
+    // One point in each grid that holds fire rain bunnies
+    static inline std::array<Position, 2> const FireRainGridAnchors =
+    { {
+        { -8600.0f, 1400.0f, 0.0f },
+        { -8600.0f, 1620.0f, 0.0f }
+    } };
+};
+
 class player_kezan_life_savings : public PlayerScript
 {
 public:
@@ -1835,6 +2603,8 @@ void AddSC_kezan()
     // Life of the Party
     RegisterCreatureAI(npc_kezan_partygoer);
     RegisterCreatureAI(npc_kezan_panicked_partygoer);
+    RegisterCreatureAI(npc_kezan_pool_partygoer);
+    RegisterCreatureAI(npc_kezan_pirate_party_crasher);
     RegisterSpellScript(spell_kezan_life_of_the_party_serve);
     RegisterSpellScript(spell_kezan_fireworks);
 
@@ -1846,6 +2616,8 @@ void AddSC_kezan()
 
     // 447
     RegisterSpellScript(spell_kezan_summon_gasbot);
+    RegisterSpellScript(spell_kezan_447_master);
+    RegisterSpellScript(spell_kezan_447_despawn);
     RegisterCreatureAI(npc_kezan_gasbot);
 
     // Necessary Roughness, Fourth and Goal
@@ -1855,6 +2627,11 @@ void AddSC_kezan()
     RegisterCreatureAI(npc_kezan_fourth_and_goal_target);
     RegisterCreatureAI(npc_kezan_fourth_and_goal_deathwing);
     RegisterSpellScript(spell_kezan_summon_deathwing);
+    new quest_kezan_the_new_you();
+    new quest_kezan_the_uninvited_guest();
+    RegisterSpellScript(spell_kezan_first_fiery_boulder);
+    RegisterSpellScript(spell_kezan_kaja_cola);
+    RegisterSpellScript(spell_kezan_summon_fourth_and_goal_shredder);
     RegisterSpellScript(spell_kezan_despawn_sharks);
     RegisterSpellScript(spell_kezan_necessary_roughness_ride);
     RegisterSpellScript(spell_kezan_kick_footbomb_launch);
@@ -1863,4 +2640,5 @@ void AddSC_kezan()
     // Life Savings
     RegisterCreatureAI(npc_kezan_end_hot_rod);
     new player_kezan_life_savings();
+    new player_kezan_fire_rain();
 }

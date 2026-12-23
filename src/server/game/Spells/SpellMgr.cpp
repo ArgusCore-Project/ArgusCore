@@ -4585,6 +4585,28 @@ void SpellMgr::LoadSpellInfoCorrections()
     });
     // ENDOF ISLE OF CONQUEST SPELLS
 
+    // Honk Horn (Kezan Hot Rod)
+    ApplySpellFix({ 66298 }, [](SpellInfo* spellInfo)
+    {
+        // Effect 0 aims at a chosen passenger, but the vehicle bar casts it with no target and retail hits nothing
+        // with it (the horn is the spell's visual), so a missing target must not fail the cast.
+        ApplySpellEffectFix(spellInfo, EFFECT_0, [](SpellEffectInfo* spellEffectInfo)
+        {
+            spellEffectInfo->EffectAttributes |= SpellEffectAttributes::DontFailSpellOnTargetingFailure;
+        });
+    });
+
+    // Life Savings: Summon the Hot Rod (Kezan)
+    ApplySpellFix({ 70321 }, [](SpellInfo* spellInfo)
+    {
+        // Aims at a nearby creature no data names; retail always puts the car at the same spot by the KTC Headquarters
+        // (spell_target_position)
+        ApplySpellEffectFix(spellInfo, EFFECT_0, [](SpellEffectInfo* spellEffectInfo)
+        {
+            spellEffectInfo->TargetA = SpellImplicitTargetInfo(TARGET_DEST_DB);
+        });
+    });
+
     // Aura of Fear
     ApplySpellFix({ 40453 }, [](SpellInfo* spellInfo)
     {
