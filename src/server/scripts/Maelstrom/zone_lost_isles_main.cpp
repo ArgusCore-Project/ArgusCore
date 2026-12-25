@@ -20,8 +20,10 @@
 // phases 180-185 set up in the world database; the scripts below are only the pieces the engine cannot do from data.
 
 #include "ScriptMgr.h"
+#include "Containers.h"
 #include "CrossPartitionGuard.h"
 #include "MotionMaster.h"
+#include "MoveSplineInit.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "QuestDef.h"
@@ -29,9 +31,12 @@
 #include "SpellAuraEffects.h"
 #include "SpellInfo.h"
 #include "SpellScript.h"
+#include "TaskScheduler.h"
 #include "Vehicle.h"
 
+#include <array>
 #include <list>
+#include <vector>
 
 namespace
 {
@@ -81,10 +86,38 @@ enum ClusterCluck
 {
     QUEST_CLUSTER_CLUCK                 = 24671,
     NPC_WILD_CLUCKER                    = 38111,
-    NPC_CLUSTER_CLUCK_KILL_CREDIT       = 38117
+    NPC_CLUSTER_CLUCK_KILL_CREDIT       = 38117,
+    SPELL_REMOTE_CONTROL_FIREWORKS      = 71170,
+    SPELL_REMOTE_CONTROL_FIREWORKS_AURA = 74177,
+    POINT_CLUCKER_PEN                   = 1
 };
 
-// 71170 - Remote Control Fireworks: cast by the player on a Wild Clucker (spellclick, or the quest item)
+// Retail: a Wild Clucker with the fireworks on it flies one of these crazy loops at speed 16 and always lands in Hobart's pen
+std::array<std::vector<G3D::Vector3>, 5> const WildCluckerFlights =
+{ {
+    { { 912.377f, 2346.825f, 35.230f }, { 887.479f, 2334.231f, 29.341f }, { 905.549f, 2321.997f, 24.841f }, { 920.854f, 2330.102f, 36.980f },
+      { 913.505f, 2343.212f, 19.925f }, { 878.769f, 2339.443f, 16.480f }, { 891.981f, 2316.307f, 22.786f }, { 918.245f, 2320.299f, 29.675f },
+      { 930.017f, 2352.038f, 21.452f }, { 908.311f, 2374.226f, 10.980f }, { 893.932f, 2360.804f, 27.556f }, { 903.488f, 2323.132f, 22.056f },
+      { 942.161f, 2320.125f, 22.056f }, { 937.745f, 2333.927f, 14.917f }, { 904.273f, 2334.252f, 5.778f } },
+    { { 932.483f, 2348.561f, 31.815f }, { 951.203f, 2338.837f, 31.815f }, { 951.108f, 2322.901f, 31.815f }, { 912.517f, 2315.889f, 31.815f },
+      { 854.052f, 2341.748f, 31.815f }, { 853.330f, 2370.637f, 31.815f }, { 906.785f, 2370.408f, 31.815f }, { 930.575f, 2360.833f, 22.370f },
+      { 953.504f, 2334.222f, 22.370f }, { 928.476f, 2306.429f, 22.370f }, { 901.490f, 2310.816f, 22.370f }, { 868.403f, 2341.790f, 22.370f },
+      { 881.870f, 2369.720f, 22.370f }, { 917.976f, 2370.531f, 17.565f }, { 958.332f, 2344.517f, 15.259f }, { 942.948f, 2321.483f, 15.259f },
+      { 903.583f, 2334.736f, 5.870f } },
+    { { 917.023f, 2334.800f, 22.128f }, { 883.278f, 2330.825f, 22.128f }, { 889.571f, 2270.689f, 22.128f }, { 924.644f, 2256.200f, 22.128f },
+      { 971.526f, 2304.970f, 22.128f }, { 957.661f, 2380.715f, 19.073f }, { 890.141f, 2464.736f, 22.128f }, { 840.649f, 2421.391f, 22.128f },
+      { 878.241f, 2316.163f, 21.128f }, { 937.599f, 2293.726f, 21.128f }, { 948.632f, 2310.512f, 18.378f }, { 924.512f, 2331.540f, 12.100f },
+      { 903.882f, 2334.248f, 5.406f } },
+    { { 919.790f, 2329.122f, 24.562f }, { 914.035f, 2346.943f, 24.562f }, { 882.486f, 2349.188f, 24.562f }, { 903.326f, 2329.467f, 24.562f },
+      { 914.174f, 2340.146f, 20.423f }, { 899.642f, 2342.917f, 18.868f }, { 892.326f, 2324.422f, 18.868f }, { 904.977f, 2302.767f, 18.868f },
+      { 925.918f, 2311.030f, 18.868f }, { 917.385f, 2328.795f, 11.562f }, { 903.826f, 2334.477f, 5.118f } },
+    { { 911.936f, 2339.627f, 30.785f }, { 938.014f, 2331.889f, 30.785f }, { 928.062f, 2315.016f, 30.785f }, { 930.913f, 2362.617f, 30.785f },
+      { 913.135f, 2340.300f, 30.785f }, { 920.967f, 2313.236f, 30.785f }, { 936.934f, 2327.406f, 30.785f }, { 932.700f, 2327.210f, 30.785f },
+      { 904.120f, 2334.342f, 5.924f } }
+} };
+float constexpr WildCluckerFlightSpeed = 16.0f;
+
+// 71170 - Remote Control Fireworks: the quest item, used on a Wild Clucker. Retail: the credit comes at once
 class spell_lost_isles_remote_control_fireworks : public SpellScript
 {
     void HandleDummy(SpellEffIndex /*effIndex*/)
@@ -94,18 +127,88 @@ class spell_lost_isles_remote_control_fireworks : public SpellScript
         if (!player || !clucker || clucker->GetEntry() != NPC_WILD_CLUCKER || !clucker->IsAlive())
             return;
 
-        if (player->GetQuestStatus(QUEST_CLUSTER_CLUCK) != QUEST_STATUS_INCOMPLETE)
+        // Already has fireworks on it
+        if (clucker->HasAura(SPELL_REMOTE_CONTROL_FIREWORKS_AURA))
             return;
 
-        player->KilledMonsterCredit(NPC_CLUSTER_CLUCK_KILL_CREDIT);
-        // The bird is caught: it leaves and comes back with its spawn timer
-        DespawnFrom(player, clucker, 1s);
+        if (player->GetQuestStatus(QUEST_CLUSTER_CLUCK) == QUEST_STATUS_INCOMPLETE)
+            player->KilledMonsterCredit(NPC_CLUSTER_CLUCK_KILL_CREDIT);
     }
 
     void Register() override
     {
         OnEffectHitTarget += SpellEffectFn(spell_lost_isles_remote_control_fireworks::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
     }
+};
+
+// 38111 - Wild Clucker. Retail: with the fireworks on (74177) it stops, about 7 s later shoots off on a wild loop and lands in
+// Hobart's pen, where it is gone; it comes back with its spawn timer
+struct npc_lost_isles_wild_clucker : public ScriptedAI
+{
+    npc_lost_isles_wild_clucker(Creature* creature) : ScriptedAI(creature) { }
+
+    void Reset() override
+    {
+        _scheduler.CancelAll();
+        if (_launched)
+        {
+            _launched = false;
+            me->SetCanFly(false);
+            me->SetDisableGravity(false);
+            me->SetImmuneToAll(false);
+            me->InitializeReactState();
+        }
+    }
+
+    void SpellHit(WorldObject* /*caster*/, SpellInfo const* spellInfo) override
+    {
+        if (spellInfo->Id != SPELL_REMOTE_CONTROL_FIREWORKS || _launched || !me->IsAlive())
+            return;
+
+        _launched = true;
+        me->SetReactState(REACT_PASSIVE);
+        me->CombatStop(true);
+        me->SetImmuneToAll(true);   // our choice: it cannot be killed on its way to the pen
+        me->GetMotionMaster()->Clear();
+        me->StopMoving();
+        DoCastSelf(SPELL_REMOTE_CONTROL_FIREWORKS_AURA, true);
+
+        _scheduler.Schedule(7s, [this](TaskContext /*context*/)
+        {
+            std::vector<G3D::Vector3> const& flight = Trinity::Containers::SelectRandomContainerElement(WildCluckerFlights);
+            Movement::PointsArray points;
+            points.emplace_back(me->GetPositionX(), me->GetPositionY(), me->GetPositionZ());
+            points.insert(points.end(), flight.begin(), flight.end());
+            me->SetCanFly(true);
+            me->SetDisableGravity(true);
+            me->GetMotionMaster()->LaunchMoveSpline([points = std::move(points)](Movement::MoveSplineInit& init)
+            {
+                init.MovebyPath(points);
+                init.SetFly();
+                init.SetSmooth();
+                init.SetUncompressed();
+                init.SetVelocity(WildCluckerFlightSpeed);
+            }, POINT_CLUCKER_PEN, MOTION_PRIORITY_NORMAL, EFFECT_MOTION_TYPE);
+        });
+    }
+
+    void MovementInform(uint32 type, uint32 id) override
+    {
+        if (type == EFFECT_MOTION_TYPE && id == POINT_CLUCKER_PEN)
+            me->DespawnOrUnsummon(500ms);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _scheduler.Update(diff);
+
+        if (!_launched)
+            UpdateVictim();
+    }
+
+private:
+    TaskScheduler _scheduler;
+    bool _launched = false;
 };
 
 /*######
@@ -457,6 +560,7 @@ public:
 void AddSC_lost_isles_main()
 {
     RegisterSpellScript(spell_lost_isles_remote_control_fireworks);
+    RegisterCreatureAI(npc_lost_isles_wild_clucker);
     RegisterCreatureAI(npc_lost_isles_oomlot_warrior);
     RegisterSpellScript(spell_lost_isles_super_booster_rocket_boots);
     RegisterSpellScript(spell_lost_isles_rocket_boots_summon);
