@@ -20,7 +20,7 @@ DirWatcherGeneric::DirWatcherGeneric( DirWatcherGeneric* parent, WatcherGeneric*
 			FileInfoList::iterator it;
 
 			DiffIterator( FilesCreated ) {
-				handleAction( ( *it ).Filepath, Actions::Add );
+				handleAction( ( *it ).Filepath, Actions::Add, "", *it );
 			}
 		}
 	}
@@ -35,11 +35,11 @@ DirWatcherGeneric::~DirWatcherGeneric() {
 			FileInfoList::iterator it;
 
 			DiffIterator( FilesDeleted ) {
-				handleAction( ( *it ).Filepath, Actions::Delete );
+				handleAction( ( *it ).Filepath, Actions::Delete, "", *it );
 			}
 
 			DiffIterator( DirsDeleted ) {
-				handleAction( ( *it ).Filepath, Actions::Delete );
+				handleAction( ( *it ).Filepath, Actions::Delete, "", *it );
 			}
 		}
 	}
@@ -78,28 +78,31 @@ void DirWatcherGeneric::resetDirectory( std::string directory ) {
 	}
 
 	DirSnap.setDirectoryInfo( dir );
+
+	for ( auto& child : Directories ) {
+		child.second->resetDirectory( child.first );
+	}
 }
 
 void DirWatcherGeneric::handleAction( const std::string& filename, unsigned long action,
-									  std::string oldFilename ) {
-	Watch->Listener->handleFileAction( Watch->ID, DirSnap.DirectoryInfo.Filepath,
-									   FileSystem::fileNameFromPath( filename ), (Action)action,
-									   oldFilename );
+									  const std::string& oldFilename, const FileInfo& fileInfo ) {
+	Watch->handleAction( DirSnap.DirectoryInfo.Filepath, FileSystem::fileNameFromPath( filename ),
+						 (Action)action, oldFilename, fileInfo );
 }
 
-void DirWatcherGeneric::addChilds( bool reportNewFiles ) {
+void DirWatcherGeneric::addChildren( bool reportNewFiles ) {
 	if ( Recursive ) {
 		/// Create the subdirectories watchers
 		std::string dir;
 
-		for ( FileInfoMap::iterator it = DirSnap.Files.begin(); it != DirSnap.Files.end(); it++ ) {
-			if ( it->second.isDirectory() && it->second.isReadable() &&
-				 !FileSystem::isRemoteFS( it->second.Filepath ) ) {
+		for ( const auto& file : DirSnap.Files ) {
+			if ( file.isDirectory() && file.isReadable() &&
+				 !FileSystem::isRemoteFS( file.Filepath ) ) {
 				/// Check if the directory is a symbolic link
 				std::string curPath;
-				std::string link( FileSystem::getLinkRealPath( it->second.Filepath, curPath ) );
+				std::string link( FileSystem::getLinkRealPath( file.Filepath, curPath ) );
 
-				dir = it->first;
+				dir = FileSystem::fileNameFromPath( file.Filepath );
 
 				if ( "" != link ) {
 					/// Avoid adding symlinks directories if it's now enabled
@@ -123,25 +126,32 @@ void DirWatcherGeneric::addChilds( bool reportNewFiles ) {
 				}
 
 				if ( reportNewFiles ) {
-					handleAction( dir, Actions::Add );
+					handleAction( dir, Actions::Add, "", file );
 				}
 
 				Directories[dir] =
 					new DirWatcherGeneric( this, Watch, dir, Recursive, reportNewFiles );
 
-				Directories[dir]->addChilds( reportNewFiles );
+				Directories[dir]->addChildren( reportNewFiles );
 			}
 		}
 	}
 }
 
 void DirWatcherGeneric::watch( bool reportOwnChange ) {
-	DirectorySnapshotDiff Diff = DirSnap.scan();
+	const bool parentResolvesDirectory = NULL != Parent || NULL != Watch->SharedActionOwner;
+	DirectorySnapshotDiff Diff = DirSnap.scan( parentResolvesDirectory );
+	// A parent may not have processed its rename yet, even when a fallback's root scan
+	// succeeded before the move. Keep every missing subtree until its generic or native
+	// parent relocates it or reports its removal, rather than emptying its old snapshots.
+	// The scan reports its path checks, so no extra lookup is needed here.
+	if ( parentResolvesDirectory && Diff.DirMissing )
+		return;
 
 	if ( reportOwnChange && Diff.DirChanged && NULL != Parent ) {
-		Watch->Listener->handleFileAction(
-			Watch->ID, FileSystem::pathRemoveFileName( DirSnap.DirectoryInfo.Filepath ),
-			FileSystem::fileNameFromPath( DirSnap.DirectoryInfo.Filepath ), Actions::Modified );
+		Watch->handleAction( FileSystem::pathRemoveFileName( DirSnap.DirectoryInfo.Filepath ),
+							 FileSystem::fileNameFromPath( DirSnap.DirectoryInfo.Filepath ),
+							 Actions::Modified, "", DirSnap.DirectoryInfo );
 	}
 
 	if ( Diff.changed() ) {
@@ -150,38 +160,40 @@ void DirWatcherGeneric::watch( bool reportOwnChange ) {
 
 		/// Files
 		DiffIterator( FilesCreated ) {
-			handleAction( ( *it ).Filepath, Actions::Add );
+			handleAction( ( *it ).Filepath, Actions::Add, "", *it );
 		}
 
 		DiffIterator( FilesModified ) {
-			handleAction( ( *it ).Filepath, Actions::Modified );
+			handleAction( ( *it ).Filepath, Actions::Modified, "", *it );
 		}
 
 		DiffIterator( FilesDeleted ) {
-			handleAction( ( *it ).Filepath, Actions::Delete );
+			handleAction( ( *it ).Filepath, Actions::Delete, "", *it );
 		}
 
 		DiffMovedIterator( FilesMoved ) {
-			handleAction( ( *mit ).second.Filepath, Actions::Moved, ( *mit ).first );
+			handleAction( ( *mit ).second.Filepath, Actions::Moved, ( *mit ).first,
+						  ( *mit ).second );
 		}
 
 		/// Directories
 		DiffIterator( DirsCreated ) {
-			createDirectory( ( *it ).Filepath );
+			createDirectory( *it );
 		}
 
 		DiffIterator( DirsModified ) {
-			handleAction( ( *it ).Filepath, Actions::Modified );
+			handleAction( ( *it ).Filepath, Actions::Modified, "", *it );
 		}
 
 		DiffIterator( DirsDeleted ) {
-			handleAction( ( *it ).Filepath, Actions::Delete );
+			handleAction( ( *it ).Filepath, Actions::Delete, "", *it );
 			removeDirectory( ( *it ).Filepath );
 		}
 
 		DiffMovedIterator( DirsMoved ) {
-			handleAction( ( *mit ).second.Filepath, Actions::Moved, ( *mit ).first );
 			moveDirectory( ( *mit ).first, ( *mit ).second.Filepath );
+			handleAction( ( *mit ).second.Filepath, Actions::Moved, ( *mit ).first,
+						  ( *mit ).second );
 		}
 	}
 
@@ -260,7 +272,8 @@ DirWatcherGeneric* DirWatcherGeneric::findDirWatcher( std::string dir ) {
 	return NULL;
 }
 
-DirWatcherGeneric* DirWatcherGeneric::createDirectory( std::string newdir ) {
+DirWatcherGeneric* DirWatcherGeneric::createDirectory( const FileInfo& arrival ) {
+	std::string newdir( arrival.Filepath );
 	FileSystem::dirRemoveSlashAtEnd( newdir );
 	newdir = FileSystem::fileNameFromPath( newdir );
 
@@ -275,7 +288,14 @@ DirWatcherGeneric* DirWatcherGeneric::createDirectory( std::string newdir ) {
 
 	FileInfo fi( dir );
 
-	if ( !fi.isDirectory() || !fi.isReadable() || FileSystem::isRemoteFS( dir ) ) {
+	if ( !fi.isDirectory() ) {
+		// The scan already saved this arrival. Even if it disappeared before discovery,
+		// report its Add: the next scan will report its Delete from that saved snapshot.
+		handleAction( newdir, Actions::Add, "", arrival );
+		return NULL;
+	}
+
+	if ( !fi.isReadable() || FileSystem::isRemoteFS( dir ) ) {
 		return NULL;
 	}
 
@@ -304,12 +324,17 @@ DirWatcherGeneric* DirWatcherGeneric::createDirectory( std::string newdir ) {
 	}
 
 	if ( !skip ) {
-		handleAction( newdir, Actions::Add );
+		handleAction( newdir, Actions::Add, "", fi );
+
+		// A non-recursive watch reports the directory as one of its entries, but does not
+		// watch inside it.
+		if ( !Recursive )
+			return NULL;
 
 		/// Creates the new directory watcher of the subfolder and check for new files
 		dw = new DirWatcherGeneric( this, Watch, dir, Recursive );
 
-		dw->addChilds();
+		dw->addChildren();
 
 		dw->watch();
 

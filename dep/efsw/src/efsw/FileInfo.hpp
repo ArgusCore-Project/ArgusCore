@@ -2,11 +2,14 @@
 #define EFSW_FILEINFO_HPP
 
 #include <efsw/base.hpp>
-#include <vector>
-#include <map>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace efsw {
+
+/// Device and inode of a file.
+typedef std::pair<Uint64, Uint64> FileIdentity;
 
 class FileInfo {
   public:
@@ -26,8 +29,6 @@ class FileInfo {
 
 	bool operator!=( const FileInfo& Other ) const;
 
-	FileInfo& operator=( const FileInfo& Other );
-
 	bool isDirectory() const;
 
 	bool isRegularFile() const;
@@ -35,6 +36,8 @@ class FileInfo {
 	bool isReadable() const;
 
 	bool sameInode( const FileInfo& Other ) const;
+
+	FileIdentity identity() const { return FileIdentity( Device, Inode ); }
 
 	bool isLink() const;
 
@@ -52,10 +55,11 @@ class FileInfo {
 	Uint32 OwnerId;
 	Uint32 GroupId;
 	Uint32 Permissions;
+	Uint64 Device;
 	Uint64 Inode;
+	Uint64 LinkCount;
 };
 
-typedef std::map<std::string, FileInfo> FileInfoMap;
 typedef std::vector<FileInfo> FileInfoList;
 typedef std::vector<std::pair<std::string, FileInfo>> MovedList;
 

@@ -2,105 +2,143 @@
 #include <efsw/FileSystem.hpp>
 #include <efsw/FileWatcherFSEvents.hpp>
 #include <efsw/WatcherFSEvents.hpp>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/stat.h>
 
 #if EFSW_PLATFORM == EFSW_PLATFORM_FSEVENTS
 
 namespace efsw {
 
-WatcherFSEvents::WatcherFSEvents() :
-	Watcher(), FWatcher( NULL ), FSStream( NULL ), WatcherGen( NULL ) {}
-
-WatcherFSEvents::WatcherFSEvents( WatchID id, std::string directory, FileWatchListener* listener,
-								  bool recursive, WatcherFSEvents* parent ) :
-	Watcher( id, directory, listener, recursive ),
-	FWatcher( NULL ),
-	FSStream( NULL ),
-	WatcherGen( NULL ) {}
+WatcherFSEvents::WatcherFSEvents() : Watcher(), FWatcher( NULL ), WatcherGen( NULL ) {}
 
 WatcherFSEvents::~WatcherFSEvents() {
-	if ( NULL != FSStream ) {
-		FSEventStreamStop( FSStream );
-		FSEventStreamInvalidate( FSStream );
-		FSEventStreamRelease( FSStream );
-	}
+	if ( NULL != DirectoryRef )
+		CFRelease( DirectoryRef );
 
 	efSAFE_DELETE( WatcherGen );
 }
 
-void WatcherFSEvents::init() {
-	CFStringRef CFDirectory =
-		CFStringCreateWithCString( NULL, Directory.c_str(), kCFStringEncodingUTF8 );
-	CFArrayRef CFDirectoryArray = CFArrayCreate( NULL, (const void**)&CFDirectory, 1, NULL );
+bool WatcherFSEvents::init() {
+	DirectoryRef =
+		CFStringCreateWithCString( kCFAllocatorDefault, Directory.c_str(), kCFStringEncodingUTF8 );
+	if ( NULL == DirectoryRef )
+		return false;
 
-	Uint32 streamFlags = kFSEventStreamCreateFlagNone;
-
-	if ( FileWatcherFSEvents::isGranular() ) {
-		streamFlags = efswFSEventStreamCreateFlagFileEvents | efswFSEventStreamCreateFlagNoDefer;
-	} else {
+	if ( !FileWatcherFSEvents::isGranular() ) {
+		// Legacy directory-level FSEvents uses polling, which ignores cross-directory moves.
 		WatcherGen = new WatcherGeneric( ID, Directory, Listener, FWatcher.load(), Recursive );
 	}
 
-	FSEventStreamContext ctx;
-	/* Initialize context */
-	ctx.version = 0;
-	ctx.info = this;
-	ctx.retain = NULL;
-	ctx.release = NULL;
-	ctx.copyDescription = NULL;
+	return true;
+}
 
-	dispatch_queue_t queue = dispatch_queue_create(NULL, NULL);
+bool WatcherFSEvents::handlesPath( const std::string& path ) const {
+	return path.size() > Directory.size() && 0 == path.compare( 0, Directory.size(), Directory );
+}
 
-	FSStream =
-		FSEventStreamCreate( kCFAllocatorDefault, &FileWatcherFSEvents::FSEventCallback, &ctx,
-							 CFDirectoryArray, kFSEventStreamEventIdSinceNow, 0., streamFlags );
-
-	FSEventStreamSetDispatchQueue(FSStream, queue);
-
-	FSEventStreamStart( FSStream );
-
-	CFRelease( CFDirectoryArray );
-	CFRelease( CFDirectory );
+bool WatcherFSEvents::reportsPath( const std::string& path ) const {
+	return handlesPath( path ) &&
+		   ( Recursive || path.find_last_of( FileSystem::getOSSlash() ) == Directory.size() - 1 );
 }
 
 void WatcherFSEvents::sendFileAction( WatchID watchid, const std::string& dir,
 									  const std::string& filename, Action action,
-									  std::string oldFilename ) {
+									  const std::string& oldFilename ) {
+	if ( Removed )
+		return;
 	Listener->handleFileAction( watchid, FileSystem::precomposeFileName( dir ),
-								FileSystem::precomposeFileName( filename ), action, FileSystem::precomposeFileName( oldFilename ) );
+								FileSystem::precomposeFileName( filename ), action,
+								FileSystem::precomposeFileName( oldFilename ) );
+}
+
+void WatcherFSEvents::sendMissedFileActions( WatchID watchid, const std::string& dir ) {
+	if ( Removed )
+		return;
+	Listener->handleMissedFileActions( watchid, FileSystem::precomposeFileName( dir ) );
 }
 
 void WatcherFSEvents::handleAddModDel( const Uint32& flags, const std::string& path,
-									   std::string& dirPath, std::string& filePath ) {
-	if ( flags & efswFSEventStreamEventFlagItemCreated ) {
-		if ( FileInfo::exists( path ) ) {
-			sendFileAction( ID, dirPath, filePath, Actions::Add );
-		}
+									   std::string& dirPath, std::string& filePath, Uint64 inode ) {
+	if ( ( flags & efswFSEventStreamEventFlagItemCreated ) && FileInfo::exists( path ) &&
+		 ( !SanitizeEvents || FilesAdded.find( inode ) != FilesAdded.end() ) ) {
+		sendFileAction( ID, dirPath, filePath, Actions::Add );
+
+		if ( SanitizeEvents )
+			FilesAdded.insert( inode );
 	}
 
-	if ( flags & efswFSEventsModified ) {
+	if ( flags & ModifiedFlags ) {
 		sendFileAction( ID, dirPath, filePath, Actions::Modified );
 	}
 
-	if ( flags & efswFSEventStreamEventFlagItemRemoved ) {
+	if ( ( flags & efswFSEventStreamEventFlagItemRemoved ) && !FileInfo::exists( path ) ) {
 		// Since i don't know the order, at least i try to keep the data consistent with the real
 		// state
-		if ( !FileInfo::exists( path ) ) {
-			sendFileAction( ID, dirPath, filePath, Actions::Delete );
-		}
+		sendFileAction( ID, dirPath, filePath, Actions::Delete );
+
+		if ( SanitizeEvents )
+			FilesAdded.erase( inode );
 	}
 }
 
+bool WatcherFSEvents::findPathByInode( Uint64 inode, const std::string& excludedPath,
+									   std::string& foundPath ) {
+	struct stat directoryStat;
+	if ( 0 != stat( Directory.c_str(), &directoryStat ) )
+		return false;
+
+	char fileReference[128];
+	int length = snprintf( fileReference, sizeof( fileReference ), "/.vol/%llu/%llu",
+						   static_cast<unsigned long long>( directoryStat.st_dev ),
+						   static_cast<unsigned long long>( inode ) );
+	if ( length < 0 || static_cast<size_t>( length ) >= sizeof( fileReference ) )
+		return false;
+
+	char resolvedPath[PATH_MAX];
+	if ( NULL == realpath( fileReference, resolvedPath ) || excludedPath == resolvedPath )
+		return false;
+
+	// File IDs are volume-scoped. Also ensure that a resolved ID belongs to this logical watch.
+	if ( 0 != strncmp( resolvedPath, Directory.c_str(), Directory.size() ) )
+		return false;
+
+	foundPath.assign( resolvedPath );
+	return true;
+}
+
 void WatcherFSEvents::handleActions( std::vector<FSEvent>& events ) {
-	size_t esize = events.size();
+	handleActions( events, events.size() );
+}
+
+void WatcherFSEvents::handleActions( std::vector<FSEvent>& events, size_t eventCount ) {
+	size_t esize = eventCount;
 
 	for ( size_t i = 0; i < esize; i++ ) {
 		FSEvent& event = events[i];
 
 		if ( event.Flags &
 			 ( kFSEventStreamEventFlagUserDropped | kFSEventStreamEventFlagKernelDropped |
-			   kFSEventStreamEventFlagEventIdsWrapped | kFSEventStreamEventFlagHistoryDone |
+			   kFSEventStreamEventFlagMustScanSubDirs ) ) {
+			efDEBUG( "Rescan/Drop event for watch: %s - flags: 0x%x\n", Directory.c_str(),
+					 event.Flags );
+			std::string dirPath = Directory;
+			FileSystem::dirRemoveSlashAtEnd( dirPath );
+			sendMissedFileActions( ID, dirPath );
+			continue;
+		}
+
+		if ( event.Flags &
+			 ( kFSEventStreamEventFlagEventIdsWrapped | kFSEventStreamEventFlagHistoryDone |
 			   kFSEventStreamEventFlagMount | kFSEventStreamEventFlagUnmount |
 			   kFSEventStreamEventFlagRootChanged ) ) {
+			continue;
+		}
+
+		// Ignore events for the watched directory itself or outside of it
+		if ( event.Path.length() < Directory.length() || event.Path.find( Directory ) != 0 ||
+			 event.Path == Directory ) {
 			continue;
 		}
 
@@ -115,6 +153,16 @@ void WatcherFSEvents::handleActions( std::vector<FSEvent>& events ) {
 			std::string dirPath( FileSystem::pathRemoveFileName( event.Path ) );
 			std::string filePath( FileSystem::fileNameFromPath( event.Path ) );
 
+			if ( !event.MovedFrom.empty() ) {
+				// The other half of this move was routed to the source registration and was
+				// suppressed there; see FileWatcherFSEvents::pairCrossWatchMoves.
+				sendFileAction( ID, dirPath, filePath, Actions::Moved,
+								FileSystem::canonicalSourcePath( event.MovedFrom ) );
+				if ( dirPath != Directory )
+					DirsChanged.insert( dirPath );
+				continue;
+			}
+
 			if ( event.Flags &
 				 ( efswFSEventStreamEventFlagItemCreated | efswFSEventStreamEventFlagItemRemoved |
 				   efswFSEventStreamEventFlagItemRenamed ) ) {
@@ -128,35 +176,78 @@ void WatcherFSEvents::handleActions( std::vector<FSEvent>& events ) {
 			// been added modified and erased, but i can't know if first was erased and then added
 			// and modified, or added, then modified and then erased. I don't know what they were
 			// thinking by doing this...
-			efDEBUG( "Event in: %s - flags: %ld\n", event.Path.c_str(), event.Flags );
+			efDEBUG( "Event in: %s - flags: 0x%x\n", event.Path.c_str(), event.Flags );
 
 			if ( event.Flags & efswFSEventStreamEventFlagItemRenamed ) {
 				if ( ( i + 1 < esize ) &&
 					 ( events[i + 1].Flags & efswFSEventStreamEventFlagItemRenamed ) &&
-					 ( events[i + 1].Id == event.Id + 1 ) ) {
+					 event.inode != 0 && ( events[i + 1].inode == event.inode ) ) {
 					FSEvent& nEvent = events[i + 1];
 					std::string newDir( FileSystem::pathRemoveFileName( nEvent.Path ) );
 					std::string newFilepath( FileSystem::fileNameFromPath( nEvent.Path ) );
 
 					if ( event.Path != nEvent.Path ) {
+						bool eventExists = FileInfo::exists( event.Path );
+						bool nextEventExists = FileInfo::exists( nEvent.Path );
 						if ( dirPath == newDir ) {
-							if ( !FileInfo::exists( event.Path ) ) {
+							if ( !FileInfo::exists( event.Path ) ||
+								 0 == strcasecmp( event.Path.c_str(), nEvent.Path.c_str() ) ) {
 								sendFileAction( ID, dirPath, newFilepath, Actions::Moved,
 												filePath );
 							} else {
 								sendFileAction( ID, dirPath, filePath, Actions::Moved,
 												newFilepath );
 							}
-						} else {
-							sendFileAction( ID, dirPath, filePath, Actions::Delete );
-							sendFileAction( ID, newDir, newFilepath, Actions::Add );
+						} else if ( ReportCrossDirectoryMoves && Recursive &&
+									eventExists != nextEventExists ) {
+							FSEvent& source = eventExists ? nEvent : event;
+							FSEvent& destination = eventExists ? event : nEvent;
+							std::string destinationDir(
+								FileSystem::pathRemoveFileName( destination.Path ) );
+							std::string destinationFile(
+								FileSystem::fileNameFromPath( destination.Path ) );
 
-							if ( nEvent.Flags & efswFSEventsModified ) {
-								sendFileAction( ID, newDir, newFilepath, Actions::Modified );
+							sendFileAction( ID, destinationDir, destinationFile, Actions::Moved,
+											source.Path );
+						} else {
+							FSEvent& source = eventExists && !nextEventExists ? nEvent : event;
+							FSEvent& destination = eventExists && !nextEventExists ? event : nEvent;
+							std::string sourceDir( FileSystem::pathRemoveFileName( source.Path ) );
+							std::string sourceFile( FileSystem::fileNameFromPath( source.Path ) );
+							std::string destinationDir(
+								FileSystem::pathRemoveFileName( destination.Path ) );
+							std::string destinationFile(
+								FileSystem::fileNameFromPath( destination.Path ) );
+
+							sendFileAction( ID, sourceDir, sourceFile, Actions::Delete );
+							sendFileAction( ID, destinationDir, destinationFile, Actions::Add );
+
+							if ( destination.Flags & ModifiedFlags ) {
+								sendFileAction( ID, destinationDir, destinationFile,
+												Actions::Modified );
 							}
 						}
+					} else if ( ReportCrossDirectoryMoves && Recursive &&
+								!FileInfo::exists( event.Path ) ) {
+						std::string destinationPath;
+						if ( findPathByInode( event.inode, event.Path, destinationPath ) ) {
+							std::string sourceDir( FileSystem::pathRemoveFileName( event.Path ) );
+							std::string destinationDir(
+								FileSystem::pathRemoveFileName( destinationPath ) );
+							std::string oldFilename =
+								sourceDir == destinationDir
+									? FileSystem::fileNameFromPath( event.Path )
+									: event.Path;
+							sendFileAction( ID, FileSystem::pathRemoveFileName( destinationPath ),
+											FileSystem::fileNameFromPath( destinationPath ),
+											Actions::Moved, oldFilename );
+						} else {
+							handleAddModDel( nEvent.Flags, nEvent.Path, dirPath, filePath,
+											 event.inode );
+						}
 					} else {
-						handleAddModDel( nEvent.Flags, nEvent.Path, dirPath, filePath );
+						handleAddModDel( nEvent.Flags, nEvent.Path, dirPath, filePath,
+										 event.inode );
 					}
 
 					if ( nEvent.Flags & ( efswFSEventStreamEventFlagItemCreated |
@@ -172,14 +263,14 @@ void WatcherFSEvents::handleActions( std::vector<FSEvent>& events ) {
 				} else if ( FileInfo::exists( event.Path ) ) {
 					sendFileAction( ID, dirPath, filePath, Actions::Add );
 
-					if ( event.Flags & efswFSEventsModified ) {
+					if ( event.Flags & ModifiedFlags ) {
 						sendFileAction( ID, dirPath, filePath, Actions::Modified );
 					}
 				} else {
 					sendFileAction( ID, dirPath, filePath, Actions::Delete );
 				}
 			} else {
-				handleAddModDel( event.Flags, event.Path, dirPath, filePath );
+				handleAddModDel( event.Flags, event.Path, dirPath, filePath, event.inode );
 			}
 		} else {
 			efDEBUG( "Directory: %s changed\n", event.Path.c_str() );
@@ -189,7 +280,7 @@ void WatcherFSEvents::handleActions( std::vector<FSEvent>& events ) {
 }
 
 void WatcherFSEvents::process() {
-	std::set<std::string>::iterator it = DirsChanged.begin();
+	std::unordered_set<std::string>::iterator it = DirsChanged.begin();
 
 	for ( ; it != DirsChanged.end(); it++ ) {
 		if ( !FileWatcherFSEvents::isGranular() ) {

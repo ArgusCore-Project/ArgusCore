@@ -2,20 +2,10 @@
 #define EFSW_LOCK_HPP
 
 #include <efsw/Mutex.hpp>
+#include <mutex>
 
 namespace efsw {
-
-/** Simple mutex class */
-class Lock {
-  public:
-	explicit Lock( Mutex& mutex ) : mMutex( mutex ) { mMutex.lock(); }
-
-	~Lock() { mMutex.unlock(); }
-
-  private:
-	Mutex& mMutex;
-};
-
+using Lock = std::unique_lock<Mutex>;
 } // namespace efsw
 
 #endif

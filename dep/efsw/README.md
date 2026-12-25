@@ -15,7 +15,7 @@ Entropia File System Watcher ![efsw](https://web.ensoft.dev/efsw/efsw-logo.svg)
 
 * Windows via [I/O Completion Ports](http://en.wikipedia.org/wiki/IOCP)
 
-* Mac OS X via [FSEvents](http://en.wikipedia.org/wiki/FSEvents) or [kqueue](http://en.wikipedia.org/wiki/Kqueue)
+* macOS via [FSEvents](http://en.wikipedia.org/wiki/FSEvents) or [kqueue](http://en.wikipedia.org/wiki/Kqueue)
 
 * FreeBSD/BSD via [kqueue](http://en.wikipedia.org/wiki/Kqueue)
 
@@ -38,7 +38,7 @@ class UpdateListener : public efsw::FileWatchListener {
   public:
     void handleFileAction( efsw::WatchID watchid, const std::string& dir,
                            const std::string& filename, efsw::Action action,
-                           std::string oldFilename ) override {
+                           const std::string& oldFilename ) override {
         switch ( action ) {
             case efsw::Actions::Add:
                 std::cout << "DIR (" << dir << ") FILE (" << filename << ") has event Added"
@@ -101,7 +101,7 @@ To generate project files you will need to [download and install](https://premak
 
 Then you can generate the project for your platform by just going to the project directory where the premake4.lua file is located and executing:
 
-`premake5 gmake2` to generate project Makefiles, then `cd make/*YOURPLATFORM*/`, and finally `make` or `make config=release_x86_64` ( it will generate the static lib, the shared lib and the test application ).
+`premake5 gmake` to generate project Makefiles, then `cd make/*YOURPLATFORM*/`, and finally `make` or `make config=release_x86_64` ( it will generate the static lib, the shared lib and the test application ).
 
 or
 
@@ -113,33 +113,107 @@ or
 
 There is also a cmake file that I don't officially support but it works just fine, provided by [Mohammed Nafees](https://github.com/mnafees) and improved by [Eugene Shalygin](https://github.com/zeule).
 
+The premake workspace also builds the unit tests (`efsw-unit_tests`).
+
+**Packages**
+------------
+
+Community has been kind and contributed the recipes for different popular packages systems: [Conan](https://conan.io/center/recipes/efsw), [vcpkg](https://vcpkg.io/en/package/efsw), [xmake-repo](https://github.com/xmake-io/xmake-repo/blob/dev/packages/e/efsw/xmake.lua). I don't personally maintain those packages so they could be not up to date, but they tend to be quite up to date.
+
 **Platform limitations and clarifications**
 -------------------------------------------
 
-Directory paths are expected to be encoded as UTF-8 strings in all platforms.
+### General
 
-handleFileAction returns UTF-8 strings in all platforms.
+* Directory paths are expected as UTF-8 strings on every platform, and `handleFileAction` reports
+  UTF-8 strings.
+* A file may be reported as `Modified` several times while it is copied, typically after each write
+  flush: file watchers cannot avoid it. To open a file after a modification event, wait a
+  reasonable time after the last event.
+* The Windows and macOS FSEvents backends cannot follow symlinks: they ignore `followSymlinks()`
+  and `allowOutOfScopeLinks()`.
+* The generic watcher, kqueue, and FSEvents before macOS 10.7, whose events only name the changed
+  directories, keep a cache of the watched directory trees to detect changes, which costs memory.
+* The generic watcher detects same-directory renames by filesystem identity: device and inode on
+  POSIX, volume serial number and file index on Windows. Without a stable, unambiguous identity,
+  it reports `Delete` and `Add` events instead.
 
-Windows and FSEvents Mac OS X implementation can't follow symlinks ( it will ignore followSymlinks() and allowOutOfScopeLinks() ).
+### Linux (inotify)
 
-Kqueue implementation is limited by the maximum number of file descriptors allowed per process by the OS. In the case of reaching the file descriptors limit ( in BSD around 18000 and in OS X around 10240 ), it will fallback to the generic file watcher.
+* Recursive watching uses one inotify watch per directory. `addWatch()` returns
+  `Errors::FileOverlapping` for a registration that overlaps an explicit one, when either of them
+  recursively covers the other's root. Applications that need several consumers of one subtree
+  should register it once and multiplex the events. Registrations can still come to overlap later,
+  for example when a directory holding a registration is moved into a recursively watched tree:
+  efsw then shares the native watch, delivers its events to every registration covering the
+  directory, and removing one of them keeps the others working.
 
-OS X will use only Kqueue if the OS X version is below 10.5. This implementation needs to be compiled separately from the OS X >= 10.5 implementation, since there's no way to compile FSEvents backend in OS X below 10.5.
+### Windows
 
-FSEvents for OS X Lion and beyond in some cases will generate more actions than in reality ocurred, since fine-grained implementation of FSEvents doesn't give the order of the actions retrieved. In some cases I need to guess/approximate the order of them.
+* The native backend needs Windows 10 version 1709 or newer and NTFS for the extended file
+  identifiers of `ReadDirectoryChangesExW`. Without them it falls back to `ReadDirectoryChangesW`:
+  watching works, but cross-directory moves are reported as `Delete` and `Add`. The generic watcher
+  does not need `ReadDirectoryChangesExW`, but ignores `ReportCrossDirectoryMoves`.
 
-Generic watcher relies on the inode information to detect file and directories renames/move. Since Windows has no concept of inodes as Unix platforms do, there is no current reliable way of determining file/directory movement on Windows without help from the Windows API ( this is replaced with Add/Delete events ).
+### macOS
 
-Linux versions below 2.6.13 are not supported, since inotify wasn't implemented yet. I'm not interested in supporting older kernels, since I don't see the point. If someone needs this, open an issue in the issue tracker and I may consider implementing a dnotify backend.
+* All the paths registered on one `FileWatcher` share one FSEvents stream, so each `FileWatcher`
+  takes one client from the system-wide FSEvents client pool, not one per `addWatch` call. Paths
+  added before `watch()` start together; adding or removing one afterwards starts the replacement
+  stream before stopping the previous one, leaving no gap.
+* FSEvents on macOS 10.7 and later may report more actions than occurred, since its fine-grained
+  events do not give their order: in some cases efsw guesses or approximates it.
+* Below macOS 10.5 only kqueue is available, and efsw has to be compiled separately for it, since
+  the FSEvents backend cannot be compiled there.
 
-OS-independent watcher, Kqueue and FSEvents for OS X below 10.5 keep cache of the directories structures, to be able to detect changes in the directories. This means that there's a memory overhead for these backends.
+### kqueue (FreeBSD/BSD and macOS)
+
+* kqueue is limited by the number of file descriptors a process may open, around 18000 on BSD and
+  10240 on macOS. When it runs out, efsw falls back to the generic watcher.
+
+### Cross-directory moves
+
+Setting `Options::ReportCrossDirectoryMoves` reports a move between directories as one `Moved`
+event, whose `oldFilename` is the absolute source path. It works within a recursive watch, and
+between separately registered watches of one `FileWatcher` when both enable the option. It is
+best-effort, and supported only by native inotify, Windows extended notifications and granular
+FSEvents (macOS 10.7 and later).
+
+The generic watcher and kqueue ignore this option entirely, both between separate registrations
+and between directories within one recursive watch. This also applies when generic polling is
+forced, selected as a fallback, or used by legacy directory-level FSEvents. Those paths retain
+their ordinary Add/Delete behavior for cross-directory moves. Same-directory renames can still
+produce `Moved` events independently of this option. Polling cross-directory correlation is
+deferred to the separate implementation branch.
+
+A move is still reported as `Delete` and/or `Add` when:
+
+* the option is not enabled on both watches;
+* it goes into or out of the watched directories;
+* its native event pair is incomplete, or its filesystem identity ambiguous;
+* registrations are nested and a watch covers only one of its paths: that watch gets its half,
+  while the watch covering both paths reports the move.
+
+A directory moved as a whole is reported by its own `Moved` event only: the entries inside it, whose
+paths relative to it are unchanged, are not reported individually. Filesystem notifications are
+not an atomic history of concurrent edits; applications needing a complete view of an arriving
+tree should rescan it.
+
+To find the other half of a move, events can be delayed. The order of the events of one watch is
+kept, but events of watches with the option can be delivered after later events of other watches.
+
+* Windows, with the option: `Add` and `Delete` events wait up to 100 ms.
+* inotify, with or without the option: the kernel queues the two halves of a rename one after the
+  other, so efsw can read the source before its destination is queued. A batch of events holding a
+  move's source without its destination waits up to 20 ms for it, counted from the batch's first
+  read, and is then delivered in order. A file moved out of the watched directories has no
+  destination, so its `Delete`, and the events read with it, can wait up to 20 ms.
 
 **Useful information**
 --------------------
 The project also comes with a C API wrapper, contributed by [Sepul Sepehr Taghdisian](https://github.com/septag).
 
 There's a string manipulation class not exposed in the efsw header ( efsw::String ) that can be used to make string encoding conversion.
-
 
 **Clarifications**
 ----------------

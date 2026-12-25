@@ -1,3 +1,4 @@
+#include <efsw/FileSystem.hpp>
 #include <efsw/platform/win/FileSystemImpl.hpp>
 
 #if EFSW_PLATFORM == EFSW_PLATFORM_WIN32
@@ -20,7 +21,7 @@ bool FileSystem::changeWorkingDirectory( const std::string& path ) {
 	int res;
 #ifdef EFSW_COMPILER_MSVC
 #ifdef UNICODE
-	res = _wchdir( String::fromUtf8( path.c_str() ).toWideString().c_str() );
+	res = _wchdir( efsw::FileSystem::getWidePath( path ).c_str() );
 #else
 	res = _chdir( String::fromUtf8( path.c_str() ).toAnsiString().c_str() );
 #endif
@@ -47,8 +48,8 @@ std::string FileSystem::getCurrentWorkingDirectory() {
 #endif
 }
 
-FileInfoMap FileSystem::filesInfoFromPath( const std::string& path ) {
-	FileInfoMap files;
+FileInfoList FileSystem::filesInfoFromPath( const std::string& path ) {
+	FileInfoList files;
 
 	String tpath( path );
 
@@ -66,7 +67,7 @@ FileInfoMap FileSystem::filesInfoFromPath( const std::string& path ) {
 		std::string fpath( path + name );
 
 		if ( name != "." && name != ".." ) {
-			files[name] = FileInfo( fpath );
+			files.emplace_back( fpath );
 		}
 
 		while ( FindNextFileW( hFind, &findFileData ) ) {
@@ -74,7 +75,7 @@ FileInfoMap FileSystem::filesInfoFromPath( const std::string& path ) {
 			fpath = path + name;
 
 			if ( name != "." && name != ".." ) {
-				files[name] = FileInfo( fpath );
+				files.emplace_back( fpath );
 			}
 		}
 

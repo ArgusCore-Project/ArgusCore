@@ -322,7 +322,7 @@ public:
     virtual ~LibraryUpdateListener() { }
 
     void handleFileAction(efsw::WatchID /*watchid*/, std::string const& dir,
-        std::string const& filename, efsw::Action action, std::string oldFilename = "") final override;
+        std::string const& filename, efsw::Action action, std::string const& oldFilename = "") final override;
 };
 
 static LibraryUpdateListener libraryUpdateListener;
@@ -342,7 +342,7 @@ public:
     virtual ~SourceUpdateListener();
 
     void handleFileAction(efsw::WatchID /*watchid*/, std::string const& dir,
-        std::string const& filename, efsw::Action action, std::string oldFilename = "") final override;
+        std::string const& filename, efsw::Action action, std::string const& oldFilename = "") final override;
 };
 
 namespace std
@@ -1465,7 +1465,7 @@ static char const* ActionToString(efsw::Action action)
 }
 
 void LibraryUpdateListener::handleFileAction(efsw::WatchID watchid, std::string const& dir,
-    std::string const& filename, efsw::Action action, std::string oldFilename)
+    std::string const& filename, efsw::Action action, std::string const& oldFilename)
 {
     // TC_LOG_TRACE("scripts.hotswap", "Library listener detected change on possible module \"{}\ ({})".", filename, ActionToString(action));
 
@@ -1546,7 +1546,7 @@ SourceUpdateListener::~SourceUpdateListener()
 }
 
 void SourceUpdateListener::handleFileAction(efsw::WatchID watchid, std::string const& dir,
-    std::string const& filename, efsw::Action action, std::string oldFilename)
+    std::string const& filename, efsw::Action action, std::string const& oldFilename)
 {
     // TC_LOG_TRACE("scripts.hotswap", "Source listener detected change on possible file \"{}/{}\" ({}).", dir, filename, ActionToString(action));
 
