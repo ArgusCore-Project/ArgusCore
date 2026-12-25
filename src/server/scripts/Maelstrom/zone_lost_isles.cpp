@@ -36,6 +36,7 @@
 #include "SpellScript.h"
 #include "TaskScheduler.h"
 #include "TemporarySummon.h"
+#include "ThreatManager.h"
 #include "Vehicle.h"
 
 #include <algorithm>
@@ -2005,20 +2006,31 @@ enum TradingUp
     SPELL_PERMANENT_FEIGN_DEATH         = 29266,
     SPELL_SUMMON_RAPTOR_EGG_MASTER      = 66723,
     SPELL_SUMMON_SPINY_RAPTOR_EGG       = 66726,
+    SPELL_WILD_CLUCKER_EGG_VISUAL       = 71355,
     POINT_RAPTOR_TRAP                   = 1
 };
 
 // 38195 - Wild Clucker Egg, put into the nearest Raptor Trap by Wild Clucker Eggs (56576). The nearest Spiny Raptor runs
 // to it and the trap kills it; the egg then makes the player summon a Raptor Egg in the trap (66726), which holds the
 // Spiny Raptor Egg. Timings from the retail sniff: egg gone 2 s and raptor 3 s after the trap shuts, trap back later.
+// The nearest raptor goes for the egg even when it is fighting the player: it drops the fight and runs to the trap.
 struct npc_lost_isles_wild_clucker_egg : public ScriptedAI
 {
     npc_lost_isles_wild_clucker_egg(Creature* creature) : ScriptedAI(creature) { }
+
+    // It is summoned as a guardian, which would follow the player; retail keeps it rooted in the trap
+    void JustAppeared() override { }
+    void EnterEvadeMode(EvadeReason /*why*/) override { }
 
     void IsSummonedBy(WorldObject* summoner) override
     {
         _summonerGuid = summoner->GetGUID();
         me->SetReactState(REACT_PASSIVE);
+        me->GetMotionMaster()->Clear();
+        me->GetMotionMaster()->MoveIdle();
+        me->SetControlled(true, UNIT_STATE_ROOT);
+        me->SetDisableGravity(true);
+        DoCastSelf(SPELL_WILD_CLUCKER_EGG_VISUAL, true);
 
         Creature* raptor = me->FindNearestCreature(NPC_SPINY_RAPTOR, 30.0f);
         if (!raptor)
@@ -2028,7 +2040,13 @@ struct npc_lost_isles_wild_clucker_egg : public ScriptedAI
         Position const pos = me->GetPosition();
         DoWithPair(me, raptor, [pos](WorldObject* /*egg*/, WorldObject* other)
         {
-            other->ToCreature()->GetMotionMaster()->MovePoint(POINT_RAPTOR_TRAP, pos);
+            Creature* raptor = other->ToCreature();
+            // Drop any fight: a raptor chasing the player would otherwise keep chasing instead of going for the egg
+            raptor->CombatStop(true);
+            raptor->GetThreatManager().ClearAllThreat();
+            raptor->SetReactState(REACT_PASSIVE);
+            raptor->GetMotionMaster()->Clear();
+            raptor->GetMotionMaster()->MovePoint(POINT_RAPTOR_TRAP, pos);
         });
 
         _scheduler.Schedule(250ms, [this](TaskContext context)
@@ -2039,6 +2057,32 @@ struct npc_lost_isles_wild_clucker_egg : public ScriptedAI
 
             if (raptor->GetExactDist2d(me) > 3.0f)
             {
+                // Our choice: a raptor that has not reached the trap in 15 s (stuck, or pulled away) gives up and is a raptor again
+                if (++_waitTicks > 60)
+                {
+                    DoWithPair(me, raptor, [](WorldObject* /*egg*/, WorldObject* other)
+                    {
+                        Creature* raptor = other->ToCreature();
+                        raptor->InitializeReactState();
+                        raptor->GetMotionMaster()->Clear();
+                        raptor->GetMotionMaster()->MoveTargetedHome();
+                    });
+                    me->DespawnOrUnsummon(1s);
+                    return;
+                }
+
+                // Keep it on its way, a hit from the player must not turn it around
+                if (!raptor->isMoving())
+                {
+                    Position const pos = me->GetPosition();
+                    DoWithPair(me, raptor, [pos](WorldObject* /*egg*/, WorldObject* other)
+                    {
+                        Creature* raptor = other->ToCreature();
+                        raptor->CombatStop(true);
+                        raptor->GetMotionMaster()->Clear();
+                        raptor->GetMotionMaster()->MovePoint(POINT_RAPTOR_TRAP, pos);
+                    });
+                }
                 context.Repeat(250ms);
                 return;
             }
@@ -2085,6 +2129,7 @@ private:
     TaskScheduler _scheduler;
     ObjectGuid _summonerGuid;
     ObjectGuid _raptorGuid;
+    uint32 _waitTicks = 0;
 };
 
 void AddSC_lost_isles()
