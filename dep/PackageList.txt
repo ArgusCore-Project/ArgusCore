@@ -2,7 +2,7 @@ TrinityCore uses (parts of or in whole) the following opensource software:
 
 Boost (external)
   http://www.boost.org
-  Version: 1.55
+  Version: 1.74 or newer (1.83 or newer on Windows)
 
 Boost Process (Proposed for boost, but its not an official part of it yet. Used to start child processes.)
   http://www.highscore.de/boost/process0.5/
