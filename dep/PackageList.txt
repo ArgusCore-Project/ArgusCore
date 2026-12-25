@@ -50,7 +50,7 @@ gSOAP (a portable development toolkit for C and C++ XML Web services and XML dat
 
 recastnavigation (Recast is state of the art navigation mesh construction toolset for games)
   https://github.com/recastnavigation/recastnavigation
-  Version: 54bb0943e5174a71eeeca11919920f685760a4f0
+  Version: 1.6.0 https://github.com/recastnavigation/recastnavigation/releases/tag/v1.6.0 (with local changes, see the commit that updated it)
   Custom changes: https://github.com/TrinityCore/recastnavigation/tree/3.3.5
   
 argon2
