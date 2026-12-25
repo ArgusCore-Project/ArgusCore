@@ -306,6 +306,18 @@ void WorldSession::HandleQuestgiverChooseRewardOpcode(WorldPackets::Quest::Quest
                             }
                         }
                     }
+
+                    if (!itemValid && _player->IsQuestPackageOpenToAll(quest->GetQuestPackageID()))
+                    {
+                        for (QuestPackageItemEntry const* questPackageItem : *sDB2Manager.GetQuestPackageItems(quest->GetQuestPackageID()))
+                        {
+                            if (questPackageItem->ItemID == packet.ItemChoiceID)
+                            {
+                                itemValid = true;
+                                break;
+                            }
+                        }
+                    }
                 }
 
                 if (!itemValid)

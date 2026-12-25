@@ -1924,20 +1924,18 @@ void Player::RegenerateHealth()
     // normal regen case (maybe partly in combat case)
     else if (!IsInCombat() || HasAuraType(SPELL_AURA_MOD_REGEN_DURING_COMBAT))
     {
-        addValue = HealthIncreaseRate;
+        if (GetLevel() < 15)
+            addValue = (0.20f * ((float)GetMaxHealth()) / GetLevel() * HealthIncreaseRate);
+        else
+            addValue = 0.015f * ((float)GetMaxHealth()) * HealthIncreaseRate;
 
-        if (!IsInCombat())
-        {
-            if (GetLevel() < 15)
-                addValue = (0.20f * ((float)GetMaxHealth()) / GetLevel() * HealthIncreaseRate);
-            else
-                addValue = 0.015f * ((float)GetMaxHealth()) * HealthIncreaseRate;
+        addValue *= GetTotalAuraMultiplier(SPELL_AURA_MOD_HEALTH_REGEN_PERCENT);
 
-            addValue *= GetTotalAuraMultiplier(SPELL_AURA_MOD_HEALTH_REGEN_PERCENT);
+        addValue += GetTotalAuraModifier(SPELL_AURA_MOD_REGEN) * 0.4f;
 
-            addValue += GetTotalAuraModifier(SPELL_AURA_MOD_REGEN) * 0.4f;
-        }
-        else if (HasAuraType(SPELL_AURA_MOD_REGEN_DURING_COMBAT))
+        // In combat the aura lets that percentage of the normal regeneration go on (the old code took the percentage of
+        // the bare rate, 1 health per tick, so 500 % gave 5 health)
+        if (IsInCombat())
             ApplyPct(addValue, GetTotalAuraModifier(SPELL_AURA_MOD_REGEN_DURING_COMBAT));
 
         if (!IsStandState())
@@ -14555,6 +14553,25 @@ bool Player::CanSelectQuestPackageItem(QuestPackageItemEntry const* questPackage
     return false;
 }
 
+// True when no item of the package suits this player (class, faction, loot specialization) and the package has no fallback
+// items: the 7.3.5 data has such packages (Warchief's Revenge for an Enhancement shaman), and the client then offers every item.
+bool Player::IsQuestPackageOpenToAll(uint32 questPackageId) const
+{
+    std::vector<QuestPackageItemEntry const*> const* questPackageItems = sDB2Manager.GetQuestPackageItems(questPackageId);
+    if (!questPackageItems || questPackageItems->empty())
+        return false;
+
+    if (std::vector<QuestPackageItemEntry const*> const* fallback = sDB2Manager.GetQuestPackageItemsFallback(questPackageId))
+        if (!fallback->empty())
+            return false;
+
+    for (QuestPackageItemEntry const* questPackageItem : *questPackageItems)
+        if (CanSelectQuestPackageItem(questPackageItem))
+            return false;
+
+    return true;
+}
+
 void Player::RewardQuestPackage(uint32 questPackageId, ItemContext context, uint32 onlyItemId /*= 0*/)
 {
     bool hasFilteredQuestPackageReward = false;
@@ -14576,6 +14593,25 @@ void Player::RewardQuestPackage(uint32 questPackageId, ItemContext context, uint
                 }
             }
         }
+    }
+
+    if (!hasFilteredQuestPackageReward && onlyItemId && IsQuestPackageOpenToAll(questPackageId))
+    {
+        // Nothing in the package is meant for this player and there is no fallback: the client then offers the whole
+        // package, so the item picked from it is given.
+        for (QuestPackageItemEntry const* questPackageItem : *sDB2Manager.GetQuestPackageItems(questPackageId))
+        {
+            if (questPackageItem->ItemID != int32(onlyItemId))
+                continue;
+
+            ItemPosCountVec dest;
+            if (CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, questPackageItem->ItemID, questPackageItem->ItemQuantity) == EQUIP_ERR_OK)
+            {
+                Item* item = StoreNewItem(dest, questPackageItem->ItemID, true, GenerateItemRandomPropertyId(questPackageItem->ItemID), {}, context);
+                SendNewItem(item, questPackageItem->ItemQuantity, true, false);
+            }
+        }
+        return;
     }
 
     if (!hasFilteredQuestPackageReward)
@@ -25233,7 +25269,8 @@ void Player::UpdateVisibleObjectInteractions(bool allUnits, bool onlySpellClicks
                         case GAMEOBJECT_TYPE_SPELL_FOCUS:
                         case GAMEOBJECT_TYPE_GOOBER:
                         case GAMEOBJECT_TYPE_GATHERING_NODE:
-                            if (sObjectMgr->IsGameObjectForQuests(gameObject->GetEntry()))
+                            // also objects gated by a quest id or a PlayerCondition, whose clickability changes with quest state
+                            if (gameObject->HasConditionalInteraction())
                                 indexes.insert(OBJECT_DYNAMIC_FLAGS);
                             break;
                         default:
@@ -26998,6 +27035,16 @@ bool Player::ValidateGroundPlausibility(MovementInfo const& movementInfo)
     constexpr float FlyHackToleranceYd = 6.0f;
     float heightAboveGround = movementInfo.pos.GetPositionZ() - groundZ;
     if (heightAboveGround <= FlyHackToleranceYd)
+    {
+        m_anticheatAirborneSince = 0;
+        return true;
+    }
+
+    // Over water the surface counts as ground too: a player at the waterline stands on a hull, jetty or rock the
+    // collision data may not have (the Lost Isles fleet), or bobs out of the water. Measured from the water surface,
+    // a fly hack still shows as soon as it climbs higher than the same tolerance.
+    float waterZ = GetMap()->GetWaterLevel(GetPhaseShift(), movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY());
+    if (waterZ > INVALID_HEIGHT && waterZ > groundZ && movementInfo.pos.GetPositionZ() - waterZ <= FlyHackToleranceYd)
     {
         m_anticheatAirborneSince = 0;
         return true;

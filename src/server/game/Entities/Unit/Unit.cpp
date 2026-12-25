@@ -6311,6 +6311,11 @@ bool Unit::Attack(Unit* victim, bool meleeAttack, bool bypassPartitionGuard /*= 
     if (creature && creature->IsInEvadeMode())
         return false;
 
+    // a creature that never melees (static flag) does not swing either: no melee start, so the client keeps its ranged
+    // weapon or casting stance instead of drawing the melee weapon
+    if (meleeAttack && creature && !creature->CanMelee())
+        meleeAttack = false;
+
     // nobody can attack GM in GM-mode
     if (victim->GetTypeId() == TYPEID_PLAYER)
     {

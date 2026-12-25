@@ -4596,6 +4596,39 @@ void SpellMgr::LoadSpellInfoCorrections()
         });
     });
 
+    // Don't Go Into The Light! (Lost Isles): Summon Doc Zapnozzle
+    ApplySpellFix({ 69018 }, [](SpellInfo* spellInfo)
+    {
+        // Aims at a nearby creature no data names; retail summons the Doc at the same spot in the water off the crash
+        // beach (spell_target_position)
+        ApplySpellEffectFix(spellInfo, EFFECT_0, [](SpellEffectInfo* spellEffectInfo)
+        {
+            spellEffectInfo->TargetA = SpellImplicitTargetInfo(TARGET_DEST_DB);
+        });
+    });
+
+    ApplySpellFix({ 68059 }, [](SpellInfo* spellInfo)
+    {
+        // Miner Troubles: Summon Frightened Miner aims at a nearby Frightened Miner with self-only range, so it never finds
+        // one; retail summons the miner at the same spot by Foreman Dampwick (spell_target_position)
+        ApplySpellEffectFix(spellInfo, EFFECT_0, [](SpellEffectInfo* spellEffectInfo)
+        {
+            spellEffectInfo->TargetA = SpellImplicitTargetInfo(TARGET_DEST_DB);
+        });
+    });
+
+    ApplySpellFix({ 68217 }, [](SpellInfo* spellInfo)
+    {
+        // Weed Whacker: the Channel Bunny boards the player who summoned it, but the summon has no owner (SummonProperties
+        // 2930, no title), so the master target finds nobody; the bunny aims at its summoner instead. Its seat 0 is not an
+        // enter-or-exit seat, so "any seat" finds none: it takes seat 0 by number, where retail puts it
+        ApplySpellEffectFix(spellInfo, EFFECT_0, [](SpellEffectInfo* spellEffectInfo)
+        {
+            spellEffectInfo->TargetA = SpellImplicitTargetInfo(TARGET_UNIT_TARGET_ANY);
+            spellEffectInfo->BasePoints = 1;
+        });
+    });
+
     // 447 (Kezan): Summon Overloaded Generator, Summon Stove Leak, Summon Smoldering Bed, Smoldering Bed Precast Master
     ApplySpellFix({ 70198, 70241, 70249, 70251 }, [](SpellInfo* spellInfo)
     {
