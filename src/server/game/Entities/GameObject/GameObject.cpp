@@ -2484,6 +2484,18 @@ bool GameObject::ActivateToQuest(Player const* target) const
     return false;
 }
 
+// A chest with an xpDifficulty gives experience to the player who opens it, calculated like a quest of the chest's xpLevel
+// (0 or -1: the player's own level). Treasure chests and similar objects carry it in their client data.
+static void RewardChestExperience(Player* player, GameObjectTemplate const* info)
+{
+    if (!info->chest.xpDifficulty || info->chest.xpDifficulty >= 10)
+        return;
+
+    uint32 level = info->chest.xpLevel > 0 ? uint32(info->chest.xpLevel) : player->GetLevel();
+    if (uint32 xp = Quest::XPValue(player, level, info->chest.xpDifficulty))
+        player->GiveXP(xp, nullptr);
+}
+
 void GameObject::TriggeringLinkedGameObject(uint32 trapEntry, Unit* target)
 {
     GameObjectTemplate const* trapInfo = sObjectMgr->GetGameObjectTemplate(trapEntry);
@@ -2784,6 +2796,8 @@ void GameObject::Use(Unit* user, bool ignoreCastInProgress /*= false*/)
                     if (GetLootMode() > 0)
                         if (GameObjectTemplateAddon const* addon = GetTemplateAddon())
                             loot->generateMoneyLoot(addon->Mingold, addon->Maxgold);
+
+                    RewardChestExperience(player, info);
                 }
 
                 if (info->chest.triggeredEvent)
@@ -2822,6 +2836,8 @@ void GameObject::Use(Unit* user, bool ignoreCastInProgress /*= false*/)
 
                         if (GetLootMode() > 0 && addon)
                             loot->generateMoneyLoot(addon->Mingold, addon->Maxgold);
+
+                        RewardChestExperience(player, info);
                     }
                 }
             }
@@ -2834,6 +2850,8 @@ void GameObject::Use(Unit* user, bool ignoreCastInProgress /*= false*/)
                     pushLoot.FillLoot(info->chest.chestPushLoot, LootTemplates_Gameobject, player, true, false, GetLootMode(), ItemBonusMgr::GetContextForPlayer(GetMap()->GetMapDifficulty(), player));
                     pushLoot.AutoStore(player, NULL_BAG, NULL_SLOT);
                 }
+
+                RewardChestExperience(player, info);
 
                 if (info->chest.triggeredEvent)
                     GameEvents::Trigger(info->chest.triggeredEvent, player, this);
