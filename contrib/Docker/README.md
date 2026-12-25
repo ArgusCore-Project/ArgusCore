@@ -76,5 +76,5 @@ For more instructions, please check the official docker documentation.
 - Database connection: The instructions provided expect MySQL to run on the host machine. Change `docker run` parameters and .conf settings to fit your scenario.
 - To import the full world and hotfixes databases using the autoupdater:
   1. Download the `ADB_world_...` and `ADB_hotfixes_...` sql files from the ArgusCore releases on GitHub.
-  1. Map each with `--volume=/path/to/ADB_world_735.01_2026_12_12.sql:/home/circleci/ADB_world_735.01_2026_12_12.sql` added to the commands specified in the main steps above, or put them in `sql/base` of the source tree.
+  1. Map each with `--volume=/path/to/ADB_world_735.02_2026_12_25.sql:/home/circleci/ADB_world_735.02_2026_12_25.sql` added to the commands specified in the main steps above, or put them in `sql/base` of the source tree.
   1. Run the container.
