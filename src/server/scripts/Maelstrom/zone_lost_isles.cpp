@@ -30,7 +30,6 @@
 #include "Player.h"
 #include "QuestDef.h"
 #include "ScriptedCreature.h"
-#include "ScriptedEscortAI.h"
 #include "ScriptedGossip.h"
 #include "SpellAuraEffects.h"
 #include "SpellInfo.h"
@@ -103,31 +102,6 @@ Player* GetPlayerPassenger(Unit* vehicle)
                 return ObjectAccessor::GetPlayer(*vehicle, seat.Passenger.Guid);
     return nullptr;
 }
-
-// A summoned vehicle that flies the player along a fixed path once boarded
-struct LostIslesFlightAI : public EscortAI
-{
-    LostIslesFlightAI(Creature* creature, float speed) : EscortAI(creature), _speed(speed) { }
-
-    void AttackStart(Unit* /*who*/) override { }
-    void EnterEvadeMode(EvadeReason /*why*/) override { }
-    void OnCharmed(bool /*isNew*/) override { }
-
-    template <std::size_t N>
-    void StartFlight(Player* player, std::array<Position, N> const& path)
-    {
-        me->SetCanFly(true);
-        me->SetDisableGravity(true);
-        me->SetSpeed(MOVE_FLIGHT, _speed);
-        me->SetSpeed(MOVE_RUN, _speed);
-        for (uint32 i = 0; i < path.size(); ++i)
-            AddWaypoint(i, path[i].GetPositionX(), path[i].GetPositionY(), path[i].GetPositionZ(), true);
-        Start(false, player->GetGUID());
-    }
-
-private:
-    float _speed;
-};
 }
 
 /*######
@@ -1789,6 +1763,7 @@ enum UpUpAndAway
     QUEST_UP_UP_AND_AWAY            = 14244,
 
     SPELL_ROCKET_BLAST              = 66110,
+    SPELL_SLING_ROCKET_DONE         = 68576,
     SPELL_SUMMON_CHARACTER_ROCKET   = 68806,
     SPELL_UUAA_KILL_CREDIT          = 68813,
     SPELL_UUAA_SUMMON_GALLYWIX      = 68815,
@@ -1798,6 +1773,7 @@ enum UpUpAndAway
 
     POINT_GALLYWIX_ROCKET           = 1,
     POINT_GALLYWIX_ROCKET_UP        = 2,
+    POINT_SLING_ROCKET_LANDED       = 3,
 
     TALK_GALLYWIX_BIGSHOT           = 0,
     TALK_GALLYWIX_CRUSH             = 1,
@@ -1807,10 +1783,14 @@ enum UpUpAndAway
 Position const GallywixRocketWalkPos = { 869.895996f, 2744.302246f, 122.355782f };
 Position const GallywixRocketFlyPos = { 907.387085f, 2662.028320f, 193.833740f };
 
-std::array<Position, 4> const SlingRocketPath =
+// Retail: one smooth flying spline from the sling (878.42, 2740.18, 130.87) across the Dire Strait, 469 yd in 11742 ms
+std::array<G3D::Vector3, 8> const SlingRocketPath =
 { {
-    { 893.967f, 2687.62f, 179.202f }, { 910.878f, 2566.45f, 145.732f }, { 924.846f, 2420.48f, 48.903f }, { 930.617f, 2385.13f, 7.11655f }
+    { 882.4566f, 2726.0642f, 146.08559f }, { 890.9149f, 2697.6902f, 164.52917f }, { 916.3698f, 2591.611f, 207.50221f },
+    { 928.4583f, 2538.9722f, 196.30786f }, { 932.9393f, 2506.7014f, 167.41858f }, { 941.31946f, 2463.6199f, 111.22463f },
+    { 945.63367f, 2440.6145f, 69.7246f }, { 945.26215f, 2396.8247f, 4.585697f }
 } };
+float constexpr SlingRocketVelocity = 39.98f;
 
 // 36425 - Sassy Hardwrench (Rocket Sling)
 struct npc_lost_isles_sassy_rocket_sling : public ScriptedAI
@@ -1836,10 +1816,17 @@ struct npc_lost_isles_gallywix_sling : public ScriptedAI
     {
         ObjectGuid playerGuid = summoner->GetGUID();
         me->SetReactState(REACT_PASSIVE);
-        Talk(TALK_GALLYWIX_BIGSHOT);
+        // Retail: first yell about 1 s after he appears, turns to the player, second yell about 8 s after he appears.
+        // The player is out of sight by then; the last yell and his own rocket follow a few seconds later (our timing).
         _scheduler
-            .Schedule(5s, [this](TaskContext /*context*/) { Talk(TALK_GALLYWIX_CRUSH); })
-            .Schedule(10s, [this, playerGuid](TaskContext /*context*/)
+            .Schedule(1s, [this](TaskContext /*context*/) { Talk(TALK_GALLYWIX_BIGSHOT); })
+            .Schedule(4s, [this, playerGuid](TaskContext /*context*/)
+            {
+                if (Player* player = ObjectAccessor::GetPlayer(*me, playerGuid))
+                    me->SetFacingToObject(player);
+            })
+            .Schedule(8s, [this](TaskContext /*context*/) { Talk(TALK_GALLYWIX_CRUSH); })
+            .Schedule(14s, [this, playerGuid](TaskContext /*context*/)
             {
                 Talk(TALK_GALLYWIX_MARK_MY_WORDS, ObjectAccessor::GetPlayer(*me, playerGuid));
                 me->GetMotionMaster()->MovePoint(POINT_GALLYWIX_ROCKET, GallywixRocketWalkPos);
@@ -1901,39 +1888,83 @@ struct go_lost_isles_rocket_sling : public GameObjectAI
     bool OnGossipSelect(Player* player, uint32 /*menuId*/, uint32 /*gossipListId*/) override
     {
         CloseGossipMenuFor(player);
-        if (player->GetQuestStatus(QUEST_UP_UP_AND_AWAY) != QUEST_STATUS_NONE)
+        if (player->GetQuestStatus(QUEST_UP_UP_AND_AWAY) == QUEST_STATUS_INCOMPLETE && !player->GetVehicle())
             PlayerSelfCast(me, player, SPELL_SUMMON_CHARACTER_ROCKET);
         return true;
     }
 };
 
-// 36505 - Sling Rocket: shoots the player across the island
-struct npc_lost_isles_sling_rocket : public LostIslesFlightAI
+// 36505 - Sling Rocket: shoots the player across the Dire Strait. Retail: the player boards it on the summon (68804 -> 68805),
+// it lifts off about 1.3 s later, and on landing it makes the player cast the kill credit (68813 -> 66127), lets go and is gone
+struct npc_lost_isles_sling_rocket : public ScriptedAI
 {
-    npc_lost_isles_sling_rocket(Creature* creature) : LostIslesFlightAI(creature, 21.0f) { }
+    npc_lost_isles_sling_rocket(Creature* creature) : ScriptedAI(creature) { }
+
+    void AttackStart(Unit* /*who*/) override { }
+    void EnterEvadeMode(EvadeReason /*why*/) override { }
+    void OnCharmed(bool /*isNew*/) override { }
 
     void PassengerBoarded(Unit* passenger, int8 /*seatId*/, bool apply) override
     {
-        if (apply && passenger->IsPlayer() && !_flightStarted)
-        {
-            _flightStarted = true;
-            DoCastSelf(SPELL_ROCKET_BLAST, true);
-            StartFlight(passenger->ToPlayer(), SlingRocketPath);
-        }
-    }
-
-    void WaypointReached(uint32 waypointId, uint32 /*pathId*/) override
-    {
-        if (waypointId != SlingRocketPath.size() - 1)
+        if (!passenger->IsPlayer())
             return;
 
-        if (Player* player = GetPlayerPassenger(me))
+        if (!apply)
+        {
+            // Off the rocket before it landed (logout, teleport): the quest stays open and the sling can be used again
+            if (!_landed)
+                me->DespawnOrUnsummon();
+            return;
+        }
+
+        if (_flightStarted)
+            return;
+
+        _flightStarted = true;
+        _playerGuid = passenger->GetGUID();
+        DoCastSelf(SPELL_ROCKET_BLAST, true);
+        _scheduler.Schedule(1300ms, [this](TaskContext /*context*/)
+        {
+            Movement::PointsArray points;
+            points.emplace_back(me->GetPositionX(), me->GetPositionY(), me->GetPositionZ());
+            points.insert(points.end(), SlingRocketPath.begin(), SlingRocketPath.end());
+            me->SetCanFly(true);
+            me->SetDisableGravity(true);
+            me->GetMotionMaster()->LaunchMoveSpline([points = std::move(points)](Movement::MoveSplineInit& init)
+            {
+                init.MovebyPath(points);
+                init.SetFly();
+                init.SetSmooth();
+                init.SetUncompressed();
+                init.SetVelocity(SlingRocketVelocity);
+            }, POINT_SLING_ROCKET_LANDED, MOTION_PRIORITY_NORMAL, EFFECT_MOTION_TYPE);
+        });
+    }
+
+    void MovementInform(uint32 type, uint32 id) override
+    {
+        if (type != EFFECT_MOTION_TYPE || id != POINT_SLING_ROCKET_LANDED)
+            return;
+
+        _landed = true;
+        if (Player* player = ObjectAccessor::GetPlayer(*me, _playerGuid))
             CastAt(me, player, SPELL_UUAA_KILL_CREDIT);
-        me->DespawnOrUnsummon(1s);
+        DoCastSelf(SPELL_SLING_ROCKET_DONE, true);
+        if (Vehicle* kit = me->GetVehicleKit())
+            kit->RemoveAllPassengers();
+        me->DespawnOrUnsummon(400ms);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _scheduler.Update(diff);
     }
 
 private:
+    TaskScheduler _scheduler;
+    ObjectGuid _playerGuid;
     bool _flightStarted = false;
+    bool _landed = false;
 };
 
 /*######
