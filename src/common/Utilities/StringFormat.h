@@ -21,7 +21,7 @@
 #include "Define.h"
 #include "Optional.h"
 #include "StringFormatFwd.h"
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 namespace Trinity
 {
@@ -56,13 +56,13 @@ namespace Trinity
     template<typename... Args>
     inline std::string StringFormat(FormatString<Args...> fmt, Args&&... args) noexcept
     {
-        return Trinity::StringVFormat(fmt, Trinity::MakeFormatArgs(std::forward<Args>(args)...));
+        return Trinity::StringVFormat(fmt.get(), Trinity::MakeFormatArgs(std::forward<Args>(args)...));
     }
 
     template<typename OutputIt, typename... Args>
     inline OutputIt StringFormatTo(OutputIt out, FormatString<Args...> fmt, Args&&... args) noexcept
     {
-        return Trinity::StringVFormatTo(out, fmt, Trinity::MakeFormatArgs(std::forward<Args>(args)...));
+        return Trinity::StringVFormatTo(out, fmt.get(), Trinity::MakeFormatArgs(std::forward<Args>(args)...));
     }
 
     /// Returns true if the given char pointer is null.

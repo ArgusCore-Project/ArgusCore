@@ -40,30 +40,3 @@ catch (std::exception const& formatError)
     fmt::detail::vformat_to(buffer, FormatStringView(R"(An error occurred formatting string "{}" : {})"), MakeFormatArgs(fmt, formatError.what()), {});
 }
 }
-
-// explicit template instantiations
-template struct TC_COMMON_API fmt::formatter<int>;
-template struct TC_COMMON_API fmt::formatter<unsigned>;
-template struct TC_COMMON_API fmt::formatter<long long>;
-template struct TC_COMMON_API fmt::formatter<unsigned long long>;
-template struct TC_COMMON_API fmt::formatter<bool>;
-template struct TC_COMMON_API fmt::formatter<char>;
-template struct TC_COMMON_API fmt::formatter<float>;
-template struct TC_COMMON_API fmt::formatter<double>;
-template struct TC_COMMON_API fmt::formatter<long double>;
-template struct TC_COMMON_API fmt::formatter<char const*>;
-template struct TC_COMMON_API fmt::formatter<void const*>;
-template struct TC_COMMON_API fmt::formatter<fmt::basic_string_view<char>>;
-
-template TC_COMMON_API fmt::appender fmt::formatter<int>::format<fmt::format_context>(int const&, format_context&) const;
-template TC_COMMON_API fmt::appender fmt::formatter<unsigned>::format<fmt::format_context>(unsigned const&, format_context&) const;
-template TC_COMMON_API fmt::appender fmt::formatter<long long>::format<fmt::format_context>(long long const&, format_context&) const;
-template TC_COMMON_API fmt::appender fmt::formatter<unsigned long long>::format<fmt::format_context>(unsigned long long const&, format_context&) const;
-template TC_COMMON_API fmt::appender fmt::formatter<bool>::format<fmt::format_context>(bool const&, format_context&) const;
-template TC_COMMON_API fmt::appender fmt::formatter<char>::format<fmt::format_context>(char const&, format_context&) const;
-template TC_COMMON_API fmt::appender fmt::formatter<float>::format<fmt::format_context>(float const&, format_context&) const;
-template TC_COMMON_API fmt::appender fmt::formatter<double>::format<fmt::format_context>(double const&, format_context&) const;
-template TC_COMMON_API fmt::appender fmt::formatter<long double>::format<fmt::format_context>(long double const&, format_context&) const;
-template TC_COMMON_API fmt::appender fmt::formatter<char const*>::format<fmt::format_context>(char const* const&, format_context&) const;
-template TC_COMMON_API fmt::appender fmt::formatter<void const*>::format<fmt::format_context>(void const* const&, format_context &) const;
-template TC_COMMON_API fmt::appender fmt::formatter<fmt::string_view>::format<fmt::format_context>(string_view const&, format_context &) const;

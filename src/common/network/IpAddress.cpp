@@ -18,6 +18,7 @@
 #include "IpAddress.h"
 #include "StringFormat.h"
 #include "Util.h"
+#include <algorithm>
 
 template <typename FormatContext>
 typename FormatContext::iterator Trinity::Net::Impl::AddressFormatter::format(boost::asio::ip::address_v4 const& address, FormatContext& ctx) const
@@ -25,7 +26,10 @@ typename FormatContext::iterator Trinity::Net::Impl::AddressFormatter::format(bo
     boost::system::error_code ec;
     std::array<char, boost::asio::detail::max_addr_v4_str_len> addr_str;
     if (boost::asio::detail::socket_ops::inet_ntop(AF_INET, address.to_bytes().data(), addr_str.data(), addr_str.size(), 0, ec) && !ec)
-        return std::ranges::copy(addr_str.begin(), CStringSentinel.Checked(addr_str.end()), ctx.out()).out;
+    {
+        std::string_view str(addr_str.data(), std::ranges::find(addr_str, '\0') - addr_str.begin());
+        return std::copy(str.begin(), str.end(), ctx.out());
+    }
 
     return ctx.out();
 }
@@ -36,7 +40,10 @@ typename FormatContext::iterator Trinity::Net::Impl::AddressFormatter::format(bo
     boost::system::error_code ec;
     std::array<char, boost::asio::detail::max_addr_v6_str_len> addr_str;
     if (boost::asio::detail::socket_ops::inet_ntop(AF_INET6, address.to_bytes().data(), addr_str.data(), addr_str.size(), address.scope_id(), ec) && !ec)
-        return std::ranges::copy(addr_str.begin(), CStringSentinel.Checked(addr_str.end()), ctx.out()).out;
+    {
+        std::string_view str(addr_str.data(), std::ranges::find(addr_str, '\0') - addr_str.begin());
+        return std::copy(str.begin(), str.end(), ctx.out());
+    }
 
     return ctx.out();
 }
