@@ -80,14 +80,18 @@ add_subdirectory(dep)
 # add core sources
 add_subdirectory(src)
 
-# add modules (after src/ so game-interface and game targets exist)
-add_subdirectory(modules)
+# Modules are worldserver content: they need the game targets and are linked into worldserver,
+# so a tools-only build (SERVERS=OFF) skips them.
+if(SERVERS)
+  # add modules (after src/ so game-interface and game targets exist)
+  add_subdirectory(modules)
 
-# Link all registered module libraries and the generated loader into worldserver.
-# This must happen here — after both src/ and modules/ are processed — because
-# worldserver is declared in src/ before modules/ is scanned.
-get_property(_argus_module_libs GLOBAL PROPERTY ARGUS_MODULE_LIBRARIES)
-target_link_libraries(worldserver PRIVATE modules-loader ${_argus_module_libs})
+  # Link all registered module libraries and the generated loader into worldserver.
+  # This must happen here — after both src/ and modules/ are processed — because
+  # worldserver is declared in src/ before modules/ is scanned.
+  get_property(_argus_module_libs GLOBAL PROPERTY ARGUS_MODULE_LIBRARIES)
+  target_link_libraries(worldserver PRIVATE modules-loader ${_argus_module_libs})
+endif()
 
 include(CTest)
 if(BUILD_TESTING)
