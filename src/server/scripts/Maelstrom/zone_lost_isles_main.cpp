@@ -22,9 +22,12 @@
 #include "ScriptMgr.h"
 #include "Containers.h"
 #include "CrossPartitionGuard.h"
+#include "GameObject.h"
+#include "Map.h"
 #include "MotionMaster.h"
 #include "MoveSplineInit.h"
 #include "ObjectAccessor.h"
+#include "PhasingHandler.h"
 #include "Player.h"
 #include "QuestDef.h"
 #include "ScriptedCreature.h"
@@ -209,6 +212,68 @@ struct npc_lost_isles_wild_clucker : public ScriptedAI
 private:
     TaskScheduler _scheduler;
     bool _launched = false;
+};
+
+/*######
+## The Biggest Egg Ever (24744)
+######*/
+
+enum BiggestEggEver
+{
+    GO_THE_BIGGEST_EGG_EVER             = 201977,
+    SPELL_DETERRENCE_VISUAL_STATE       = 71409,
+    SPELL_EGGS_IDLE_SOUND               = 95914
+};
+
+// 38227 - The Biggest Egg Ever Spell Visual, summoned where the Mechachicken dies (71422). Retail: it takes on its visual and the
+// egg's sound, and The Biggest Egg Ever appears on the spot about 1.4 s later. The egg is only for the player who killed the
+// Mechachicken (and that player's group)
+struct npc_lost_isles_biggest_egg_visual : public ScriptedAI
+{
+    npc_lost_isles_biggest_egg_visual(Creature* creature) : ScriptedAI(creature) { }
+
+    void JustAppeared() override { }
+
+    void IsSummonedBy(WorldObject* summoner) override
+    {
+        me->SetReactState(REACT_PASSIVE);
+        DoCastSelf(SPELL_DETERRENCE_VISUAL_STATE, true);
+        DoCastSelf(SPELL_EGGS_IDLE_SOUND, true);
+
+        if (Creature* mechachicken = summoner->ToCreature())
+            for (ObjectGuid const& tapper : mechachicken->GetTapList())
+                if (tapper.IsPlayer())
+                {
+                    _killerGuid = tapper;
+                    break;
+                }
+
+        _scheduler.Schedule(1400ms, [this](TaskContext /*context*/)
+        {
+            Map* map = me->GetMap();
+            GameObject* egg = GameObject::CreateGameObject(GO_THE_BIGGEST_EGG_EVER, map, me->GetPosition(),
+                QuaternionData::fromEulerAnglesZYX(me->GetOrientation(), 0.0f, 0.0f), 255, GO_STATE_READY);
+            if (!egg)
+                return;
+
+            PhasingHandler::InheritPhaseShift(egg, me);
+            if (!_killerGuid.IsEmpty())
+                egg->SetPrivateObjectOwner(_killerGuid);
+            egg->SetRespawnTime(60);    // our choice: gone after a minute if nobody loots it
+            egg->SetSpawnedByDefault(false);
+            map->AddToMap(egg);
+        });
+        me->DespawnOrUnsummon(60s);
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _scheduler.Update(diff);
+    }
+
+private:
+    TaskScheduler _scheduler;
+    ObjectGuid _killerGuid;
 };
 
 /*######
@@ -561,6 +626,7 @@ void AddSC_lost_isles_main()
 {
     RegisterSpellScript(spell_lost_isles_remote_control_fireworks);
     RegisterCreatureAI(npc_lost_isles_wild_clucker);
+    RegisterCreatureAI(npc_lost_isles_biggest_egg_visual);
     RegisterCreatureAI(npc_lost_isles_oomlot_warrior);
     RegisterSpellScript(spell_lost_isles_super_booster_rocket_boots);
     RegisterSpellScript(spell_lost_isles_rocket_boots_summon);
