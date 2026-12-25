@@ -38,6 +38,14 @@ target_link_libraries(fmt
   PRIVATE
     trinity-dependency-interface)
 
+if(MSVC)
+  # fmt 11+ refuses to build on MSVC without /utf-8 unless Unicode support is off. The sources are
+  # latin1, so /utf-8 is not an option; FMT_UNICODE=0 keeps the behaviour fmt 10 had.
+  target_compile_definitions(fmt
+    PUBLIC
+      FMT_UNICODE=0)
+endif()
+
 set_target_properties(fmt
   PROPERTIES
     FOLDER
