@@ -393,7 +393,7 @@ LoginRESTService::RequestHandlerResult LoginRESTService::HandlePostLogin(std::sh
                 }
             }
 
-            LoginSessionState::PendingAuthenticator& pending = session->GetSessionState()->Authenticator.emplace();
+            LoginSessionState::PendingAuthenticator& pending = session->GetSessionState()->Authenticator.emplace(LoginSessionState::PendingAuthenticator{});
             pending.AccountId = accountId;
             pending.Login = login;
             pending.EmailCode = emailCode;
