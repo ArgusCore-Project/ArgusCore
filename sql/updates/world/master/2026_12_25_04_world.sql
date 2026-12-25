@@ -1,0 +1,33 @@
+-- Script bindings on spell ids the 7.3.5 client does not have (startup error "Scriptname: ... spell (Id: N) does not exist" or
+-- "has no ranks of spell"): the binding can never run. Removed: Wrath-era raid buffs and talents, Mists-era class spells, the
+-- old profession research and bandage ranks.
+DELETE FROM `spell_script_names` WHERE (`spell_id`,`ScriptName`) IN (
+(50286,'spell_dru_starfall_dummy'),
+(-746,'spell_gen_bandage'),
+(32748,'spell_gen_interrupt'),
+(60345,'spell_gen_mixology_bonus'),
+(61177,'spell_gen_profession_research'),
+(61288,'spell_gen_profession_research'),
+(61756,'spell_gen_profession_research'),
+(61782,'spell_gen_replenishment'),
+(73076,'spell_gen_throw_shield'),
+(53374,'spell_gen_whisper_to_controller'),
+(257044,'spell_hun_streamline'),
+(17512,'spell_item_piccolo_of_the_flaming_fire'),
+(127140,'spell_mage_alter_time_active'),
+(110909,'spell_mage_alter_time_aura'),
+(115294,'spell_monk_mana_tea'),
+(123766,'spell_monk_mana_tea_stacks'),
+(20217,'spell_pal_blessing_of_kings'),
+(19740,'spell_pal_blessing_of_might'),
+(67602,'spell_powering_up'),
+(67603,'spell_powering_up'),
+(67604,'spell_powering_up'),
+(122121,'spell_pri_divine_star_shadow'),
+(120644,'spell_pri_halo_shadow'),
+(21562,'spell_pri_power_word_fortitude'),
+(27683,'spell_pri_shadow_protection'),
+(108920,'spell_pri_void_tendrils'),
+(51701,'spell_rog_honor_among_thieves'),
+(-85113,'spell_warl_aftermath'),
+(50725,'spell_warr_vigilance_trigger'));
