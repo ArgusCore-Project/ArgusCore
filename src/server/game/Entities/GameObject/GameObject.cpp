@@ -2435,6 +2435,13 @@ bool GameObject::ActivateToQuest(Player const* target) const
         {
             if ((target->GetQuestDialogStatus(this) & ~QuestGiverStatusFutureMask) != QuestGiverStatus::None)
                 return true;
+
+            // A questgiver object can also be used only for its gossip (e.g. 196439 Rocket Sling): usable while the player
+            // can see at least one of its gossip options
+            if (uint32 gossipMenuId = GetGOInfo()->questgiver.gossipID)
+                for (auto const& [_, gossipMenuItem] : sObjectMgr->GetGossipMenuItemsMapBounds(gossipMenuId))
+                    if (gossipMenuItem.Conditions.Meets(target, this))
+                        return true;
             break;
         }
         case GAMEOBJECT_TYPE_CHEST:
