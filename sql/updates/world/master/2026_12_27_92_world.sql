@@ -1,0 +1,52 @@
+-- Steam Fiend (55022), spawn 451078: wandered at random instead of walking its route.
+-- Retail sniff: the creature walks a fixed loop at 2.50 yd/s; the same 35 stops were seen again in the same
+-- order for the next 13 stops, so the loop is complete. The database spawn point lies on the route.
+-- Only the stops (end points of the sniffed moves) are stored; pauses at single stops were not reconstructed.
+DELETE FROM `waypoint_path` WHERE `PathId`=4510780;
+INSERT INTO `waypoint_path` (`PathId`,`MoveType`,`Flags`,`Velocity`,`Comment`) VALUES
+(4510780,0,0,NULL,'Steam Fiend 55022 - route of spawn 451078');
+
+DELETE FROM `waypoint_path_node` WHERE `PathId`=4510780;
+INSERT INTO `waypoint_path_node` (`PathId`,`NodeId`,`PositionX`,`PositionY`,`PositionZ`,`Orientation`,`Delay`) VALUES
+(4510780,0,1033.3698,2849.263,86.67902,NULL,0),
+(4510780,1,1030.2865,2847.7031,86.53946,NULL,0),
+(4510780,2,1031.2396,2838.7102,86.53503,NULL,0),
+(4510780,3,1031.0538,2831.1763,86.67902,NULL,0),
+(4510780,4,1026.6041,2822.9714,86.67902,NULL,0),
+(4510780,5,1022.7083,2816.533,86.67902,NULL,0),
+(4510780,6,1023.9636,2808.434,86.679016,NULL,0),
+(4510780,7,1031.3055,2801.1284,86.67902,NULL,0),
+(4510780,8,1045.9705,2803.0642,86.67902,NULL,0),
+(4510780,9,1050.217,2813.0356,86.67902,NULL,0),
+(4510780,10,1043.7274,2826.5044,86.67902,NULL,0),
+(4510780,11,1037.3507,2839.1182,86.67902,NULL,0),
+(4510780,12,1036.7882,2847.125,86.67902,NULL,0),
+(4510780,13,1033.3698,2849.263,86.67902,NULL,0),
+(4510780,14,1030.2865,2847.7031,86.53946,NULL,0),
+(4510780,15,1031.2396,2838.7102,86.53503,NULL,0),
+(4510780,16,1031.0538,2831.1763,86.67902,NULL,0),
+(4510780,17,1026.6041,2822.9714,86.67902,NULL,0),
+(4510780,18,1022.7083,2816.533,86.67902,NULL,0),
+(4510780,19,1023.9636,2808.434,86.679016,NULL,0),
+(4510780,20,1031.3055,2801.1284,86.67902,NULL,0),
+(4510780,21,1045.9705,2803.0642,86.67902,NULL,0),
+(4510780,22,1050.217,2813.0356,86.67902,NULL,0),
+(4510780,23,1043.7274,2826.5044,86.67902,NULL,0),
+(4510780,24,1037.3507,2839.1182,86.67902,NULL,0),
+(4510780,25,1036.7882,2847.125,86.67902,NULL,0),
+(4510780,26,1033.3698,2849.263,86.67902,NULL,0),
+(4510780,27,1030.2865,2847.7031,86.53946,NULL,0),
+(4510780,28,1031.2396,2838.7102,86.53503,NULL,0),
+(4510780,29,1031.0538,2831.1763,86.67902,NULL,0),
+(4510780,30,1026.6041,2822.9714,86.67902,NULL,0),
+(4510780,31,1050.217,2813.0356,86.67902,NULL,0),
+(4510780,32,1043.7274,2826.5044,86.67902,NULL,0),
+(4510780,33,1037.3507,2839.1182,86.67902,NULL,0),
+(4510780,34,1036.7882,2847.125,86.67902,NULL,0);
+
+UPDATE `creature` SET `MovementType`=2, `wander_distance`=0 WHERE `guid`=451078;
+UPDATE `creature_addon` SET `PathId`=4510780 WHERE `guid`=451078;
+INSERT INTO `creature_addon` (`guid`,`PathId`,`mount`,`MountCreatureID`,`StandState`,`AnimTier`,`VisFlags`,`SheathState`,`PvPFlags`,`emote`,`aiAnimKit`,`movementAnimKit`,`meleeAnimKit`,`visibilityDistanceType`,`auras`)
+SELECT 451078,4510780,IFNULL(t.`mount`,0),IFNULL(t.`MountCreatureID`,0),IFNULL(t.`StandState`,0),IFNULL(t.`AnimTier`,0),IFNULL(t.`VisFlags`,0),IFNULL(t.`SheathState`,1),IFNULL(t.`PvPFlags`,0),IFNULL(t.`emote`,0),IFNULL(t.`aiAnimKit`,0),IFNULL(t.`movementAnimKit`,0),IFNULL(t.`meleeAnimKit`,0),IFNULL(t.`visibilityDistanceType`,0),IFNULL(t.`auras`,'')
+FROM (SELECT 1) d LEFT JOIN `creature_template_addon` t ON t.`entry`=55022
+WHERE NOT EXISTS (SELECT 1 FROM `creature_addon` WHERE `guid`=451078);
