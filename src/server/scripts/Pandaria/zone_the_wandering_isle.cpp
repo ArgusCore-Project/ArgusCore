@@ -1281,7 +1281,7 @@ public:
     }
 };
 
-// 29423 - The Passion of Shen-zin Su: abandoning the quest dismisses the spirit of fire Huo
+// 29423 - The Passion of Shen-zin Su: accepting the quest summons the spirit of fire Huo, abandoning it dismisses him
 class quest_the_passion_of_shen_zin_su : public QuestScript
 {
 public:
@@ -1291,15 +1291,284 @@ public:
     static constexpr uint32 SPELL_SUMMON_FIRE_SPIRIT = 128700;
     static constexpr uint32 SPELL_SUMMON_FIRE_SPIRIT_AFTER_RELOG = 102632;
 
-    void OnQuestStatusChange(Player* player, Quest const* /*quest*/, QuestStatus /*oldStatus*/, QuestStatus newStatus) override
+    void OnQuestStatusChange(Player* player, Quest const* /*quest*/, QuestStatus oldStatus, QuestStatus newStatus) override
     {
-        if (newStatus != QUEST_STATUS_NONE)
+        if (newStatus == QUEST_STATUS_INCOMPLETE && oldStatus == QUEST_STATUS_NONE)
+        {
+            // cast before the phase of the rekindled Huo is dropped: the spirit appears where he stands
+            player->CastSpell(player, SPELL_SUMMON_FIRE_SPIRIT, true);
+        }
+        else if (newStatus == QUEST_STATUS_NONE)
+        {
+            player->CastSpell(player, SPELL_DESPAWN_FIRE_SPIRIT, true);
+            player->RemoveAurasDueToSpell(SPELL_SUMMON_FIRE_SPIRIT);
+            player->RemoveAurasDueToSpell(SPELL_SUMMON_FIRE_SPIRIT_AFTER_RELOG);
+        }
+
+        PhasingHandler::OnConditionChange(player);
+    }
+};
+
+// 29422 - Huo, the Spirit of Fire: the unlit and the rekindled Huo stand in quest phases
+class quest_huo_the_spirit_of_fire : public QuestScript
+{
+public:
+    quest_huo_the_spirit_of_fire() : QuestScript("quest_huo_the_spirit_of_fire") { }
+
+    void OnQuestStatusChange(Player* player, Quest const* /*quest*/, QuestStatus /*oldStatus*/, QuestStatus /*newStatus*/) override
+    {
+        PhasingHandler::OnConditionChange(player);
+    }
+};
+
+enum RiskingItAll
+{
+    QUEST_RISKING_IT_ALL                        = 30767,
+    SPELL_FORCECAST_SUMMON_AYSA_CINEMATIC_INTRO = 117499,
+    SPELL_BLACKOUT_INTO_SHIP_CINEMATIC          = 106037,
+    SPELL_CINEMATIC_END_CREDIT_TELEPORT         = 117615,
+    MOVIE_SHIP_EXPLOSION                        = 117
+};
+
+// 30767 - Risking It All: the end of the ship cinematic credits the quest and moves the player to the healers
+class player_wandering_isle_ship_cinematic : public PlayerScript
+{
+public:
+    player_wandering_isle_ship_cinematic() : PlayerScript("player_wandering_isle_ship_cinematic") { }
+
+    void OnMovieComplete(Player* player, uint32 movieId) override
+    {
+        if (movieId != MOVIE_SHIP_EXPLOSION || !player->HasAura(SPELL_BLACKOUT_INTO_SHIP_CINEMATIC))
             return;
 
-        player->CastSpell(player, SPELL_DESPAWN_FIRE_SPIRIT, true);
-        player->RemoveAurasDueToSpell(SPELL_SUMMON_FIRE_SPIRIT);
-        player->RemoveAurasDueToSpell(SPELL_SUMMON_FIRE_SPIRIT_AFTER_RELOG);
-        PhasingHandler::OnConditionChange(player);
+        player->RemoveAurasDueToSpell(SPELL_BLACKOUT_INTO_SHIP_CINEMATIC);
+        player->CastSpell(player, SPELL_CINEMATIC_END_CREDIT_TELEPORT, true);
+    }
+};
+
+enum ZhaoRenMisc
+{
+    SPELL_ZHAO_REN_LIGHTNING_POOL       = 126006,
+    SPELL_ZHAO_REN_STUNNED_BY_FIREWORKS = 125992,
+    SPELL_ZHAO_REN_SERPENT_SWEEP        = 125990,
+
+    EVENT_ZHAO_REN_LIGHTNING_POOL       = 1,
+    EVENT_ZHAO_REN_SERPENT_SWEEP,
+    EVENT_ZHAO_REN_TAKE_OFF,
+
+    POINT_ZHAO_REN_LAND                 = 1,
+    PATH_ZHAO_REN_FLIGHT                = 5578600,
+
+    NPC_JI_FIREPAW_ZHAO_REN             = 64505,
+    NPC_AYSA_CLOUDSINGER_ZHAO_REN       = 64506,
+
+    DATA_ZHAO_REN_HELPERS_ATTACK        = 1,
+    DATA_ZHAO_REN_HELPERS_STOP          = 2
+};
+
+static Position const ZhaoRenLandPosition = { 723.163f, 4163.8f, 204.999f };
+
+// 55786 - Zhao-Ren
+struct npc_zhao_ren : public ScriptedAI
+{
+    npc_zhao_ren(Creature* creature) : ScriptedAI(creature), _landings(0), _grounded(false) { }
+
+    void Reset() override
+    {
+        _events.Reset();
+        _landings = 0;
+        _grounded = false;
+        me->SetReactState(REACT_PASSIVE);
+        me->SetDisableGravity(true);
+        me->GetMotionMaster()->MoveIdle();
+    }
+
+    void EnterEvadeMode(EvadeReason why) override
+    {
+        NotifyHelpers(DATA_ZHAO_REN_HELPERS_STOP);
+        ScriptedAI::EnterEvadeMode(why);
+    }
+
+    void JustEngagedWith(Unit* /*who*/) override
+    {
+        me->GetMotionMaster()->MovePath(PATH_ZHAO_REN_FLIGHT, true);
+        _events.ScheduleEvent(EVENT_ZHAO_REN_LIGHTNING_POOL, 5s);
+    }
+
+    void DamageTaken(Unit* attacker, uint32& damage, DamageEffectType /*damageType*/, SpellInfo const* /*spellInfo*/) override
+    {
+        // Ji and Aysa only help: the kill is the player's
+        if ((!attacker || !attacker->GetCharmerOrOwnerPlayerOrPlayerItself()) && damage >= me->GetHealth())
+            damage = me->GetHealth() - 1;
+    }
+
+    void MovementInform(uint32 type, uint32 id) override
+    {
+        if (type != POINT_MOTION_TYPE || id != POINT_ZHAO_REN_LAND)
+            return;
+
+        DoCastSelf(SPELL_ZHAO_REN_STUNNED_BY_FIREWORKS, true);
+        NotifyHelpers(DATA_ZHAO_REN_HELPERS_ATTACK);
+        _events.ScheduleEvent(EVENT_ZHAO_REN_SERPENT_SWEEP, 12200ms);
+        _events.ScheduleEvent(EVENT_ZHAO_REN_LIGHTNING_POOL, 16500ms);
+        _events.ScheduleEvent(EVENT_ZHAO_REN_TAKE_OFF, 17s);
+    }
+
+    void JustDied(Unit* /*killer*/) override
+    {
+        _events.Reset();
+        NotifyHelpers(DATA_ZHAO_REN_HELPERS_STOP);
+        me->SetDisableGravity(false);
+        me->GetMotionMaster()->MoveFall();
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (!UpdateVictim())
+            return;
+
+        // the fireworks bring him down twice
+        if (!_grounded && ((_landings == 0 && me->GetHealthPct() <= 70.5f) || (_landings == 1 && me->GetHealthPct() <= 25.5f)))
+        {
+            _grounded = true;
+            ++_landings;
+            _events.CancelEvent(EVENT_ZHAO_REN_LIGHTNING_POOL);
+            me->GetMotionMaster()->MovePoint(POINT_ZHAO_REN_LAND, ZhaoRenLandPosition, false, {}, 7.5f);
+        }
+
+        _events.Update(diff);
+
+        if (me->HasUnitState(UNIT_STATE_CASTING | UNIT_STATE_STUNNED))
+            return;
+
+        while (uint32 eventId = _events.ExecuteEvent())
+        {
+            switch (eventId)
+            {
+                case EVENT_ZHAO_REN_LIGHTNING_POOL:
+                    if (Unit* target = SelectTarget(SelectTargetMethod::Random, 0, 0.0f, true))
+                        DoCast(target, SPELL_ZHAO_REN_LIGHTNING_POOL);
+                    _events.Repeat(5s);
+                    break;
+                case EVENT_ZHAO_REN_SERPENT_SWEEP:
+                    DoCastAOE(SPELL_ZHAO_REN_SERPENT_SWEEP);
+                    break;
+                case EVENT_ZHAO_REN_TAKE_OFF:
+                    _grounded = false;
+                    NotifyHelpers(DATA_ZHAO_REN_HELPERS_STOP);
+                    me->GetMotionMaster()->MovePath(PATH_ZHAO_REN_FLIGHT, true);
+                    break;
+                default:
+                    break;
+            }
+
+            if (me->HasUnitState(UNIT_STATE_CASTING))
+                return;
+        }
+    }
+
+private:
+    void NotifyHelpers(uint32 data)
+    {
+        std::list<Creature*> helpers;
+        me->GetCreatureListWithEntryInGrid(helpers, NPC_JI_FIREPAW_ZHAO_REN, 100.0f);
+        me->GetCreatureListWithEntryInGrid(helpers, NPC_AYSA_CLOUDSINGER_ZHAO_REN, 100.0f);
+        for (Creature* helper : helpers)
+            WanderingIsleDoWithPair(me, helper, [data](WorldObject* /*zhaoRen*/, WorldObject* target)
+            {
+                if (CreatureAI* ai = target->ToCreature()->AI())
+                    ai->SetData(data, data);
+            });
+    }
+
+    EventMap _events;
+    uint8 _landings;
+    bool _grounded;
+};
+
+enum RescueInjuredSailor
+{
+    SPELL_RESCUE_INJURED_SAILOR_MALE    = 105520,
+    SPELL_RESCUE_INJURED_SAILOR_FEMALE  = 129340
+};
+
+// 129341 - AICast Rescue Injured Sailor Based on Gender
+class spell_aicast_rescue_injured_sailor : public SpellScript
+{
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ SPELL_RESCUE_INJURED_SAILOR_MALE, SPELL_RESCUE_INJURED_SAILOR_FEMALE });
+    }
+
+    void HandleDummy(SpellEffIndex /*effIndex*/)
+    {
+        Unit* target = GetHitUnit();
+        target->CastSpell(target, target->GetNativeGender() == GENDER_FEMALE ? SPELL_RESCUE_INJURED_SAILOR_FEMALE : SPELL_RESCUE_INJURED_SAILOR_MALE, true);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_aicast_rescue_injured_sailor::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
+enum FanTheFlames
+{
+    SPELL_FAN_THE_FLAMES_THROW_WOOD         = 109090,
+    SPELL_FAN_THE_FLAMES_BLOW_AIR           = 109095,
+    SPELL_FAN_THE_FLAMES_BLOW_AIR_BIG       = 109105,
+    SPELL_FAN_THE_FLAMES_BLOW_AIR_BIGGER    = 109109
+};
+
+// 102522 - Fan the Flames
+class spell_fan_the_flames : public AuraScript
+{
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo(
+        {
+            SPELL_FAN_THE_FLAMES_THROW_WOOD,
+            SPELL_FAN_THE_FLAMES_BLOW_AIR,
+            SPELL_FAN_THE_FLAMES_BLOW_AIR_BIG,
+            SPELL_FAN_THE_FLAMES_BLOW_AIR_BIGGER
+        });
+    }
+
+    void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        GetTarget()->CastSpell(GetTarget(), SPELL_FAN_THE_FLAMES_THROW_WOOD, true);
+    }
+
+    void HandleEffectPeriodic(AuraEffect const* aurEff)
+    {
+        // order of one retail channel (750 ms ticks); the last blow carries the quest credit
+        uint32 spellId = 0;
+        switch (aurEff->GetTickNumber())
+        {
+            case 7:
+            case 9:
+            case 12:
+            case 14:
+                spellId = SPELL_FAN_THE_FLAMES_BLOW_AIR;
+                break;
+            case 11:
+            case 13:
+                spellId = SPELL_FAN_THE_FLAMES_BLOW_AIR_BIG;
+                break;
+            case 15:
+                spellId = SPELL_FAN_THE_FLAMES_BLOW_AIR_BIGGER;
+                break;
+            default:
+                return;
+        }
+
+        GetTarget()->CastSpell(GetTarget(), spellId, true);
+    }
+
+    void Register() override
+    {
+        AfterEffectApply += AuraEffectApplyFn(spell_fan_the_flames::HandleApply, EFFECT_0, SPELL_AURA_PERIODIC_DUMMY, AURA_EFFECT_HANDLE_REAL);
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_fan_the_flames::HandleEffectPeriodic, EFFECT_0, SPELL_AURA_PERIODIC_DUMMY);
     }
 };
 
@@ -2085,6 +2354,12 @@ struct npc_aysa_vordraka_fight : public ScriptedAI
 {
     npc_aysa_vordraka_fight(Creature* creature) : ScriptedAI(creature) { }
 
+    void OnQuestAccept(Player* player, Quest const* quest) override
+    {
+        if (quest->GetQuestId() == QUEST_RISKING_IT_ALL)
+            me->CastSpell(player, SPELL_FORCECAST_SUMMON_AYSA_CINEMATIC_INTRO, true);
+    }
+
     void JustAppeared() override
     {
         me->SetReactState(REACT_DEFENSIVE);
@@ -2452,11 +2727,14 @@ void AddSC_zone_the_wandering_isle()
     RegisterCreatureAI(npc_ruk_ruk_rocket);
     RegisterCreatureAI(npc_aysa_vordraka_fight);
     RegisterCreatureAI(npc_vordraka);
+    RegisterCreatureAI(npc_zhao_ren);
 
     RegisterSpellScript(spell_force_summoner_to_ride_vehicle);
     RegisterSpellScript(spell_ride_drake);
     RegisterSpellScript(spell_meditation_timer_bar);
     RegisterSpellScript(spell_flame_spout);
+    RegisterSpellScript(spell_fan_the_flames);
+    RegisterSpellScript(spell_aicast_rescue_injured_sailor);
     RegisterSpellScript(spell_rock_jump_a);
     RegisterSpellScript(spell_shu_jump_to_rock);
     RegisterSpellScript(spell_water_spout_quest_credit);
@@ -2477,4 +2755,6 @@ void AddSC_zone_the_wandering_isle()
     new quest_the_way_of_the_tushui();
     new quest_only_the_worthy_shall_pass();
     new quest_the_passion_of_shen_zin_su();
+    new quest_huo_the_spirit_of_fire();
+    new player_wandering_isle_ship_cinematic();
 }
