@@ -16,6 +16,8 @@ UPDATE `creature` SET `position_x` = -8370.14, `position_y` = 252.10, `position_
 DELETE FROM `creature_addon` WHERE `guid` = 15190020;
 INSERT INTO `creature_addon` (`guid`, `SheathState`, `emote`, `auras`) VALUES
 (15190020, 1, 461, ''); -- sits
+-- The sniff's throne is a newer model, 0.37 yards further back and 0.06 lower than the 7.3.5 client's: the same place on this one
+UPDATE `creature` SET `position_x` = -8362.043, `position_y` = 230.911, `position_z` = 157.67, `orientation` = 2.25377 WHERE `guid` = 15190020 AND `id` = 100429;
 
 -- Anduin takes the letter
 UPDATE `creature_template` SET `npcflag` = 3, `ScriptName` = 'npc_the_fallen_lion_anduin' WHERE `entry` = 100429;
