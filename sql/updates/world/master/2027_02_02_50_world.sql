@@ -27,8 +27,8 @@ INSERT INTO `creature` (`guid`, `id`, `map`, `zoneId`, `areaId`, `spawnDifficult
 -- Jace stops in front of the throne
 UPDATE `creature` SET `position_x` = -8369.70, `position_y` = 240.37, `position_z` = 155.43, `orientation` = 5.40 WHERE `guid` = 15190032;
 
--- The court stays when the letter is delivered, but for Jaina, who leaves at the end of the council. Anduin sits until
--- Jace reveals the demons; only then does the standing one take his place. (The sniff ends before either of them goes.)
+-- The court stays when the letter is delivered, but for Jaina, who leaves at the end of the council. It goes when Jace
+-- reveals the demons, and the standing Anduin takes the place of the seated one.
 -- (Malfurion's and Tyrande's other condition group is the demon hunter's.)
 DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId` = 32 AND `SourceGroup` = 3 AND `SourceEntry` IN (100428, 100429, 100454, 100455, 100456, 100457, 100458, 100460, 100471, 100472) AND `ElseGroup` = 0;
 INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry`, `SourceId`, `ElseGroup`, `ConditionTypeOrReference`, `ConditionTarget`, `ConditionValue1`, `ConditionValue2`, `ConditionValue3`, `ConditionStringValue1`, `NegativeCondition`, `ErrorType`, `ErrorTextId`, `ScriptName`, `Comment`) VALUES
@@ -38,21 +38,29 @@ INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry
 (32, 3, 100429, 0, 0, 47, 0, 40593, 66, 0, '', 1, 0, 0, '', 'Anduin (court): not once Demons Among Us is done'),
 (32, 3, 100429, 0, 0, 48, 0, 285798, 0, 1, '', 1, 0, 0, '', 'Anduin (court): until Jace reveals the enemy'),
 (32, 3, 100454, 0, 0, 47, 0, 40517, 74, 0, '', 0, 0, 0, '', 'Muradin (court): from The Fallen Lion on'),
-(32, 3, 100454, 0, 0, 47, 0, 40593, 64, 0, '', 1, 0, 0, '', 'Muradin (court): until Demons Among Us is turned in'),
+(32, 3, 100454, 0, 0, 47, 0, 40593, 66, 0, '', 1, 0, 0, '', 'Muradin (court): not once Demons Among Us is done'),
+(32, 3, 100454, 0, 0, 48, 0, 285798, 0, 1, '', 1, 0, 0, '', 'Muradin (court): until Jace reveals the enemy'),
 (32, 3, 100455, 0, 0, 47, 0, 40517, 74, 0, '', 0, 0, 0, '', 'Moira (court): from The Fallen Lion on'),
-(32, 3, 100455, 0, 0, 47, 0, 40593, 64, 0, '', 1, 0, 0, '', 'Moira (court): until Demons Among Us is turned in'),
+(32, 3, 100455, 0, 0, 47, 0, 40593, 66, 0, '', 1, 0, 0, '', 'Moira (court): not once Demons Among Us is done'),
+(32, 3, 100455, 0, 0, 48, 0, 285798, 0, 1, '', 1, 0, 0, '', 'Moira (court): until Jace reveals the enemy'),
 (32, 3, 100456, 0, 0, 47, 0, 40517, 74, 0, '', 0, 0, 0, '', 'Falstad (court): from The Fallen Lion on'),
-(32, 3, 100456, 0, 0, 47, 0, 40593, 64, 0, '', 1, 0, 0, '', 'Falstad (court): until Demons Among Us is turned in'),
+(32, 3, 100456, 0, 0, 47, 0, 40593, 66, 0, '', 1, 0, 0, '', 'Falstad (court): not once Demons Among Us is done'),
+(32, 3, 100456, 0, 0, 48, 0, 285798, 0, 1, '', 1, 0, 0, '', 'Falstad (court): until Jace reveals the enemy'),
 (32, 3, 100457, 0, 0, 47, 0, 40517, 74, 0, '', 0, 0, 0, '', 'Malfurion (court): from The Fallen Lion on'),
-(32, 3, 100457, 0, 0, 47, 0, 40593, 64, 0, '', 1, 0, 0, '', 'Malfurion (court): until Demons Among Us is turned in'),
+(32, 3, 100457, 0, 0, 47, 0, 40593, 66, 0, '', 1, 0, 0, '', 'Malfurion (court): not once Demons Among Us is done'),
+(32, 3, 100457, 0, 0, 48, 0, 285798, 0, 1, '', 1, 0, 0, '', 'Malfurion (court): until Jace reveals the enemy'),
 (32, 3, 100458, 0, 0, 47, 0, 40517, 74, 0, '', 0, 0, 0, '', 'Tyrande (court): from The Fallen Lion on'),
-(32, 3, 100458, 0, 0, 47, 0, 40593, 64, 0, '', 1, 0, 0, '', 'Tyrande (court): until Demons Among Us is turned in'),
+(32, 3, 100458, 0, 0, 47, 0, 40593, 66, 0, '', 1, 0, 0, '', 'Tyrande (court): not once Demons Among Us is done'),
+(32, 3, 100458, 0, 0, 48, 0, 285798, 0, 1, '', 1, 0, 0, '', 'Tyrande (court): until Jace reveals the enemy'),
 (32, 3, 100460, 0, 0, 47, 0, 40517, 74, 0, '', 0, 0, 0, '', 'Velen (court): from The Fallen Lion on'),
-(32, 3, 100460, 0, 0, 47, 0, 40593, 64, 0, '', 1, 0, 0, '', 'Velen (court): until Demons Among Us is turned in'),
+(32, 3, 100460, 0, 0, 47, 0, 40593, 66, 0, '', 1, 0, 0, '', 'Velen (court): not once Demons Among Us is done'),
+(32, 3, 100460, 0, 0, 48, 0, 285798, 0, 1, '', 1, 0, 0, '', 'Velen (court): until Jace reveals the enemy'),
 (32, 3, 100471, 0, 0, 47, 0, 40517, 74, 0, '', 0, 0, 0, '', 'Gelbin (court): from The Fallen Lion on'),
-(32, 3, 100471, 0, 0, 47, 0, 40593, 64, 0, '', 1, 0, 0, '', 'Gelbin (court): until Demons Among Us is turned in'),
+(32, 3, 100471, 0, 0, 47, 0, 40593, 66, 0, '', 1, 0, 0, '', 'Gelbin (court): not once Demons Among Us is done'),
+(32, 3, 100471, 0, 0, 48, 0, 285798, 0, 1, '', 1, 0, 0, '', 'Gelbin (court): until Jace reveals the enemy'),
 (32, 3, 100472, 0, 0, 47, 0, 40517, 74, 0, '', 0, 0, 0, '', 'Aysa (court): from The Fallen Lion on'),
-(32, 3, 100472, 0, 0, 47, 0, 40593, 64, 0, '', 1, 0, 0, '', 'Aysa (court): until Demons Among Us is turned in');
+(32, 3, 100472, 0, 0, 47, 0, 40593, 66, 0, '', 1, 0, 0, '', 'Aysa (court): not once Demons Among Us is done'),
+(32, 3, 100472, 0, 0, 48, 0, 285798, 0, 1, '', 1, 0, 0, '', 'Aysa (court): until Jace reveals the enemy');
 
 DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId` = 32 AND `SourceGroup` = 3 AND `SourceEntry` = 100973 AND `ElseGroup` IN (1, 2);
 INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry`, `SourceId`, `ElseGroup`, `ConditionTypeOrReference`, `ConditionTarget`, `ConditionValue1`, `ConditionValue2`, `ConditionValue3`, `ConditionStringValue1`, `NegativeCondition`, `ErrorType`, `ErrorTextId`, `ScriptName`, `Comment`) VALUES

@@ -1260,17 +1260,20 @@ INSERT INTO `gameobject` (`guid`, `id`, `map`, `zoneId`, `areaId`, `spawnDifficu
 (15190396, 245649, 0, 1519, 6292, '0', 0, 0, -8370.208, 248.226, 155.347, 2.48435, 0.166825, -0.087526, 0.927752, 0.322158, 120, 255, 1, 0),
 (15190397, 245649, 0, 1519, 6292, '0', 0, 0, -8370.177, 246.028, 155.347, 5.78769, -0.073764, -0.173350, -0.246158, 0.950744, 120, 255, 1, 0);
 
--- Who sees the funeral: from taking the quest. When it ends is not known (it was still there after the turn-in, with
--- Demons Among Us offered), so it ends with that quest, which is played in the same throne room.
+-- Who sees the funeral: from taking the quest. The mourners and the wreaths go when Jace reveals the demons, in Demons Among
+-- Us. The coffin and the flowers stay past that quest's hand-in, until the player leaves the Keep for Illidari Allies.
+-- (The flowers outside the throne room go with the mourners there; one entry has one set of conditions here.)
 DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId` = 32 AND ((`SourceGroup` = 3 AND `SourceEntry` IN (100501, 100449)) OR (`SourceGroup` = 5 AND `SourceEntry` IN (245640, 245687, 245649)));
 INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry`, `SourceId`, `ElseGroup`, `ConditionTypeOrReference`, `ConditionTarget`, `ConditionValue1`, `ConditionValue2`, `ConditionValue3`, `ConditionStringValue1`, `NegativeCondition`, `ErrorType`, `ErrorTextId`, `ScriptName`, `Comment`) VALUES
 (32, 3, 100501, 0, 0, 47, 0, 40517, 74, 0, '', 0, 0, 0, '', 'Weary-Eyed Mourner: from The Fallen Lion on'),
-(32, 3, 100501, 0, 0, 47, 0, 40593, 64, 0, '', 1, 0, 0, '', 'Weary-Eyed Mourner: until Demons Among Us is turned in'),
+(32, 3, 100501, 0, 0, 47, 0, 40593, 66, 0, '', 1, 0, 0, '', 'Weary-Eyed Mourner: not once Demons Among Us is done'),
+(32, 3, 100501, 0, 0, 48, 0, 285798, 0, 1, '', 1, 0, 0, '', 'Weary-Eyed Mourner: until Jace reveals the enemy'),
 (32, 3, 100449, 0, 0, 47, 0, 40517, 74, 0, '', 0, 0, 0, '', 'Stormwind Royal Guard (funeral): from The Fallen Lion on'),
 (32, 3, 100449, 0, 0, 47, 0, 40593, 64, 0, '', 1, 0, 0, '', 'Stormwind Royal Guard (funeral): until Demons Among Us is turned in'),
-(32, 5, 245640, 0, 0, 47, 0, 40517, 74, 0, '', 0, 0, 0, '', 'Varian''s Coffin: from The Fallen Lion on'),
-(32, 5, 245640, 0, 0, 47, 0, 40593, 64, 0, '', 1, 0, 0, '', 'Varian''s Coffin: until Demons Among Us is turned in'),
 (32, 5, 245687, 0, 0, 47, 0, 40517, 74, 0, '', 0, 0, 0, '', 'Large Wreath (funeral): from The Fallen Lion on'),
-(32, 5, 245687, 0, 0, 47, 0, 40593, 64, 0, '', 1, 0, 0, '', 'Large Wreath (funeral): until Demons Among Us is turned in'),
+(32, 5, 245687, 0, 0, 47, 0, 40593, 66, 0, '', 1, 0, 0, '', 'Large Wreath (funeral): not once Demons Among Us is done'),
+(32, 5, 245687, 0, 0, 48, 0, 285798, 0, 1, '', 1, 0, 0, '', 'Large Wreath (funeral): until Jace reveals the enemy'),
+(32, 5, 245640, 0, 0, 47, 0, 40517, 74, 0, '', 0, 0, 0, '', 'Varian''s Coffin: from The Fallen Lion on'),
+(32, 5, 245640, 0, 0, 47, 0, 44120, 64, 0, '', 1, 0, 0, '', 'Varian''s Coffin: until Illidari Allies is turned in'),
 (32, 5, 245649, 0, 0, 47, 0, 40517, 74, 0, '', 0, 0, 0, '', 'Flowers (funeral): from The Fallen Lion on'),
-(32, 5, 245649, 0, 0, 47, 0, 40593, 64, 0, '', 1, 0, 0, '', 'Flowers (funeral): until Demons Among Us is turned in');
+(32, 5, 245649, 0, 0, 47, 0, 44120, 64, 0, '', 1, 0, 0, '', 'Flowers (funeral): until Illidari Allies is turned in');
