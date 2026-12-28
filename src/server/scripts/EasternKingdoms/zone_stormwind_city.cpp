@@ -20,6 +20,7 @@
 #include "Conversation.h"
 #include "ConversationAI.h"
 #include "CreatureAIImpl.h"
+#include "GameTime.h"
 #include "MotionMaster.h"
 #include "MoveSplineInit.h"
 #include "ObjectAccessor.h"
@@ -32,6 +33,7 @@
 #include "CrossPartitionGuard.h"
 #include "Spell.h"
 #include "SpellScript.h"
+#include "TaskScheduler.h"
 #include "TemporarySummon.h"
 #include "Vehicle.h"
 
@@ -718,6 +720,161 @@ private:
     Milliseconds _countdown;
 };
 
+struct HarborSendOff
+{
+    uint32 Entry;
+    uint32 ConversationId;
+    float Range;
+};
+
+static constexpr std::array<HarborSendOff, 4> HarborSendOffs =
+{{
+    {  36799, 2482, 25.0f }, // Recruiter Burns
+    {  29712, 2552, 24.0f }, // Harbor Guard
+    { 108896, 2554, 17.0f }, // Commander Sharp
+    { 108916, 2553, 21.0f }  // Knight Dameron
+}};
+
+static constexpr Seconds HarborSendOffCooldown = 5min;
+
+// 36799, 29712, 108896, 108916 - the soldiers along the way to Knight Dameron's ship: each has a word for a player who is
+// done with To Be Prepared and walks by. The ranges are where the player was in a retail sniff (12.1.7.71586); that a
+// soldier does not repeat it for some minutes is a guess.
+struct npc_stormwind_harbor_send_off : public ScriptedAI
+{
+    npc_stormwind_harbor_send_off(Creature* creature) : ScriptedAI(creature) { }
+
+    void MoveInLineOfSight(Unit* who) override
+    {
+        if (Player* player = who->ToPlayer())
+            SendOff(player);
+
+        ScriptedAI::MoveInLineOfSight(who);
+    }
+
+private:
+    void SendOff(Player* player)
+    {
+        auto sendOff = std::find_if(HarborSendOffs.begin(), HarborSendOffs.end(), [this](HarborSendOff const& candidate) { return candidate.Entry == me->GetEntry(); });
+        if (sendOff == HarborSendOffs.end() || !me->IsWithinDist2d(player, sendOff->Range)
+            || player->GetQuestStatus(QUEST_TO_BE_PREPARED) != QUEST_STATUS_COMPLETE)
+            return;
+
+        TimePoint now = GameTime::Now();
+        std::erase_if(_sentOff, [now](auto const& entry) { return entry.second <= now; });
+        if (!_sentOff.try_emplace(player->GetGUID(), now + HarborSendOffCooldown).second)
+            return;
+
+        if (Conversation* conversation = Conversation::CreateConversation(sendOff->ConversationId, player, *player, player->GetGUID(), nullptr, false))
+        {
+            conversation->AddActor(0, 0, me->GetGUID());
+            conversation->Start();
+        }
+    }
+
+    std::unordered_map<ObjectGuid, TimePoint> _sentOff;
+};
+
+enum MatthewDeylingData
+{
+    NPC_ESMUND_BRIGHTSHIELD                 = 108204,
+    NPC_BLOODROSE                           = 108205,
+
+    SPELL_ARCANE_CHANNELING                 = 182938,
+    SPELL_DEMON_ILLUSION_SPAWN_COSMETIC     = 215026,
+    SPELL_ARCANE_CAST_OMNI                  = 215046,
+
+    // Groups 0 to 9 describe the demons of DemonIllusions, in its order
+    SAY_NEXT_DEMON                          = 10
+};
+
+static constexpr std::array<uint32, 10> DemonIllusions =
+{
+    108241, // Felguard
+    108292, // Wrathguard
+    108294, // Felstalker
+    108295, // Felhound
+    108296, // Doomguard
+    108297, // Pit Lord
+    108298, // Dreadlord
+    108299, // Infernal
+    108300, // Imp Mother
+    108301  // Fel Lord
+};
+
+static constexpr Position DemonIllusionPosition = { -8243.41f, 1236.58f, 5.31f, 3.15f };
+
+// 108203 - Matthew Deyling: tells the recruits in the harbor's tent about the Legion's demons. Bloodrose and Esmund
+// Brightshield conjure one illusion after another, in no order (the same demon can come twice running); he describes it
+// and calls for the next. The rhythm is a retail sniff's (12.1.7.71586).
+struct npc_matthew_deyling : public ScriptedAI
+{
+    npc_matthew_deyling(Creature* creature) : ScriptedAI(creature) { }
+
+    void JustAppeared() override
+    {
+        _scheduler.CancelAll();
+        _scheduler.Schedule(1s, [this](TaskContext /*context*/) { ShowDemon(); });
+        _scheduler.Schedule(1s, [this](TaskContext context)
+        {
+            // The illusion's change interrupts it
+            ForEachMage([](Creature* mage)
+            {
+                if (!mage->HasAura(SPELL_ARCANE_CHANNELING))
+                    mage->CastSpell(mage, SPELL_ARCANE_CHANNELING, false);
+            });
+            context.Repeat(2s);
+        });
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _scheduler.Update(diff);
+    }
+
+private:
+    template <typename Action>
+    void ForEachMage(Action const& action)
+    {
+        for (uint32 entry : { NPC_ESMUND_BRIGHTSHIELD, NPC_BLOODROSE })
+            if (Creature* mage = me->FindNearestCreature(entry, 30.0f))
+                action(mage);
+    }
+
+    void ShowDemon()
+    {
+        uint32 demon = urand(0, DemonIllusions.size() - 1);
+        if (Creature* illusion = me->SummonCreature(DemonIllusions[demon], DemonIllusionPosition, TEMPSUMMON_TIMED_DESPAWN, 1min))
+        {
+            _illusionGuid = illusion->GetGUID();
+            illusion->SetReactState(REACT_PASSIVE);
+            illusion->CastSpell(illusion, SPELL_DEMON_ILLUSION_SPAWN_COSMETIC, true);
+        }
+        Talk(demon);
+
+        _scheduler.Schedule(20500ms, 21200ms, [this](TaskContext /*context*/)
+        {
+            Talk(SAY_NEXT_DEMON);
+            _scheduler.Schedule(3600ms, 4200ms, [this](TaskContext /*context*/) { HideDemon(); });
+        });
+    }
+
+    void HideDemon()
+    {
+        ForEachMage([](Creature* mage) { mage->CastSpell(mage, SPELL_ARCANE_CAST_OMNI, true); });
+        if (Creature* illusion = ObjectAccessor::GetCreature(*me, _illusionGuid))
+        {
+            illusion->CastSpell(illusion, SPELL_DEMON_ILLUSION_SPAWN_COSMETIC, true);
+            illusion->DespawnOrUnsummon(1500ms);
+        }
+
+        _scheduler.Schedule(2500ms, 6s, [this](TaskContext /*context*/) { ShowDemon(); });
+    }
+
+    TaskScheduler _scheduler;
+    ObjectGuid _illusionGuid;
+};
+
 // 40517 - The Fallen Lion: Genn's send-off when the player takes it on the Skybreaker
 class quest_the_fallen_lion : public QuestScript
 {
@@ -1036,6 +1193,8 @@ void AddSC_stormwind_city()
     RegisterCreatureAI(npc_demons_among_us_jace);
     RegisterCreatureAI(npc_to_be_prepared_duelist);
     RegisterCreatureAI(npc_the_fallen_lion_gilnean_gryphon);
+    RegisterCreatureAI(npc_stormwind_harbor_send_off);
+    RegisterCreatureAI(npc_matthew_deyling);
 
     // Quests
     new quest_the_fallen_lion();
