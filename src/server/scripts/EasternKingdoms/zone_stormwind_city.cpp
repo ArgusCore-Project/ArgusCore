@@ -226,20 +226,21 @@ enum DemonsAmongUsData
 
     OBJECTIVE_LEARN_WHAT_JACE_KNOWS         = 285798,
 
-    NPC_ANDUIN_WRYNN_USUAL                  = 107574,
+    NPC_JACE_DARKWEAVER_STANDING            = 100675,
 
     // The Fallen Lion's reward: the aura lasts as long as the Jace it summons
     SPELL_SUMMON_JACE_DARKWEAVER            = 200891,
 
-    SAY_JACE_URGENT_NEWS                    = 0,
     SAY_JACE_SAY_THE_WORD                   = 1,
     SAY_JACE_THE_ENEMY_IS_AMONG_US          = 2,
-    SAY_ANDUIN_HEAR_THE_DEMON_HUNTER        = 0,
 
-    EVENT_JACE_URGENT_NEWS                  = 1,
-    EVENT_ANDUIN_HEARS_THE_DEMON_HUNTER,
-    EVENT_JACE_ARRIVAL_ENDS
+    // Also played, with the player in Jace's place, for the demon hunter
+    CONVERSATION_ILLIDARI_AMONG_US          = 3053,
+
+    EVENT_JACE_ARRIVAL_ENDS                 = 1
 };
+
+static constexpr Position JaceInFrontOfTheThrone = { -8369.80f, 240.32f, 155.39f, 5.39f };
 
 static bool HasObjectiveDoneInLog(Player const* player, uint32 questId, uint32 objectiveId)
 {
@@ -286,6 +287,7 @@ enum TheFallenLionData
     NPC_HEAR_LEADERS_MOURNING_CREDIT        = 100454,
 
     NPC_JAINA_PROUDMOORE_COURT              = 100428,
+    NPC_ANDUIN_WRYNN_COURT                  = 100429,
     NPC_MURADIN_BRONZEBEARD_COURT           = 100454,
     NPC_MALFURION_STORMRAGE_COURT           = 100457,
     NPC_TYRANDE_WHISPERWIND_COURT           = 100458,
@@ -585,9 +587,9 @@ private:
     Milliseconds _lookTimer;
 };
 
-// 101858, 100675 - Jace Darkweaver (Demons Among Us): the first is the one The Fallen Lion's reward summons, who tells
-// Anduin why he came; the second stands in his place when he is gone, for the player who has not yet taken the quest or
-// given the word. Either offers the quest, and the player's word reveals the enemy.
+// 101858, 100675 - Jace Darkweaver (Demons Among Us): the first is the one The Fallen Lion's reward summons, who runs up
+// to the throne; the second then stands in his place, for the player who has not yet taken the quest or given the word.
+// Either offers the quest, and the player's word reveals the enemy.
 struct npc_demons_among_us_jace : public ScriptedAI
 {
     npc_demons_among_us_jace(Creature* creature) : ScriptedAI(creature) { }
@@ -599,9 +601,9 @@ struct npc_demons_among_us_jace : public ScriptedAI
             return;
 
         _summonerGuid = player->GetGUID();
-        _events.ScheduleEvent(EVENT_JACE_URGENT_NEWS, 1s);
-        _events.ScheduleEvent(EVENT_ANDUIN_HEARS_THE_DEMON_HUNTER, 4s);
-        _events.ScheduleEvent(EVENT_JACE_ARRIVAL_ENDS, 17s);
+        me->GetMotionMaster()->MovePoint(0, JaceInFrontOfTheThrone, true, JaceInFrontOfTheThrone.GetOrientation(), {},
+            MovementWalkRunSpeedSelectionMode::ForceRun);
+        _events.ScheduleEvent(EVENT_JACE_ARRIVAL_ENDS, 3700ms);
     }
 
     void OnQuestAccept(Player* player, Quest const* quest) override
@@ -630,28 +632,17 @@ struct npc_demons_among_us_jace : public ScriptedAI
         {
             switch (eventId)
             {
-                case EVENT_JACE_URGENT_NEWS:
-                    Talk(SAY_JACE_URGENT_NEWS, ObjectAccessor::GetPlayer(*me, _summonerGuid));
-                    break;
-                case EVENT_ANDUIN_HEARS_THE_DEMON_HUNTER:
-                    if (Creature* anduin = me->FindNearestCreature(NPC_ANDUIN_WRYNN_USUAL, 60.0f))
-                    {
-                        // Map Partitioning: Stormwind (map 0) can be split, and Anduin may belong to another partition
-                        auto talk = [summonerGuid = _summonerGuid](WorldObject* speaker, WorldObject* /*jace*/)
-                        {
-                            speaker->ToCreature()->AI()->Talk(SAY_ANDUIN_HEAR_THE_DEMON_HUNTER,
-                                ObjectAccessor::GetPlayer(*speaker, summonerGuid));
-                        };
-                        if (!Trinity::MapPartitioning::GuardAndDeferCrossPartitionPair(me->GetMap(), anduin, me, false, talk))
-                            talk(anduin, me);
-                    }
-                    break;
                 case EVENT_JACE_ARRIVAL_ENDS:
-                    // The standing Jace waits for the aura to end, and the player would not see him until they next moved
                     if (Player* player = ObjectAccessor::GetPlayer(*me, _summonerGuid))
                     {
-                        player->RemoveAurasDueToSpell(SPELL_SUMMON_JACE_DARKWEAVER);
-                        player->UpdateObjectVisibility(false);
+                        DoWithPair(me, player, [](WorldObject* /*jace*/, WorldObject* target)
+                        {
+                            // The standing Jace waits for the aura to end, and the player would not see him until they next moved
+                            Player* player = target->ToPlayer();
+                            player->RemoveAurasDueToSpell(SPELL_SUMMON_JACE_DARKWEAVER);
+                            player->UpdateObjectVisibility(false);
+                            ReceiveJace(player);
+                        });
                     }
                     me->DespawnOrUnsummon();
                     break;
@@ -662,6 +653,49 @@ struct npc_demons_among_us_jace : public ScriptedAI
     }
 
 private:
+    // Malfurion and Tyrande turn to him; then the two speak, he gives his news and Anduin answers
+    static void ReceiveJace(Player* player)
+    {
+        for (uint32 entry : { NPC_MALFURION_STORMRAGE_COURT, NPC_TYRANDE_WHISPERWIND_COURT })
+        {
+            Creature* leader = FindInCourt(player, entry, false);
+            if (!leader)
+                continue;
+
+            DoWithPair(player, leader, [entry](WorldObject* target, WorldObject* /*leader*/)
+            {
+                if (Creature* copy = SummonPersonalLeader(target->ToPlayer(), entry, 30s))
+                {
+                    copy->m_Events.AddEventAtOffset([copy]
+                    {
+                        copy->SetFacingTo(copy->GetAbsoluteAngle(JaceInFrontOfTheThrone));
+                    }, 1900ms);
+                }
+            });
+        }
+
+        player->m_Events.AddEventAtOffset([player]
+        {
+            Creature* malfurion = FindInCourt(player, NPC_MALFURION_STORMRAGE_COURT, true);
+            Creature* tyrande = FindInCourt(player, NPC_TYRANDE_WHISPERWIND_COURT, true);
+            Creature* jace = FindInCourt(player, NPC_JACE_DARKWEAVER_STANDING, false);
+            Creature* anduin = FindInCourt(player, NPC_ANDUIN_WRYNN_COURT, false);
+            if (!malfurion || !tyrande || !jace || !anduin)
+                return;
+
+            Conversation* conversation = Conversation::CreateConversation(CONVERSATION_ILLIDARI_AMONG_US, player, *player, player->GetGUID(), nullptr, false);
+            if (!conversation)
+                return;
+
+            // Its script has set the speakers of the demon hunter's version, where the player speaks in Jace's place
+            conversation->AddActor(0, 0, malfurion->GetGUID());
+            conversation->AddActor(0, 1, tyrande->GetGUID());
+            conversation->AddActor(0, 2, jace->GetGUID());
+            conversation->AddActor(0, 3, anduin->GetGUID());
+            conversation->Start();
+        }, 2400ms);
+    }
+
     EventMap _events;
     ObjectGuid _summonerGuid;
 };
