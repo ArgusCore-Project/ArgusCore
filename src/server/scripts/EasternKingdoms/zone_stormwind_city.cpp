@@ -275,7 +275,8 @@ static void DoWithPair(WorldObject* a, WorldObject* b, Action action)
 }
 
 // The Fallen Lion, after the Broken Shore: Genn sends the player off from the gunship; in the throne room the court
-// mourns Varian, then holds council, and listening to its end delivers Varian's letter
+// mourns Varian, and when the player gives Anduin the letter it holds council. The conversations, their timing and the
+// flight are those of a retail sniff (12.1.7.71586), checked against the 7.3.5 client data.
 enum TheFallenLionData
 {
     QUEST_THE_FALLEN_LION                   = 40517,
@@ -284,18 +285,33 @@ enum TheFallenLionData
 
     NPC_HEAR_LEADERS_MOURNING_CREDIT        = 100454,
 
+    NPC_JAINA_PROUDMOORE_COURT              = 100428,
+    NPC_MURADIN_BRONZEBEARD_COURT           = 100454,
+    NPC_MALFURION_STORMRAGE_COURT           = 100457,
+    NPC_TYRANDE_WHISPERWIND_COURT           = 100458,
+    NPC_PROPHET_VELEN_COURT                 = 100460,
+    NPC_GELBIN_MEKKATORQUE_COURT            = 100471,
+
     ITEM_LETTER_TO_ANDUIN                   = 132251,
 
-    // 120 s; marks a player whose court scene is playing, so entering again does not start it twice
-    SPELL_PLAYER_LISTENING_TO_LEADERS       = 200102,
+    // 120 s; marks a player who has heard the court mourn, so entering again does not start it over
+    SPELL_PLAYER_HEARD_LEADERS_MOURNING     = 200102,
+    SPELL_PLAYER_LISTENING_TO_LEADERS       = 202552,
+    // Counts the letter and removes SPELL_PLAYER_LISTENING_TO_LEADERS
     SPELL_LISTEN_TO_KING_ANDUIN_CREDIT      = 198244,
 
-    CONVERSATION_LEADERS_MOURNING           = 926,
-    CONVERSATION_LEADERS_COUNCIL            = 787,
+    // Jaina's leave
+    SPELL_COSMETIC_TELEPORT                 = 199497,
+    SPELL_INVISIBLE_MAN_TRANSFORM           = 187027,
+
     CONVERSATION_GENN_SEND_OFF              = 782,
+    CONVERSATION_LEADERS_COUNCIL            = 787,
+    CONVERSATION_LEADERS_MOURNING           = 926,
     CONVERSATION_TESS_AND_CROWLEY_RAGE      = 1076,
     CONVERSATION_TESS_AND_CROWLEY_THE_KEEP  = 1077,
     CONVERSATION_TESS_AND_CROWLEY_VENGEANCE = 3042,
+
+    GOSSIP_MENU_LETTER_TO_ANDUIN            = 19075,
 
     // The optional-looking "Ride a gryphon to Stormwind Keep" has no optional flag, and the letter's objective is
     // sequenced after it: the ride is part of the quest
@@ -310,8 +326,11 @@ enum TheFallenLionData
     EVENT_GILNEAN_GRYPHON_TAKE_OFF          = 1
 };
 
-// The council begins as Falstad, the last of the mourners, speaks (the retail chat log has both in the same second)
-static constexpr Milliseconds LeadersCouncilDelay = 13s;
+// From the letter to the first line of the council, and from there to the credit
+static constexpr Milliseconds LeadersCouncilDelay = 3230ms;
+static constexpr Milliseconds LeadersCouncilCreditDelay = 91400ms;
+// The mark has no duration of its own: one left behind by a player who logs out during the council must run out
+static constexpr Milliseconds LeadersCouncilMarkDuration = 100s;
 
 static bool IsListeningToKingAnduin(Player const* player)
 {
@@ -319,12 +338,38 @@ static bool IsListeningToKingAnduin(Player const* player)
         && !player->IsQuestObjectiveComplete(QUEST_THE_FALLEN_LION, OBJECTIVE_LISTEN_TO_KING_ANDUIN);
 }
 
+static constexpr float CourtSearchRange = 60.0f;
+
+// The one everybody sees, or the player's own
+static Creature* FindInCourt(Player const* player, uint32 entry, bool personal)
+{
+    FindCreatureOptions options;
+    options.CreatureId = entry;
+    if (personal)
+        options.PrivateObjectOwnerGuid = player->GetGUID();
+    else
+        options.IgnorePrivateObjects = true;
+    return player->FindNearestCreatureWithOptions(CourtSearchRange, options);
+}
+
+// Only this player sees the leader move: a copy of their own takes the place of the one everybody sees
+static Creature* SummonPersonalLeader(Player* player, uint32 entry, Milliseconds duration)
+{
+    if (Creature* previous = FindInCourt(player, entry, true))
+        previous->DespawnOrUnsummon();
+
+    Creature* leader = FindInCourt(player, entry, false);
+    return leader ? leader->SummonPersonalClone(leader->GetPosition(), TEMPSUMMON_TIMED_DESPAWN, duration, 0, 0, player) : nullptr;
+}
+
 static void StartFallenLionCourt(Player* player)
 {
-    if (!IsListeningToKingAnduin(player) || player->HasAura(SPELL_PLAYER_LISTENING_TO_LEADERS))
+    if (!IsListeningToKingAnduin(player) || player->HasAura(SPELL_PLAYER_HEARD_LEADERS_MOURNING)
+        || player->HasAura(SPELL_PLAYER_LISTENING_TO_LEADERS))
         return;
 
-    player->CastSpell(player, SPELL_PLAYER_LISTENING_TO_LEADERS, true);
+    // Retail's spell for it (199400) would let everyone nearby hear it
+    player->CastSpell(player, SPELL_PLAYER_HEARD_LEADERS_MOURNING, true);
     Conversation::CreateConversation(CONVERSATION_LEADERS_MOURNING, player, *player, player->GetGUID());
 }
 
@@ -1148,23 +1193,122 @@ private:
     ObjectGuid _riderGuid;
 };
 
-// 926 - Conversation (the court mourns Varian): the council follows, and Varian's letter is handed over as it begins
-class conversation_the_fallen_lion_mourning : public ConversationAI
+// The leaders who come up to the throne for the council and go back to their places after it, each at their own time from
+// the letter on
+struct CouncilWalk
 {
-public:
-    using ConversationAI::ConversationAI;
+    uint32 Entry;
+    Milliseconds ComeDelay;
+    std::vector<Position> Come;
+    Milliseconds GoDelay;
+    std::vector<Position> Go;
+};
 
-    void OnStart() override
+static std::array<CouncilWalk, 5> const CouncilWalks =
+{{
+    { NPC_MURADIN_BRONZEBEARD_COURT, 100ms,
+        { { -8366.08f, 246.88f, 155.35f }, { -8363.65f, 243.80f, 155.34f }, { -8362.45f, 240.85f, 155.79f }, { -8361.26f, 238.44f, 156.19f, 4.54f } },
+        89700ms,
+        { { -8361.56f, 239.38f, 156.29f }, { -8363.31f, 241.88f, 155.79f }, { -8366.56f, 246.88f, 155.39f }, { -8367.85f, 248.81f, 155.39f, 3.40f } } },
+    { NPC_MALFURION_STORMRAGE_COURT, 100ms,
+        { { -8377.92f, 237.40f, 155.35f }, { -8376.52f, 235.33f, 155.34f }, { -8373.96f, 233.00f, 155.33f }, { -8371.34f, 231.40f, 155.98f }, { -8369.73f, 230.90f, 156.22f, 0.12f } },
+        91s,
+        { { -8371.76f, 233.29f, 156.06f }, { -8372.76f, 234.54f, 155.81f }, { -8374.26f, 236.04f, 155.39f }, { -8377.78f, 239.68f, 155.39f, 1.08f } } },
+    { NPC_GELBIN_MEKKATORQUE_COURT, 100ms,
+        { { -8375.64f, 240.37f, 155.39f }, { -8373.12f, 239.75f, 155.39f }, { -8369.44f, 240.91f, 155.39f }, { -8366.19f, 240.40f, 156.03f }, { -8364.19f, 238.90f, 156.28f }, { -8363.94f, 238.38f, 156.17f, 4.73f } },
+        93400ms,
+        { { -8364.16f, 238.79f, 156.28f }, { -8369.16f, 240.04f, 155.60f }, { -8379.39f, 242.20f, 155.39f, 0.62f } } },
+    { NPC_TYRANDE_WHISPERWIND_COURT, 1600ms,
+        { { -8373.45f, 237.04f, 155.39f }, { -8371.62f, 236.10f, 155.78f }, { -8370.62f, 235.60f, 156.03f }, { -8368.80f, 234.17f, 156.17f, 5.73f } },
+        89700ms,
+        { { -8371.12f, 236.62f, 156.03f }, { -8372.12f, 237.12f, 155.78f }, { -8374.95f, 239.58f, 155.39f, 1.54f } } },
+    { NPC_PROPHET_VELEN_COURT, 2800ms,
+        { { -8366.13f, 244.35f, 155.43f }, { -8364.13f, 241.85f, 155.75f }, { -8362.63f, 239.85f, 156.25f }, { -8360.88f, 237.60f, 156.75f }, { -8360.70f, 234.33f, 156.99f, 2.86f } },
+        94600ms,
+        { { -8361.54f, 235.69f, 157.00f }, { -8362.30f, 236.90f, 156.76f }, { -8363.08f, 238.16f, 156.20f }, { -8364.57f, 240.55f, 155.91f }, { -8365.11f, 241.42f, 155.43f }, { -8367.56f, 245.36f, 155.39f, 2.90f } } }
+}};
+
+static constexpr Milliseconds CouncilCopiesDuration = 105s;
+static constexpr Milliseconds JainaTeleportDelay = 89700ms;
+static constexpr Milliseconds JainaGoneDelay = 92200ms;
+
+static void WalkPath(Creature* creature, std::vector<Position> const& points)
+{
+    creature->GetMotionMaster()->LaunchMoveSpline([creature, &points](Movement::MoveSplineInit& init)
     {
-        conversation->m_Events.AddEvent([conversation = conversation]()
-        {
-            Player* player = ObjectAccessor::GetPlayer(*conversation, conversation->GetPrivateObjectOwner());
-            if (!player || !IsListeningToKingAnduin(player))
-                return;
+        Movement::PointsArray path;
+        path.emplace_back(creature->GetPositionX(), creature->GetPositionY(), creature->GetPositionZ());
+        for (Position const& point : points)
+            path.emplace_back(point.GetPositionX(), point.GetPositionY(), point.GetPositionZ());
+        init.MovebyPath(path);
+        init.SetWalk(true);
+        init.SetFacing(points.back().GetOrientation());
+    });
+}
 
-            player->DestroyItemCount(ITEM_LETTER_TO_ANDUIN, 1, true);
-            Conversation::CreateConversation(CONVERSATION_LEADERS_COUNCIL, player, *player, player->GetGUID());
+static void GatherCouncil(Player* player)
+{
+    for (CouncilWalk const& walk : CouncilWalks)
+    {
+        Creature* leader = SummonPersonalLeader(player, walk.Entry, CouncilCopiesDuration);
+        if (!leader)
+            continue;
+
+        leader->m_Events.AddEventAtOffset([leader, &walk] { WalkPath(leader, walk.Come); }, walk.ComeDelay);
+        leader->m_Events.AddEventAtOffset([leader, &walk] { WalkPath(leader, walk.Go); }, walk.GoDelay);
+    }
+
+    // The one everybody sees is hidden from the player once the council has counted
+    if (Creature* jaina = SummonPersonalLeader(player, NPC_JAINA_PROUDMOORE_COURT, CouncilCopiesDuration))
+    {
+        jaina->m_Events.AddEventAtOffset([jaina] { jaina->CastSpell(jaina, SPELL_COSMETIC_TELEPORT, false); }, JainaTeleportDelay);
+        jaina->m_Events.AddEventAtOffset([jaina] { jaina->CastSpell(jaina, SPELL_INVISIBLE_MAN_TRANSFORM, true); }, JainaGoneDelay);
+    }
+}
+
+static void StartCouncil(Player* player)
+{
+    Conversation* conversation = Conversation::CreateConversation(CONVERSATION_LEADERS_COUNCIL, player, *player, player->GetGUID(), nullptr, false);
+    if (!conversation)
+        return;
+
+    // Those who speak are the player's own
+    uint32 actorIdx = 1;
+    for (uint32 entry : { NPC_PROPHET_VELEN_COURT, NPC_TYRANDE_WHISPERWIND_COURT, NPC_JAINA_PROUDMOORE_COURT })
+    {
+        if (Creature* leader = FindInCourt(player, entry, true))
+            conversation->AddActor(0, actorIdx, leader->GetGUID());
+        ++actorIdx;
+    }
+    conversation->Start();
+}
+
+// 100429 - Anduin Wrynn (The Fallen Lion): giving him Varian's letter starts the council
+struct npc_the_fallen_lion_anduin : public ScriptedAI
+{
+    npc_the_fallen_lion_anduin(Creature* creature) : ScriptedAI(creature) { }
+
+    bool OnGossipSelect(Player* player, uint32 menuId, uint32 /*gossipListId*/) override
+    {
+        if (menuId != GOSSIP_MENU_LETTER_TO_ANDUIN)
+            return false;
+
+        CloseGossipMenuFor(player);
+        if (!IsListeningToKingAnduin(player) || player->HasAura(SPELL_PLAYER_LISTENING_TO_LEADERS))
+            return true;
+
+        // What retail's spell for it (197794) does, but for the mark, which it would leave on for good
+        player->DestroyItemCount(ITEM_LETTER_TO_ANDUIN, 1, true);
+        player->CastSpell(player, SPELL_PLAYER_LISTENING_TO_LEADERS, CastSpellExtraArgs(TRIGGERED_FULL_MASK)
+            .AddSpellMod(SPELLVALUE_DURATION, LeadersCouncilMarkDuration.count()));
+
+        GatherCouncil(player);
+        player->m_Events.AddEventAtOffset([player]
+        {
+            if (IsListeningToKingAnduin(player))
+                StartCouncil(player);
         }, LeadersCouncilDelay);
+        return true;
     }
 };
 
@@ -1182,14 +1326,18 @@ public:
             if (!player)
                 return;
 
-            player->RemoveAurasDueToSpell(SPELL_PLAYER_LISTENING_TO_LEADERS);
-            if (!IsListeningToKingAnduin(player))
-                return;
+            // The player may have gone anywhere while the court was talking
+            DoWithPair(conversation, player, [](WorldObject* /*conversation*/, WorldObject* target)
+            {
+                Player* listener = target->ToPlayer();
+                if (!IsListeningToKingAnduin(listener))
+                    return;
 
-            player->CastSpell(player, SPELL_LISTEN_TO_KING_ANDUIN_CREDIT, true);
-            // "Hear Leaders Mourning" (hidden, optional) only counts once the sequenced letter objective is done
-            player->KilledMonsterCredit(NPC_HEAR_LEADERS_MOURNING_CREDIT);
-        }, conversation->GetLastLineEndTime(conversation->GetPrivateObjectOwnerLocale()));
+                listener->CastSpell(listener, SPELL_LISTEN_TO_KING_ANDUIN_CREDIT, true);
+                // "Hear Leaders Mourning" (hidden, optional) only counts once the sequenced letter objective is done
+                listener->KilledMonsterCredit(NPC_HEAR_LEADERS_MOURNING_CREDIT);
+            });
+        }, LeadersCouncilCreditDelay);
     }
 };
 }
@@ -1210,6 +1358,7 @@ void AddSC_stormwind_city()
     RegisterCreatureAI(npc_demons_among_us_jace);
     RegisterCreatureAI(npc_to_be_prepared_duelist);
     RegisterCreatureAI(npc_the_fallen_lion_gilnean_gryphon);
+    RegisterCreatureAI(npc_the_fallen_lion_anduin);
     RegisterCreatureAI(npc_stormwind_harbor_send_off);
     RegisterCreatureAI(npc_matthew_deyling);
 
@@ -1219,7 +1368,6 @@ void AddSC_stormwind_city()
     new quest_a_weapon_of_the_alliance();
 
     // Conversations
-    RegisterConversationAI(conversation_the_fallen_lion_mourning);
     RegisterConversationAI(conversation_the_fallen_lion_council);
     RegisterConversationAI(conversation_stormwind_keep_demon_hunter);
 
