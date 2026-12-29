@@ -1,0 +1,56 @@
+name: PR checklist
+
+# Merge rule: a pull request that changes src/ or sql/ must have been
+# tested with map partitioning disabled and enabled (CONTRIBUTING.md).
+# This check reads the two boxes of the PR template; it builds and runs
+# nothing from the pull request.
+on:
+  pull_request:
+    branches: [main, master]
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: pr-checklist-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  partitioning:
+    name: Partitioning tested on and off
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check the partitioning boxes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # The description is read from the API at run time, so a re-run
+          # sees the current text. It is only ever matched with grep.
+          body=$(gh api "repos/$REPO/pulls/$PR" --jq '.body // ""')
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+
+          if ! grep -qE '^(src|sql)/' <<< "$files"; then
+            echo "No file under src/ or sql/ changed: the partitioning test is not required."
+            exit 0
+          fi
+
+          missing=0
+          for state in disabled enabled; do
+            if grep -qiE "^\s*[-*] \[x\] Tested with map partitioning $state" <<< "$body"; then
+              echo "Ticked: tested with map partitioning $state"
+            else
+              echo "::error::Not ticked in the PR description: 'Tested with map partitioning $state'"
+              missing=1
+            fi
+          done
+
+          if [ "$missing" -ne 0 ]; then
+            echo "This PR changes src/ or sql/. Test it with Map.Partitioning.Enabled = 0 and = 1"
+            echo "as described in CONTRIBUTING.md, then tick both boxes in the Testing section."
+            exit 1
+          fi
