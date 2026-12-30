@@ -311,7 +311,8 @@ void WorldSession::HandleMoveTeleportAck(WorldPackets::Movement::MoveTeleportAck
         }
     }
 
-    plMover->UpdatePosition(dest.Location, true);
+    // On a transport dest.Location holds the offset on its deck: the world position is the one just calculated
+    plMover->UpdatePosition(x, y, z, o, true);
     plMover->SetFallInformation(0, GetPlayer()->GetPositionZ());
 
     // Movement anti-cheat: re-establish the baseline at the teleport destination - see the identical
