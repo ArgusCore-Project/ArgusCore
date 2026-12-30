@@ -6650,9 +6650,11 @@ void Unit::CombatStop(bool includingCast, bool mutualPvP, bool (*unitFilter)(Uni
     // of this call. Foreign objects reached from within this call tree (individual attackers via
     // AttackStop, individual combat/threat partners via EndCombat/UnregisterAndFree) still carry
     // their own independent guards, unaffected by this one.
+    // A unit that never got a map (a Player whose creation was refused, cleaned up by
+    // HandleCharCreateOpcode) belongs to no partition: nothing to guard, and GetMap() would assert.
     if (!bypassPartitionGuard)
     {
-        if (Map* map = GetMap(); map->IsUnsafeForCurrentThreadToTouch(this))
+        if (Map* map = FindMap(); map && map->IsUnsafeForCurrentThreadToTouch(this))
         {
             ObjectGuid thisGuid = GetGUID();
             map->AddFarSpellCallback([thisGuid, includingCast, mutualPvP, unitFilter](Map* map)
