@@ -644,6 +644,12 @@ bool IsSectionValid(uint8 race, uint8 class_, uint8 gender, CharBaseSectionVaria
     return false;
 }
 
+bool WorldSession::IsAppearanceSectionValid(Races race, Classes playerClass, Gender gender, CharBaseSectionVariation variation, uint8 variationIndex,
+    uint8 colorIndex, bool create /*= false*/)
+{
+    return IsSectionValid(race, playerClass, gender, variation, variationIndex, colorIndex, create);
+}
+
 bool WorldSession::ValidateAppearance(Races race, Classes class_, Gender gender, uint8 hairID, uint8 hairColor, uint8 faceID, uint8 facialHairID, uint8 skinColor, std::array<uint8, PLAYER_CUSTOM_DISPLAY_SIZE> const& customDisplay, bool create /*= false*/)
 {
     if (!IsSectionValid(race, class_, gender, CharBaseSectionVariation::Skin, 0, skinColor, create))

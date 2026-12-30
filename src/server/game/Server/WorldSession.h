@@ -41,6 +41,7 @@
 #include <memory>
 #include <unordered_map>
 
+enum class CharBaseSectionVariation : uint8;
 class BlackMarketEntry;
 class CollectionMgr;
 class Creature;
@@ -1285,6 +1286,9 @@ class TC_GAME_API WorldSession
         void HandleGetUndeleteCooldownStatus(WorldPackets::Character::GetUndeleteCharacterCooldownStatus& /*getCooldown*/);
         void HandleUndeleteCooldownStatusCallback(PreparedQueryResult result);
         void HandleCharUndeleteOpcode(WorldPackets::Character::UndeleteCharacter& undeleteInfo);
+        // One part of ValidateAppearance: the CharSections row exists and may be chosen by the class.
+        static bool IsAppearanceSectionValid(Races race, Classes playerClass, Gender gender, CharBaseSectionVariation variation, uint8 variationIndex,
+            uint8 colorIndex, bool create = false);
         bool ValidateAppearance(Races race, Classes playerClass, Gender gender, uint8 hairID, uint8 hairColor, uint8 faceID, uint8 facialHair, uint8 skinColor, std::array<uint8, PLAYER_CUSTOM_DISPLAY_SIZE> const& customDisplay, bool create = false);
 
         void SendCharCreate(ResponseCodes result);
