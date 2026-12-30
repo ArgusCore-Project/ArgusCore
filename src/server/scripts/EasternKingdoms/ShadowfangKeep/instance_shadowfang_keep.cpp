@@ -64,8 +64,8 @@ DungeonEncounterData const encounters[] =
     { BOSS_BARON_SILVERLAINE,       {{ 1070 }}  },
     { BOSS_COMMANDER_SPRINGVALE,    {{ 1071 }}  },
     { BOSS_LORD_WALDEN,             {{ 1073 }}  },
-    { BOSS_LORD_GODFREY,            {{ 1072 }}  },
-    { BOSS_APOTHECARY_HUMMEL,       {{ 2879 }}  }
+    { BOSS_LORD_GODFREY,            {{ 1072 }}  }
+    // Apothecary Hummel has no DungeonEncounter row in 7.3.5
 };
 
 class instance_shadowfang_keep : public InstanceMapScript
