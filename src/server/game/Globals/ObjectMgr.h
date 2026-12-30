@@ -884,6 +884,7 @@ struct ExtendedPlayerName
 ExtendedPlayerName ExtractExtendedPlayerName(std::string const& name);
 
 using FinalDungeonEncounterContainer = std::unordered_map<uint32, uint32>;
+using DungeonEncounterKillCreditContainer = std::unordered_multimap<uint32 /*creatureId*/, uint32 /*dungeonEncounterId*/>;
 using PvpStatContainer = std::unordered_map<uint32, std::unordered_set<uint32>>;
 
 struct TerrainSwapInfo
@@ -1161,6 +1162,7 @@ class TC_GAME_API ObjectMgr
         VehicleAccessoryList const* GetVehicleAccessoryList(Vehicle* veh) const;
 
         uint32 GetFinalDungeonEncounterID(uint32 journalEncounterId) const;
+        std::vector<uint32> GetDungeonEncountersForKilledCreature(uint32 creatureId) const;
         std::unordered_set<uint32> const* GetPVPStatIDsForMap(uint32 mapId) const;
 
         void LoadQuests();
@@ -1728,6 +1730,7 @@ class TC_GAME_API ObjectMgr
         std::unordered_map<uint32, AreaTriggerPolygon> _areaTriggerPolygons;
         AccessRequirementContainer _accessRequirementStore;
         FinalDungeonEncounterContainer _finalDungeonEncounterStore;
+        DungeonEncounterKillCreditContainer _dungeonEncounterKillCreditStore;
         PvpStatContainer _pvpStatStore;
 
         EventContainer _eventStore;

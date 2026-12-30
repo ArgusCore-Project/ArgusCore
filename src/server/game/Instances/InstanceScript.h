@@ -280,6 +280,8 @@ class TC_GAME_API InstanceScript : public ZoneScript
         virtual bool CheckRequiredBosses(uint32 /*bossId*/, Player const* /*player*/ = nullptr) const { return true; }
 
         bool IsEncounterCompleted(uint32 dungeonEncounterId) const;
+        // True if a boss of this script carries the encounter, so the script reports its completion itself
+        bool HasDungeonEncounter(uint32 dungeonEncounterId) const;
         bool IsEncounterCompletedInMaskByBossId(uint32 completedEncountersMask, uint32 bossId) const;
 
         uint32 GetEncounterCount() const { return uint32(bosses.size()); }

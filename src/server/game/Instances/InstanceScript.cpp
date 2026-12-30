@@ -792,6 +792,16 @@ bool InstanceScript::IsEncounterCompleted(uint32 dungeonEncounterId) const
     return false;
 }
 
+bool InstanceScript::HasDungeonEncounter(uint32 dungeonEncounterId) const
+{
+    for (BossInfo const& boss : bosses)
+        for (DungeonEncounterEntry const* dungeonEncounter : boss.DungeonEncounters)
+            if (dungeonEncounter && dungeonEncounter->ID == dungeonEncounterId)
+                return true;
+
+    return false;
+}
+
 bool InstanceScript::IsEncounterCompletedInMaskByBossId(uint32 completedEncountersMask, uint32 bossId) const
 {
     if (DungeonEncounterEntry const* dungeonEncounter = GetBossDungeonEncounter(bossId))

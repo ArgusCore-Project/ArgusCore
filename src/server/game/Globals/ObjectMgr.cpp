@@ -6346,6 +6346,8 @@ void ObjectMgr::LoadInstanceEncounters()
         return;
     }
 
+    _dungeonEncounterKillCreditStore.clear();
+
     uint32 count = 0;
     std::map<uint32, std::pair<uint32, DungeonEncounterEntry const*>> dungeonLastBosses;
     do
@@ -6397,6 +6399,7 @@ void ObjectMgr::LoadInstanceEncounters()
                 // (that data lives in creature_template_difficulty instead), so flags_extra only
                 // needs to be set once per entry - no DifficultyEntry[] loop needed here.
                 const_cast<CreatureTemplate*>(creatureInfo)->flags_extra |= CREATURE_FLAG_EXTRA_DUNGEON_BOSS;
+                _dungeonEncounterKillCreditStore.emplace(creditEntry, entry);
                 break;
             }
             case ENCOUNTER_CREDIT_CAST_SPELL:
@@ -11063,6 +11066,15 @@ uint32 ObjectMgr::GetFinalDungeonEncounterID(uint32 journalEncounterId) const
     if (itr != _finalDungeonEncounterStore.end())
         return itr->second;
     return 0;
+}
+
+std::vector<uint32> ObjectMgr::GetDungeonEncountersForKilledCreature(uint32 creatureId) const
+{
+    std::vector<uint32> dungeonEncounters;
+    auto range = _dungeonEncounterKillCreditStore.equal_range(creatureId);
+    for (auto itr = range.first; itr != range.second; ++itr)
+        dungeonEncounters.push_back(itr->second);
+    return dungeonEncounters;
 }
 
 std::unordered_set<uint32> const* ObjectMgr::GetPVPStatIDsForMap(uint32 mapId) const

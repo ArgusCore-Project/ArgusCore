@@ -2269,6 +2269,9 @@ void Creature::setDeathState(DeathState s)
     {
         m_corpseRemoveTime = GameTime::GetGameTime() + m_corpseDelay;
 
+        if (InstanceMap* instanceMap = GetMap()->ToInstanceMap())
+            instanceMap->UpdateLfgEncounterStateForKilledCreature(this);
+
         uint32 respawnDelay = m_respawnDelay;
         if (uint32 scalingMode = sWorld->getIntConfig(CONFIG_RESPAWN_DYNAMICMODE))
             GetMap()->ApplyDynamicModeRespawnScaling(this, m_spawnId, respawnDelay, scalingMode);

@@ -37,6 +37,7 @@
 #include "InstancePackets.h"
 #include "InstanceScenario.h"
 #include "InstanceScript.h"
+#include "LFGMgr.h"
 #include "Config.h"
 #include "Log.h"
 #include "MapFanOutHooks.h"
@@ -6490,6 +6491,31 @@ void InstanceMap::TrySetOwningGroup(Group* group)
 {
     if (!i_owningGroupRef.isValid())
         i_owningGroupRef.link(group, this);
+}
+
+void InstanceMap::UpdateLfgEncounterStateForKilledCreature(Creature const* creature)
+{
+    std::vector<uint32> dungeonEncounters = sObjectMgr->GetDungeonEncountersForKilledCreature(creature->GetEntry());
+    if (dungeonEncounters.empty())
+        return;
+
+    // an encounter bound to a boss is reported by InstanceScript::SetBossState when that boss is DONE,
+    // which can be later than the death of the creature
+    if (i_data)
+        std::erase_if(dungeonEncounters, [this](uint32 dungeonEncounterId) { return i_data->HasDungeonEncounter(dungeonEncounterId); });
+
+    if (dungeonEncounters.empty())
+        return;
+
+    for (MapReference const& ref : GetPlayers())
+    {
+        Group* group = ref.GetSource()->GetGroup();
+        if (!group || !group->isLFGGroup())
+            continue;
+
+        sLFGMgr->OnDungeonEncounterDone(group->GetGUID(), dungeonEncounters, this);
+        break;
+    }
 }
 
 /*

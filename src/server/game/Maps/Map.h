@@ -1944,6 +1944,10 @@ class TC_GAME_API InstanceMap : public Map
         Group* GetOwningGroup() const { return i_owningGroupRef.getTarget(); }
         void TrySetOwningGroup(Group* group);
 
+        // Dungeon Finder completion for encounters that no boss of the instance script carries:
+        // the kill credit of `instance_encounters` ends the run
+        void UpdateLfgEncounterStateForKilledCreature(Creature const* creature);
+
         std::string GetDebugInfo() const override;
     private:
         Optional<SystemTimePoint> i_instanceExpireEvent;
