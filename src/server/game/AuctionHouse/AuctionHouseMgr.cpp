@@ -558,7 +558,6 @@ void AuctionHouseMgr::UpdatePendingAuctions()
         {
             // Expire any auctions that we couldn't get a deposit for
             TC_LOG_WARN("auctionHouse", "Player {} was offline, unable to retrieve deposit!", playerGUID.ToString());
-            ++itr;
             CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
             for (PendingAuctionInfo const& pendingAuction : itr->second.Auctions)
             {
@@ -571,7 +570,7 @@ void AuctionHouseMgr::UpdatePendingAuctions()
                 trans->Append(stmt);
             }
             CharacterDatabase.CommitTransaction(trans);
-            _pendingAuctionsByPlayer.erase(playerGUID);
+            itr = _pendingAuctionsByPlayer.erase(itr);
         }
     }
 }
