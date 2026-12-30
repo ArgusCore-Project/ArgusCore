@@ -1733,11 +1733,11 @@ bool World::SetInitialWorldSettings()
     TC_LOG_INFO("server.loading", "Loading AreaTrigger script names...");
     sObjectMgr->LoadAreaTriggerScripts();
 
+    TC_LOG_INFO("server.loading", "Loading instance final encounter data..."); // Must be before LFGMgr::LoadLFGDungeons(), which reads it
+    sObjectMgr->LoadInstanceFinalEncounter();
+
     TC_LOG_INFO("server.loading", "Loading LFG entrance positions..."); // Must be after areatriggers
     sLFGMgr->LoadLFGDungeons();
-
-    TC_LOG_INFO("server.loading", "Loading instance final encounter data...");
-    sObjectMgr->LoadInstanceFinalEncounter();
 
     TC_LOG_INFO("server.loading", "Loading instance encounters..."); // Must be after LoadCreatureTemplates() and LFGMgr::LoadLFGDungeons()
     sObjectMgr->LoadInstanceEncounters();
