@@ -327,6 +327,8 @@ ChatMessageResult WorldSession::HandleChatMessage(ChatMsg type, Language lang, s
                 (HasPermission(rbac::RBAC_PERM_CAN_FILTER_WHISPERS) && !sender->isAcceptWhispers() && !sender->IsInWhisperWhiteList(receiver->GetGUID())))
                 sender->AddWhisperWhiteList(receiver->GetGUID());
 
+            sScriptMgr->OnPlayerChat(GetPlayer(), type, lang, msg, receiver);
+
             GetPlayer()->Whisper(msg, lang, receiver);
             break;
         }
