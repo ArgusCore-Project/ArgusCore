@@ -80,6 +80,7 @@ void ChaseMovementGenerator::Initialize(Unit* /*owner*/)
 
     _path = nullptr;
     _lastTargetPosition.reset();
+    _pendingJumpDest.reset();
 }
 
 void ChaseMovementGenerator::Reset(Unit* owner)
@@ -105,6 +106,8 @@ bool ChaseMovementGenerator::Update(Unit* owner, uint32 diff)
     {
         owner->StopMoving();
         _lastTargetPosition.reset();
+        // the approach was interrupted, the jump belongs to a position we will not reach
+        _pendingJumpDest.reset();
         if (Creature* cOwner = owner->ToCreature())
             cOwner->SetCannotReachTarget(false);
         return true;
@@ -131,6 +134,7 @@ bool ChaseMovementGenerator::Update(Unit* owner, uint32 diff)
         {
             RemoveFlag(MOVEMENTGENERATOR_FLAG_INFORM_ENABLED);
             _path = nullptr;
+            _pendingJumpDest.reset();
             if (Creature* cOwner = owner->ToCreature())
                 cOwner->SetCannotReachTarget(false);
             owner->StopMoving();
@@ -145,24 +149,32 @@ bool ChaseMovementGenerator::Update(Unit* owner, uint32 diff)
     {
         if (_pendingJumpDest)
         {
-            // Arrived at the fence approach point. Launch the jump over the obstacle.
+            // Arrived at the fence approach point.
             Position dest = *_pendingJumpDest;
             _pendingJumpDest.reset();
             _path = nullptr;
             owner->ClearUnitState(UNIT_STATE_CHASE_MOVE);
-            owner->GetMotionMaster()->MoveJump(
-                dest.GetPositionX(), dest.GetPositionY(), dest.GetPositionZ(),
-                owner->GetSpeed(MOVE_RUN), JUMP_SPEED_Z);
-            return true;
+            if (_lastTargetPosition && target->GetPosition() == *_lastTargetPosition)
+            {
+                // Launch the jump over the obstacle.
+                owner->GetMotionMaster()->MoveJump(
+                    dest.GetPositionX(), dest.GetPositionY(), dest.GetPositionZ(),
+                    owner->GetSpeed(MOVE_RUN), JUMP_SPEED_Z);
+                return true;
+            }
+            // The target moved since the landing point was chosen. The jump is dropped and the
+            // block below makes a new path from here, which jumps at once if that is still the way.
         }
-
-        RemoveFlag(MOVEMENTGENERATOR_FLAG_INFORM_ENABLED);
-        _path = nullptr;
-        if (Creature* cOwner = owner->ToCreature())
-            cOwner->SetCannotReachTarget(false);
-        owner->ClearUnitState(UNIT_STATE_CHASE_MOVE);
-        owner->SetInFront(target);
-        DoMovementInform(owner, target);
+        else
+        {
+            RemoveFlag(MOVEMENTGENERATOR_FLAG_INFORM_ENABLED);
+            _path = nullptr;
+            if (Creature* cOwner = owner->ToCreature())
+                cOwner->SetCannotReachTarget(false);
+            owner->ClearUnitState(UNIT_STATE_CHASE_MOVE);
+            owner->SetInFront(target);
+            DoMovementInform(owner, target);
+        }
     }
 
     // if the target moved, we have to consider whether to adjust.
@@ -177,6 +189,9 @@ bool ChaseMovementGenerator::Update(Unit* owner, uint32 diff)
         _mutualChase = mutualChase;
         if (owner->HasUnitState(UNIT_STATE_CHASE_MOVE) || !PositionOkay(owner, target, minRange, maxRange, angle))
         {
+            // Cancel any previously queued jump before recalculating.
+            _pendingJumpDest.reset();
+
             Creature* const cOwner = owner->ToCreature();
             // can we get to the target?
             if (cOwner && !target->isInAccessiblePlaceFor(cOwner))
@@ -216,9 +231,6 @@ bool ChaseMovementGenerator::Update(Unit* owner, uint32 diff)
 
             if (owner->IsHovering())
                 owner->UpdateAllowedPositionZ(x, y, z);
-
-            // Cancel any previously queued jump before recalculating.
-            _pendingJumpDest.reset();
 
             bool success = _path->CalculatePath(x, y, z, owner->CanFly());
             if (!success || (_path->GetPathType() & (PATHFIND_NOPATH /* | PATHFIND_INCOMPLETE*/)))
@@ -309,6 +321,7 @@ void ChaseMovementGenerator::Deactivate(Unit* owner)
     AddFlag(MOVEMENTGENERATOR_FLAG_DEACTIVATED);
     RemoveFlag(MOVEMENTGENERATOR_FLAG_TRANSITORY | MOVEMENTGENERATOR_FLAG_INFORM_ENABLED);
     owner->ClearUnitState(UNIT_STATE_CHASE_MOVE);
+    _pendingJumpDest.reset();
     if (Creature* cOwner = owner->ToCreature())
         cOwner->SetCannotReachTarget(false);
 }
