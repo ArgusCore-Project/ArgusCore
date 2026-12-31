@@ -51,7 +51,7 @@ enum PathType
     PATHFIND_FARFROMPOLY_START = 0x40,   // start position is far from the mmap poligon
     PATHFIND_FARFROMPOLY_END   = 0x80,   // end positions is far from the mmap poligon
     PATHFIND_FARFROMPOLY       = PATHFIND_FARFROMPOLY_START | PATHFIND_FARFROMPOLY_END, // start or end positions are far from the mmap poligon
-    PATHFIND_HAS_JUMP          = 0x100,   // one or more segments in this path require a jump
+    PATHFIND_HAS_JUMP          = 0x100,   // one or more segments in this path require a jump (only with SetAllowJump)
 };
 
 class TC_GAME_API PathGenerator
@@ -75,6 +75,9 @@ class TC_GAME_API PathGenerator
         void SetUseStraightPath(bool useStraightPath) { _useStraightPath = useStraightPath; }
         void SetPathLengthLimit(float distance) { _pointPathLimit = std::min<uint32>(uint32(distance/SMOOTH_PATH_STEP_SIZE), MAX_POINT_PATH_LENGTH); }
         void SetUseRaycast(bool useRaycast) { _useRaycast = useRaycast; }
+        // Off by default. Only a caller that reads GetJumpSegments() and performs the jump itself may
+        // turn it on; without it the path is exactly what the navmesh gave.
+        void SetAllowJump(bool allowJump) { _allowJump = allowJump; }
 
         // result getters
         G3D::Vector3 const& GetStartPosition() const { return _startPosition; }
@@ -102,6 +105,7 @@ class TC_GAME_API PathGenerator
         bool _forceDestination; // when set, we will always arrive at given point
         uint32 _pointPathLimit; // limit point path size; min(this, MAX_POINT_PATH_LENGTH)
         bool _useRaycast;       // use raycast if true for a straight line path
+        bool _allowJump;        // the caller handles GetJumpSegments(), see SetAllowJump
 
         G3D::Vector3 _startPosition;        // {x, y, z} of current location
         G3D::Vector3 _endPosition;          // {x, y, z} of the destination
@@ -169,6 +173,7 @@ class TC_GAME_API PathGenerator
 
         void AddFarFromPolyFlags(bool startFarFromPoly, bool endFarFromPoly);
 
+        // Does nothing unless the caller opted in with SetAllowJump(true).
         // Check each path segment against VMap collision. Segments blocked at ground level
         // but clear at jump height are marked in _jumpSegmentIndices. Segments blocked at
         // both levels are truncated so the unit stops before the obstacle.

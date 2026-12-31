@@ -31,7 +31,7 @@
 ////////////////// PathGenerator //////////////////
 PathGenerator::PathGenerator(WorldObject const* owner) :
     _polyLength(0), _type(PATHFIND_BLANK), _useStraightPath(false),
-    _forceDestination(false), _pointPathLimit(MAX_POINT_PATH_LENGTH), _useRaycast(false),
+    _forceDestination(false), _pointPathLimit(MAX_POINT_PATH_LENGTH), _useRaycast(false), _allowJump(false),
     _startPosition(PositionToVector3(owner)), _endPosition(G3D::Vector3::zero()), _source(owner), _navMesh(nullptr),
     _navMeshQuery(nullptr), _navMeshMapId(0), _usesNavMesh(false), _navMeshLock(nullptr)
 {
@@ -710,6 +710,11 @@ void PathGenerator::NormalizePath()
 void PathGenerator::ValidatePathAgainstCollision()
 {
     _jumpSegmentIndices.clear();
+
+    // A caller that does not perform the jump would walk the replaced path through the obstacle
+    // and count as arrived behind it, so the mesh path is left alone for everyone else.
+    if (!_allowJump)
+        return;
 
     if (_type & PATHFIND_NOT_USING_PATH)
         return;
