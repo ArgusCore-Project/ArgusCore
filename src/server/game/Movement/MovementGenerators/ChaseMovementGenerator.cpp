@@ -241,7 +241,9 @@ bool ChaseMovementGenerator::Update(Unit* owner, uint32 diff)
                 return true;
             }
 
-            if (shortenPath)
+            // A jump path ends at the checked landing point behind the obstacle. Shortening would pull
+            // that point back towards the obstacle; the path is made anew after the landing anyway.
+            if (shortenPath && !(_path->GetPathType() & PATHFIND_HAS_JUMP))
                 _path->ShortenPathUntilDist(PositionToVector3(target), maxTarget);
 
             if (cOwner)
