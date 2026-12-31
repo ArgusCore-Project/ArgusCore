@@ -180,7 +180,7 @@ class TC_GAME_API PathGenerator
         // Otherwise each path segment is checked against VMap collision. Segments blocked at
         // ground level but clear at jump height are marked in _jumpSegmentIndices. Segments
         // blocked at both levels, or without a valid landing, are truncated so the unit stops
-        // before the obstacle.
+        // before the obstacle; if that is the first segment the mesh path is kept whole.
         void ValidatePathAgainstCollision();
 
         // A jump may end at landing: the navmesh has ground there for this unit, at most about

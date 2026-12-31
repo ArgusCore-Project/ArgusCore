@@ -903,22 +903,21 @@ void PathGenerator::ValidatePathAgainstCollision()
             }
         }
 
-        TC_LOG_DEBUG("maps.mmaps", "++ PathGenerator::ValidatePathAgainstCollision: segment {} is impassable, truncating", i);
-
+        // A blocked first segment says nothing about the route. Where the mesh lies some yards
+        // off the floor the unit stands on (inside buildings, on ramps and terraces), both rays
+        // start under that floor and are blocked for every destination. The mesh path is kept
+        // as the mesh gave it, a route the mesh found is never turned into "no path" here.
         if (i == 0)
         {
-            Clear();
-            _pathPoints.resize(2);
-            _pathPoints[0] = GetStartPosition();
-            _pathPoints[1] = GetStartPosition();
-            _type = PATHFIND_NOPATH;
+            TC_LOG_DEBUG("maps.mmaps", "++ PathGenerator::ValidatePathAgainstCollision: segment 0 is blocked, mesh path kept");
+            return;
         }
-        else
-        {
-            _pathPoints.resize(i + 1);
-            SetActualEndPosition(_pathPoints.back());
-            _type = PathType(_type | PATHFIND_INCOMPLETE);
-        }
+
+        TC_LOG_DEBUG("maps.mmaps", "++ PathGenerator::ValidatePathAgainstCollision: segment {} is impassable, truncating", i);
+
+        _pathPoints.resize(i + 1);
+        SetActualEndPosition(_pathPoints.back());
+        _type = PathType(_type | PATHFIND_INCOMPLETE);
         return;
     }
 }
