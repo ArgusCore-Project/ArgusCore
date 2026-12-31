@@ -174,10 +174,18 @@ class TC_GAME_API PathGenerator
         void AddFarFromPolyFlags(bool startFarFromPoly, bool endFarFromPoly);
 
         // Does nothing unless the caller opted in with SetAllowJump(true).
-        // Check each path segment against VMap collision. Segments blocked at ground level
-        // but clear at jump height are marked in _jumpSegmentIndices. Segments blocked at
-        // both levels are truncated so the unit stops before the obstacle.
+        // The owner must walk (not fly, not swim). If the mesh path is incomplete or a clear
+        // detour, and the direct line is blocked at ground level by an obstacle within reach
+        // but clear at jump height, the path becomes "walk to the obstacle, jump over it".
+        // Otherwise each path segment is checked against VMap collision. Segments blocked at
+        // ground level but clear at jump height are marked in _jumpSegmentIndices. Segments
+        // blocked at both levels, or without a valid landing, are truncated so the unit stops
+        // before the obstacle.
         void ValidatePathAgainstCollision();
+
+        // A jump may end at landing: the navmesh has ground there for this unit, at most about
+        // 2 yards above or below takeOff, and it is not in water. Sets landing.z to that ground.
+        bool IsValidJumpLanding(G3D::Vector3 const& takeOff, G3D::Vector3& landing) const;
 
         // Phase 3 redesign (ARGUSCORE_FIXES.md) - wraps a single _navMeshQuery/_navMesh call in a
         // brief shared_lock on _navMeshLock (if this map has one). Deliberately per-call, not one

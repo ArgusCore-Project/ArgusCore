@@ -27,6 +27,7 @@
 #include "Map.h"
 #include "Metric.h"
 #include "PhasingHandler.h"
+#include <cmath>
 
 ////////////////// PathGenerator //////////////////
 PathGenerator::PathGenerator(WorldObject const* owner) :
@@ -721,6 +722,11 @@ void PathGenerator::ValidatePathAgainstCollision()
     if (_pathPoints.size() < 2)
         return;
 
+    // A flying or swimming unit does not jump over an obstacle.
+    Unit const* sourceUnit = _source->ToUnit();
+    if (!sourceUnit || sourceUnit->CanFly() || sourceUnit->IsFlying() || sourceUnit->IsInWater())
+        return;
+
     // Height above ground for the jump clearance ray. Must be above the tallest
     // fence we want to be jumpable, but below truly impassable walls.
     // Matches walkableClimb=4 (1.07y max step) + small overhead.
@@ -729,19 +735,40 @@ void PathGenerator::ValidatePathAgainstCollision()
     static constexpr float JUMP_LANDING_OFFSET   = 3.0f;
     // Step size when marching along the direct ray to locate the fence.
     static constexpr float FENCE_SEARCH_STEP     = 1.5f;
+    // The fence must begin within this distance of the start.
+    static constexpr float FENCE_SEARCH_RANGE    = 25.0f;
+    // The direct line is not looked at when the destination is farther away than this.
+    static constexpr float JUMP_MAX_DIRECT_DIST  = 40.0f;
+    // A complete mesh path is given up for a jump only if it is this many times
+    // longer than the direct line, and this many yards longer.
+    static constexpr float JUMP_DETOUR_FACTOR    = 1.5f;
+    static constexpr float JUMP_DETOUR_MIN_EXTRA = 8.0f;
 
     float const halfHeight = _source->GetCollisionHeight() * 0.5f;
 
-    // Copy start/end before any potential resize below.
+    // Copy start/end before any potential resize below. An incomplete mesh path ends
+    // on this side of whatever cuts the destination off, so the line to the wanted
+    // destination is the one that tells whether a jump gets there.
+    bool const incomplete = (_type & PATHFIND_INCOMPLETE) != 0;
     G3D::Vector3 const pathStart = _pathPoints.front();
-    G3D::Vector3 const pathEnd   = _pathPoints.back();
+    G3D::Vector3 const pathEnd   = incomplete ? GetEndPosition() : _pathPoints.back();
     G3D::Vector3 const dirToEnd  = pathEnd - pathStart;
     float const totalLen = dirToEnd.length();
+
+    // Cheap checks first, the line of sight rays come after them. With a way around
+    // that is about as short as the direct line (an open gate next to the fence) the
+    // mesh path is used and nothing is tested.
+    bool tryDirectJump = totalLen > 1.0f && totalLen <= JUMP_MAX_DIRECT_DIST;
+    if (tryDirectJump && !incomplete)
+    {
+        float const pathLen = GetPathLength();
+        tryDirectJump = pathLen >= totalLen * JUMP_DETOUR_FACTOR && pathLen - totalLen >= JUMP_DETOUR_MIN_EXTRA;
+    }
 
     // Check whether the direct line from start to destination is blocked at
     // ground level but clear at jump height. If so, the MMAP path is going around
     // a jumpable obstacle and we replace it with a direct jump path instead.
-    if (totalLen > 1.0f)
+    if (tryDirectJump)
     {
         bool const directGroundBlocked = !_source->GetMap()->isInLineOfSight(
             _source->GetPhaseShift(),
@@ -763,11 +790,14 @@ void PathGenerator::ValidatePathAgainstCollision()
                 // so the landing point ends up just past the obstacle rather than
                 // all the way at the destination.
                 G3D::Vector3 const dir = dirToEnd / totalLen;
-                float fenceNearDist = totalLen;
-                float const searchRange = std::min(totalLen, 25.0f);
+                float fenceNearDist = 0.0f;
+                bool fenceFound = false;
+                float const searchRange = std::min(totalLen, FENCE_SEARCH_RANGE);
 
-                for (float d = FENCE_SEARCH_STEP; d <= searchRange; d += FENCE_SEARCH_STEP)
+                for (float prev = 0.0f; prev < searchRange;)
                 {
+                    // the last step is shortened so the whole range is covered
+                    float const d = std::min(prev + FENCE_SEARCH_STEP, searchRange);
                     G3D::Vector3 probe = pathStart + dir * d;
                     if (!_source->GetMap()->isInLineOfSight(
                             _source->GetPhaseShift(),
@@ -775,47 +805,61 @@ void PathGenerator::ValidatePathAgainstCollision()
                             probe.x, probe.y, probe.z + halfHeight,
                             LINEOFSIGHT_ALL_CHECKS, VMAP::ModelIgnoreFlags::Nothing))
                     {
-                        fenceNearDist = d - FENCE_SEARCH_STEP;
+                        fenceNearDist = prev;
+                        fenceFound = true;
                         break;
                     }
+                    prev = d;
                 }
 
-                float const landingDist  = std::min(fenceNearDist + JUMP_LANDING_OFFSET, totalLen);
-                float const approachDist = std::max(0.0f, fenceNearDist - 0.5f);
-
-                G3D::Vector3 fenceApproach = pathStart + dir * approachDist;
-                _source->UpdateAllowedPositionZ(fenceApproach.x, fenceApproach.y, fenceApproach.z);
-
-                G3D::Vector3 landing = pathStart + dir * landingDist;
-                _source->UpdateAllowedPositionZ(landing.x, landing.y, landing.z);
-
-                // Walk straight at the fence, then jump. Using the MMAP detour here would
-                // route the NPC sideways along the fence so the jump never fires from the
-                // right position. A straight approach is correct because the NPC's side of
-                // the fence is already clear (that is why the NPC is here).
-                if (approachDist < 0.5f)
+                // No fence within the search range: it is farther away than a jump
+                // from here can deal with, the mesh path stays.
+                if (fenceFound)
                 {
-                    // Already at the fence, build a 2-point immediate-jump path.
-                    _pathPoints.resize(2);
-                    _pathPoints[0] = pathStart;
-                    _pathPoints[1] = landing;
-                    _jumpSegmentIndices.push_back(0);
-                }
-                else
-                {
-                    // Walk directly to the near side of the fence, then jump over it.
-                    _pathPoints.resize(3);
-                    _pathPoints[0] = pathStart;
-                    _pathPoints[1] = fenceApproach;
-                    _pathPoints[2] = landing;
-                    _jumpSegmentIndices.push_back(1);
-                }
+                    float const landingDist  = std::min(fenceNearDist + JUMP_LANDING_OFFSET, totalLen);
+                    float const approachDist = std::max(0.0f, fenceNearDist - 0.5f);
+                    bool const jumpNow = approachDist < 0.5f;
 
-                SetActualEndPosition(_pathPoints.back());
-                _type = PathType(PATHFIND_NORMAL | PATHFIND_HAS_JUMP);
+                    G3D::Vector3 fenceApproach = pathStart + dir * approachDist;
+                    _source->UpdateAllowedPositionZ(fenceApproach.x, fenceApproach.y, fenceApproach.z);
 
-                TC_LOG_DEBUG("maps.mmaps", "++ PathGenerator::ValidatePathAgainstCollision: jump path built, fenceDist={:.1f} approachDist={:.1f} landingDist={:.1f}", fenceNearDist, approachDist, landingDist);
-                return;
+                    G3D::Vector3 landing = pathStart + dir * landingDist;
+
+                    if (IsValidJumpLanding(jumpNow ? pathStart : fenceApproach, landing))
+                    {
+                        // Walk straight at the fence, then jump. Using the MMAP detour here would
+                        // route the NPC sideways along the fence so the jump never fires from the
+                        // right position. A straight approach is correct because the NPC's side of
+                        // the fence is already clear (that is why the NPC is here).
+                        if (jumpNow)
+                        {
+                            // Already at the fence, build a 2-point immediate-jump path.
+                            _pathPoints.resize(2);
+                            _pathPoints[0] = pathStart;
+                            _pathPoints[1] = landing;
+                            _jumpSegmentIndices.push_back(0);
+                        }
+                        else
+                        {
+                            // Walk directly to the near side of the fence, then jump over it.
+                            _pathPoints.resize(3);
+                            _pathPoints[0] = pathStart;
+                            _pathPoints[1] = fenceApproach;
+                            _pathPoints[2] = landing;
+                            _jumpSegmentIndices.push_back(1);
+                        }
+
+                        SetActualEndPosition(_pathPoints.back());
+                        _type = PathType(PATHFIND_NORMAL | PATHFIND_HAS_JUMP);
+
+                        TC_LOG_DEBUG("maps.mmaps", "++ PathGenerator::ValidatePathAgainstCollision: jump path built, "
+                            "fenceDist={:.1f} approachDist={:.1f} landingDist={:.1f}", fenceNearDist, approachDist, landingDist);
+                        return;
+                    }
+
+                    TC_LOG_DEBUG("maps.mmaps", "++ PathGenerator::ValidatePathAgainstCollision: no valid landing behind the obstacle, "
+                        "fenceDist={:.1f}", fenceNearDist);
+                }
             }
         }
     }
@@ -847,11 +891,16 @@ void PathGenerator::ValidatePathAgainstCollision()
                 LINEOFSIGHT_ALL_CHECKS,
                 VMAP::ModelIgnoreFlags::Nothing))
         {
-            TC_LOG_DEBUG("maps.mmaps", "++ PathGenerator::ValidatePathAgainstCollision: segment {} is jumpable", i);
-            _jumpSegmentIndices.push_back(i);
-            _type = PathType(_type | PATHFIND_HAS_JUMP);
-            ++i;
-            continue;
+            // the next mesh point is the landing point, it stays where the mesh put it
+            G3D::Vector3 landing = to;
+            if (IsValidJumpLanding(from, landing))
+            {
+                TC_LOG_DEBUG("maps.mmaps", "++ PathGenerator::ValidatePathAgainstCollision: segment {} is jumpable", i);
+                _jumpSegmentIndices.push_back(i);
+                _type = PathType(_type | PATHFIND_HAS_JUMP);
+                ++i;
+                continue;
+            }
         }
 
         TC_LOG_DEBUG("maps.mmaps", "++ PathGenerator::ValidatePathAgainstCollision: segment {} is impassable, truncating", i);
@@ -872,6 +921,41 @@ void PathGenerator::ValidatePathAgainstCollision()
         }
         return;
     }
+}
+
+bool PathGenerator::IsValidJumpLanding(G3D::Vector3 const& takeOff, G3D::Vector3& landing) const
+{
+    // Largest height difference between the take-off and the landing point.
+    static constexpr float JUMP_MAX_HEIGHT_DIFF       = 2.0f;
+    // Largest horizontal distance between the landing point and the navmesh.
+    static constexpr float JUMP_LANDING_MESH_DISTANCE = 0.5f;
+
+    // The mesh must have a polygon this unit may walk on under the landing point,
+    // at about the height of the take-off point.
+    float const point[VERTEX_SIZE] = { landing.y, takeOff.z, landing.x };
+    float const extents[VERTEX_SIZE] = { JUMP_LANDING_MESH_DISTANCE, JUMP_MAX_HEIGHT_DIFF, JUMP_LANDING_MESH_DISTANCE };
+    float closestPoint[VERTEX_SIZE] = { 0.0f, 0.0f, 0.0f };
+    dtPolyRef polyRef = INVALID_POLYREF;
+    dtStatus const dtResult = WithNavMeshLock([&]{ return _navMeshQuery->findNearestPoly(point, extents, &_filter, &polyRef, closestPoint); });
+    if (dtStatusFailed(dtResult) || polyRef == INVALID_POLYREF)
+        return false;
+
+    if (dtVdist2DSqr(point, closestPoint) > JUMP_LANDING_MESH_DISTANCE * JUMP_LANDING_MESH_DISTANCE)
+        return false;
+
+    if (std::fabs(closestPoint[1] - takeOff.z) > JUMP_MAX_HEIGHT_DIFF)
+        return false;
+
+    G3D::Vector3 ground(landing.x, landing.y, closestPoint[1]);
+    _source->UpdateAllowedPositionZ(ground.x, ground.y, ground.z);
+    if (std::fabs(ground.z - takeOff.z) > JUMP_MAX_HEIGHT_DIFF)
+        return false;
+
+    if (_source->GetMap()->IsInWater(_source->GetPhaseShift(), ground.x, ground.y, ground.z))
+        return false;
+
+    landing = ground;
+    return true;
 }
 
 void PathGenerator::BuildShortcut()
