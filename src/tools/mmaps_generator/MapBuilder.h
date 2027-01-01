@@ -22,6 +22,7 @@
 #include "Optional.h"
 #include "ProducerConsumerQueue.h"
 #include "TerrainBuilder.h"
+#include <unordered_map>
 #include <DetourNavMesh.h>
 #include <Recast.h>
 #include <atomic>
@@ -138,6 +139,7 @@ namespace MMAP
                 bool bigBaseUnit,
                 int mapid,
                 char const* offMeshFilePath,
+                char const* gameObjectFilePath,
                 unsigned int threads);
 
             ~MapBuilder();
@@ -175,6 +177,7 @@ namespace MMAP
             uint32 currentPercentageDone() const;
 
             void ParseOffMeshConnectionsFile(char const* offMeshFilePath);
+            void ParseGameObjectsFile(char const* gameObjectFilePath);
 
             TerrainBuilder* m_terrainBuilder;
             TileList m_tiles;
@@ -182,6 +185,8 @@ namespace MMAP
             bool m_debugOutput;
 
             std::vector<OffMeshData> m_offMeshConnections;
+            std::unordered_map<uint32, std::vector<GameObjectSpawnData>> m_gameObjects;     // by map
+            std::atomic<uint32> m_gameObjectsAdded;
             unsigned int m_threads;
             bool m_skipContinents;
             bool m_skipJunkMaps;
