@@ -1,0 +1,23 @@
+-- Dalaran: NPCs that talk, cheer, drink or work in short repeated emotes on retail.
+-- Emotes and pauses per NPC from a retail sniff (12.1.7.71586).
+UPDATE `creature_template` SET `AIName` = 'SmartAI' WHERE `entry` IN (96827, 96828, 96832, 96833, 96836, 96837, 96838, 96839, 96840, 96944, 96945, 96946, 96947, 96948, 96949, 96950, 96951, 96958) AND `AIName` = '' AND `ScriptName` = '';
+DELETE FROM `smart_scripts` WHERE `source_type` = 0 AND `id` = 0 AND `entryorguid` IN (96836, 96958, 96827, 96837, 96828, 96833, 96945, 96950, 96951, 96946, 96948, 96832, 96947, 96838, 96944, 96949, 96839, 96840);
+INSERT INTO `smart_scripts` (`entryorguid`, `source_type`, `id`, `link`, `Difficulties`, `event_type`, `event_phase_mask`, `event_chance`, `event_flags`, `event_param1`, `event_param2`, `event_param3`, `event_param4`, `event_param5`, `event_param_string`, `action_type`, `action_param1`, `action_param2`, `action_param3`, `action_param4`, `action_param5`, `action_param6`, `action_param7`, `target_type`, `target_param1`, `target_param2`, `target_param3`, `target_param4`, `target_x`, `target_y`, `target_z`, `target_o`, `comment`) VALUES
+(96836, 0, 0, 0, '', 1, 0, 100, 0, 3500, 17000, 3500, 17000, 0, '', 10, 273, 396, 274, 6, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Magus Fansy Goodbringer - Out of Combat - Play Random Emote (273, 396, 274, 6)'),
+(96958, 0, 0, 0, '', 1, 0, 100, 0, 2500, 30000, 2500, 30000, 0, '', 10, 6, 273, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Summoner Calwen - Out of Combat - Play Random Emote (6, 273, 1)'),
+(96827, 0, 0, 0, '', 1, 0, 100, 0, 5000, 12000, 5000, 12000, 0, '', 10, 396, 274, 6, 273, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Adorean Lew - Out of Combat - Play Random Emote (396, 274, 6, 273)'),
+(96837, 0, 0, 0, '', 1, 0, 100, 0, 5000, 30000, 5000, 30000, 0, '', 5, 396, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Babagahnoosh the Grumpy - Out of Combat - Play Emote 396'),
+(96828, 0, 0, 0, '', 1, 0, 100, 0, 3500, 20500, 3500, 20500, 0, '', 10, 396, 273, 274, 6, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Bitty Frostflinger - Out of Combat - Play Random Emote (396, 273, 274, 6)'),
+(96833, 0, 0, 0, '', 1, 0, 100, 0, 3500, 30000, 3500, 30000, 0, '', 10, 396, 273, 6, 274, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Grezla the Hag - Out of Combat - Play Random Emote (396, 273, 6, 274)'),
+(96945, 0, 0, 0, '', 1, 0, 100, 0, 2500, 5000, 2500, 5000, 0, '', 10, 1, 6, 274, 273, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Ranger Bodine - Out of Combat - Play Random Emote (1, 6, 274, 273, 5)'),
+(96950, 0, 0, 0, '', 1, 0, 100, 0, 2500, 5000, 2500, 5000, 0, '', 10, 1, 5, 273, 6, 274, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Summoner Mazek - Out of Combat - Play Random Emote (1, 5, 273, 6, 274)'),
+(96951, 0, 0, 0, '', 1, 0, 100, 0, 2500, 5000, 2500, 5000, 0, '', 10, 1, 5, 274, 273, 6, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Naseev - Out of Combat - Play Random Emote (1, 5, 274, 273, 6)'),
+(96946, 0, 0, 0, '', 1, 0, 100, 0, 2500, 5000, 2500, 5000, 0, '', 10, 1, 5, 274, 273, 6, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Varlean - Out of Combat - Play Random Emote (1, 5, 274, 273, 6)'),
+(96948, 0, 0, 0, '', 1, 0, 100, 0, 2000, 5000, 2000, 5000, 0, '', 10, 1, 274, 5, 6, 273, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Pathstalker Gilen - Out of Combat - Play Random Emote (1, 274, 5, 6, 273)'),
+(96832, 0, 0, 0, '', 1, 0, 100, 0, 3500, 24500, 3500, 24500, 0, '', 10, 6, 273, 274, 396, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Crafticus Mindbender - Out of Combat - Play Random Emote (6, 273, 274, 396)'),
+(96947, 0, 0, 0, '', 1, 0, 100, 0, 2500, 5000, 2500, 5000, 0, '', 10, 1, 274, 273, 6, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Matron Nessa - Out of Combat - Play Random Emote (1, 274, 273, 6, 5)'),
+(96838, 0, 0, 0, '', 1, 0, 100, 0, 5000, 23000, 5000, 23000, 0, '', 10, 6, 396, 274, 273, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Kitz Proudbreeze - Out of Combat - Play Random Emote (6, 396, 274, 273)'),
+(96944, 0, 0, 0, '', 1, 0, 100, 0, 2500, 5000, 2500, 5000, 0, '', 10, 1, 274, 5, 273, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Muran Fairden - Out of Combat - Play Random Emote (1, 274, 5, 273)'),
+(96949, 0, 0, 0, '', 1, 0, 100, 0, 2500, 5000, 2500, 5000, 0, '', 10, 1, 6, 274, 273, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Farseer Lopaa - Out of Combat - Play Random Emote (1, 6, 274, 273, 5)'),
+(96839, 0, 0, 0, '', 1, 0, 100, 0, 5000, 17000, 5000, 17000, 0, '', 10, 396, 6, 274, 273, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'The Magnificent Merleaux - Out of Combat - Play Random Emote (396, 6, 274, 273)'),
+(96840, 0, 0, 0, '', 1, 0, 100, 0, 5000, 29000, 5000, 29000, 0, '', 10, 396, 274, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 'Sabriana Sorrowgaze - Out of Combat - Play Random Emote (396, 274)');
