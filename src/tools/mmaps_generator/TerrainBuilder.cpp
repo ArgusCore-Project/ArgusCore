@@ -24,8 +24,6 @@
 #include "StringFormat.h"
 #include "Util.h"
 #include "VMapManager2.h"
-#include "WorldModel.h"
-#include "VMapFactory.h"
 #include <map>
 
 namespace MMAP
@@ -834,51 +832,6 @@ namespace MMAP
         }
 
         vertMap.clear();
-    }
-
-    /**************************************************************************/
-    uint32 TerrainBuilder::loadGameObjects(uint32 tileX, uint32 tileY, MeshData& meshData, std::vector<GameObjectSpawnData> const& spawns)
-    {
-        // What the tile covers in world coordinates (tileX runs along world y, tileY along world x),
-        // and a little more, so that an object standing on the edge is in both tiles
-        float const margin = 4.0f;
-        float tileMaxY = (32 - int(tileX)) * GRID_SIZE + margin;
-        float tileMinY = (31 - int(tileX)) * GRID_SIZE - margin;
-        float tileMaxX = (32 - int(tileY)) * GRID_SIZE + margin;
-        float tileMinX = (31 - int(tileY)) * GRID_SIZE - margin;
-
-        std::unique_ptr<VMapManager2> vmapManager;
-        uint32 added = 0;
-        for (GameObjectSpawnData const& spawn : spawns)
-        {
-            if (spawn.MaxX < tileMinX || spawn.MinX > tileMaxX || spawn.MaxY < tileMinY || spawn.MinY > tileMaxY)
-                continue;
-
-            if (!vmapManager)
-                vmapManager = VMapFactory::CreateVMapManager();
-
-            std::shared_ptr<WorldModel> worldModel = vmapManager->acquireModelInstance("vmaps/", spawn.Model);
-            if (!worldModel)
-                continue;
-
-            // The server puts the model into the world as rotation * (vertex * scale) + position
-            G3D::Matrix3 rotation = spawn.Rotation.toRotationMatrix();
-            bool isM2 = worldModel->IsM2();
-            for (GroupModel const& group : worldModel->getGroupModels())
-            {
-                std::vector<G3D::Vector3> const& vertices = group.GetVertices();
-                std::vector<G3D::Vector3> transformed;
-                transformed.reserve(vertices.size());
-                for (G3D::Vector3 const& vertex : vertices)
-                    transformed.push_back(rotation * (vertex * spawn.Scale) + spawn.Position);
-
-                int offset = meshData.solidVerts.size() / 3;
-                copyVertices(transformed, meshData.solidVerts);
-                copyIndices(group.GetTriangles(), meshData.solidTris, offset, isM2);
-            }
-            ++added;
-        }
-        return added;
     }
 
     /**************************************************************************/

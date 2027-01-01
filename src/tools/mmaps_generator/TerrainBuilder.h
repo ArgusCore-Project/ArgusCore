@@ -18,8 +18,6 @@
 #ifndef _MMAP_TERRAIN_BUILDER_H
 #define _MMAP_TERRAIN_BUILDER_H
 
-#include <G3D/Quat.h>
-#include <string>
 #include "PathCommon.h"
 #include "WorldModel.h"
 
@@ -90,19 +88,6 @@ namespace MMAP
         G3D::Array<unsigned short> offMeshConnectionsFlags;
     };
 
-    // A game object the world database places for everybody and for good (a bridge, a gate
-    // house, a fence), read from the file given with --gameObjectInput. Its collision model is
-    // added to the tiles it reaches, so the mesh has the floor it gives and the wall it is.
-    struct GameObjectSpawnData
-    {
-        uint32 MapId = 0;
-        G3D::Vector3 Position;          // world coordinates
-        G3D::Quat Rotation;
-        float Scale = 1.0f;
-        std::string Model;              // file name under vmaps/, without ".vmo"
-        float MinX = 0.0f, MinY = 0.0f, MaxX = 0.0f, MaxY = 0.0f;  // what it covers, world coordinates
-    };
-
     class TerrainBuilder
     {
         public:
@@ -112,8 +97,6 @@ namespace MMAP
             void loadMap(uint32 mapID, uint32 tileX, uint32 tileY, MeshData &meshData);
             bool loadVMap(uint32 mapID, uint32 tileX, uint32 tileY, MeshData &meshData);
             void loadOffMeshConnections(uint32 mapID, uint32 tileX, uint32 tileY, MeshData& meshData, std::vector<OffMeshData> const& offMeshConnections);
-            // Adds the collision models of the game objects that reach into the tile. Returns how many.
-            uint32 loadGameObjects(uint32 tileX, uint32 tileY, MeshData& meshData, std::vector<GameObjectSpawnData> const& spawns);
 
             bool usesLiquids() const { return !m_skipLiquid; }
 

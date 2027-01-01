@@ -15,9 +15,6 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <G3D/AABox.h>
-#include <G3D/Quat.h>
-#include "VMapDefinitions.h"
 #include "MapBuilder.h"
 #include "IntermediateValues.h"
 #include "MapDefines.h"
@@ -70,7 +67,7 @@ namespace MMAP
 
     MapBuilder::MapBuilder(Optional<float> maxWalkableAngle, Optional<float> maxWalkableAngleNotSteep, bool skipLiquid,
         bool skipContinents, bool skipJunkMaps, bool skipBattlegrounds,
-        bool debugOutput, bool bigBaseUnit, int mapid, char const* offMeshFilePath, char const* gameObjectFilePath, unsigned int threads) :
+        bool debugOutput, bool bigBaseUnit, int mapid, char const* offMeshFilePath, unsigned int threads) :
         m_terrainBuilder     (nullptr),
         m_debugOutput        (debugOutput),
         m_threads            (threads),
@@ -85,8 +82,7 @@ namespace MMAP
         m_totalTiles         (0u),
         m_totalTilesProcessed(0u),
         m_rcContext          (nullptr),
-        _cancelationToken    (false),
-        m_gameObjectsAdded   (0)
+        _cancelationToken    (false)
     {
         m_terrainBuilder = new TerrainBuilder(skipLiquid);
 
@@ -98,7 +94,6 @@ namespace MMAP
         discoverTiles();
 
         ParseOffMeshConnectionsFile(offMeshFilePath);
-        ParseGameObjectsFile(gameObjectFilePath);
     }
 
     /**************************************************************************/
@@ -232,98 +227,6 @@ namespace MMAP
     }
 
     /**************************************************************************/
-    // One game object per line: map x y z rotation0 rotation1 rotation2 rotation3 scale displayId
-    // (the spawn's columns of the world database and its template's size and display id).
-    // contrib/extractor/mmaps_gameobjects.sql writes the file.
-    void MapBuilder::ParseGameObjectsFile(char const* gameObjectFilePath)
-    {
-        if (gameObjectFilePath == nullptr)
-            return;
-
-        // display id -> model file and its bounds, as the collision extractor wrote them
-        struct ModelInfo { std::string Name; G3D::AABox Bounds; };
-        std::unordered_map<uint32, ModelInfo> models;
-        std::string listPath = std::string("vmaps/") + VMAP::GAMEOBJECT_MODELS;
-        if (auto list = Trinity::make_unique_ptr_with_deleter<&::fclose>(fopen(listPath.c_str(), "rb")))
-        {
-            char magic[8];
-            if (fread(magic, 1, 8, list.get()) != 8 || memcmp(magic, VMAP::VMAP_MAGIC, 8) != 0)
-            {
-                printf(" ParseGameObjectsFile:: %s has a wrong header, game objects are left out!\n", listPath.c_str());
-                return;
-            }
-
-            uint32 displayId, nameLength;
-            char name[500];
-            G3D::Vector3 low, high;
-            while (fread(&displayId, sizeof(uint32), 1, list.get()) == 1)
-            {
-                if (fread(&nameLength, sizeof(uint32), 1, list.get()) != 1 || nameLength >= sizeof(name)
-                    || fread(name, 1, nameLength, list.get()) != nameLength
-                    || fread(&low, sizeof(G3D::Vector3), 1, list.get()) != 1 || fread(&high, sizeof(G3D::Vector3), 1, list.get()) != 1)
-                    break;
-                if (low.isNaN() || high.isNaN() || G3D::AABox(low, high) == G3D::AABox::zero())
-                    continue;
-                models[displayId] = { std::string(name, nameLength), G3D::AABox(low, high) };
-            }
-        }
-        else
-        {
-            printf(" ParseGameObjectsFile:: %s not found, game objects are left out!\n", listPath.c_str());
-            return;
-        }
-
-        auto fp = Trinity::make_unique_ptr_with_deleter<&::fclose>(fopen(gameObjectFilePath, "rb"));
-        if (!fp)
-        {
-            printf(" ParseGameObjectsFile:: input file %s not found!\n", gameObjectFilePath);
-            return;
-        }
-
-        uint32 read = 0, noModel = 0;
-        char buf[512] = { };
-        while (fgets(buf, 512, fp.get()))
-        {
-            uint32 mapId, displayId;
-            float x, y, z, qx, qy, qz, qw, scale;
-            if (sscanf(buf, "%u %f %f %f %f %f %f %f %f %u", &mapId, &x, &y, &z, &qx, &qy, &qz, &qw, &scale, &displayId) != 10)
-                continue;
-
-            ++read;
-            auto model = models.find(displayId);
-            if (model == models.end() || scale <= 0.0f)
-            {
-                ++noModel;
-                continue;
-            }
-
-            GameObjectSpawnData spawn;
-            spawn.MapId = mapId;
-            spawn.Position = G3D::Vector3(x, y, z);
-            spawn.Rotation = G3D::Quat(qx, qy, qz, qw);
-            // A spawn without a rotation has all four at 0: that is "not turned"
-            if (spawn.Rotation.magnitude() < 0.001f)
-                spawn.Rotation = G3D::Quat(0.0f, 0.0f, 0.0f, 1.0f);
-            spawn.Rotation.unitize();
-            spawn.Scale = scale;
-            spawn.Model = model->second.Name;
-
-            G3D::Matrix3 rotation = spawn.Rotation.toRotationMatrix();
-            G3D::AABox scaled(model->second.Bounds.low() * scale, model->second.Bounds.high() * scale);
-            G3D::AABox bounds = G3D::AABox::empty();
-            for (int i = 0; i < 8; ++i)
-                bounds.merge(rotation * scaled.corner(i));
-            spawn.MinX = bounds.low().x + x;
-            spawn.MaxX = bounds.high().x + x;
-            spawn.MinY = bounds.low().y + y;
-            spawn.MaxY = bounds.high().y + y;
-            m_gameObjects[mapId].push_back(std::move(spawn));
-        }
-
-        printf("Game objects: %u read from %s, %u of them have no collision model and are left out\n", read, gameObjectFilePath, noModel);
-    }
-
-    /**************************************************************************/
     std::span<uint32 const> MapBuilder::getTileList(uint32 mapID) const
     {
         if (Trinity::Containers::FlatSet<uint32> const* tiles = Trinity::Containers::MapGetValuePtr(m_tiles, mapID))
@@ -392,9 +295,6 @@ namespace MMAP
             delete builder;
 
         m_tileBuilders.clear();
-
-        if (!m_gameObjects.empty())
-            printf("Game objects: %u times a model was added to a tile\n", m_gameObjectsAdded.load());
     }
 
     /**************************************************************************/
@@ -561,10 +461,6 @@ namespace MMAP
 
         // get model data
         m_terrainBuilder->loadVMap(mapID, tileY, tileX, meshData);
-
-        // get the game objects that stand there for good
-        if (std::vector<GameObjectSpawnData> const* spawns = Trinity::Containers::MapGetValuePtr(m_mapBuilder->m_gameObjects, mapID))
-            m_mapBuilder->m_gameObjectsAdded += m_terrainBuilder->loadGameObjects(tileX, tileY, meshData, *spawns);
 
         // if there is no data, give up now
         if (!meshData.solidVerts.size() && !meshData.liquidVerts.size())

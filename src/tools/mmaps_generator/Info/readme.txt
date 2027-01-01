@@ -8,14 +8,6 @@ R"(Generator command line args
                                     "map_id tile_x,tile_y (start_x start_y start_z) (end_x end_y end_z) size  //optional comments"
                                     Single mesh connection per line.
 
---gameObjectInput  [file.*]        Path to a file listing the game objects that stand in the world
-                                    for everybody and for good (bridges, gate houses, fences).
-                                    Their collision models are added to the mesh. One per line:
-                                    "map x y z rotation0 rotation1 rotation2 rotation3 scale displayId"
-                                    contrib/mmaps_gameobjects.sql writes the file from the world
-                                    database. Needs vmaps/GameObjectModels.dtree (vmap4assembler).
-                                    Default: none, game objects are not in the mesh.
-
 --silent            []              Make us script friendly. Do not wait for user input
                                     on error or completion.
 
